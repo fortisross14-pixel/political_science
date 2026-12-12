@@ -1,4 +1,4 @@
-# Political Science: Design v0.3
+# Political Science: Design v0.4
 
 > A political **career** game set in the United States. You start small, as a city council
 > member in one city. You **govern well** and **campaign well** to climb office by office,
@@ -11,7 +11,7 @@
 >   of blocs, appointees, scandals, media and hundreds of events. Its own mechanics and
 >   content are original.
 >
-> **Platform:** laptop only (designed at 1440 × 900). **Turn:** one month.
+> **Platform:** laptop only (designed at 1440 × 900). **Time:** day by day, with Continue until the next event.
 
 ---
 
@@ -54,33 +54,55 @@
 
 ---
 
-## 3. Time: the monthly turn and the calendar
+## 3. Time: a live calendar, day by day
 
-Each turn is one month. The calendar is real-shaped:
+The game runs **day by day**, the way a football management game does. There are no fixed
+turns. You press **Continue** and the days roll by on the clock until something needs you.
+Then the game stops.
 
 ```
-Jan ── Feb ── ... ── Mar–Jun: primary season ── Jul–Oct: general campaign ── Nov: ELECTION NIGHT ── Dec: transition
+Mon 12 Jan ─► Tue 13 ─► Wed 14: ⏸ Council meeting — 3 votes on the agenda ─► ... ─► Mon 26: ⏸ Reporter asks about the bus depot
 ```
 
+### 3.1 What stops the clock
+| Stop | Example |
+| --- | --- |
+| **Scheduled milestone** on your calendar | Council meeting (votes), committee hearing, budget deadline, debate, filing deadline, election night |
+| **Decision event** | A water main breaks in your ward; a reporter calls; a colleague offers a deal |
+| **Action finished** | Your 5-day ward canvass is done: here's what you learned |
+| **Inbox item flagged urgent** | The party chair wants an answer by Friday |
+| **Your own pause** | You can set "stop on" rules (any news, only urgent) or stop on any day |
+
+Everything else plays out on its own while the days pass: approval drifts, news stories rise
+and fade, bills move through committee, opponents campaign and laws reach their effect dates.
+
+### 3.2 Your time is days, not slots
+- **Actions take days**: office hours (1 day), a ward canvass (5 days), drafting a bill
+  (10 days), a fundraising swing (3 days). You **schedule** them on the calendar, and they
+  run while you press Continue.
+- **Some days are fixed**: council meetings, hearings, debates. You can't be in two places at
+  once, so the calendar is your main tradeoff, especially in election years when campaign
+  days compete with governing days.
+- **Political capital** (PC) and **energy** recover day by day.
+
+### 3.3 The yearly rhythm
+```
+Jan–Feb: new session ── spring: budget season (proposal, hearings, adoption by 30 June)
+── Mar–Jun: primaries (election years) ── Jul–Oct: general campaign ── early Nov: ELECTION DAY ── Dec: transition
+```
 - **Off-years**: all governing. Laws, budget, crises, building your record.
-- **Election years** (when your own seat or the seat you want is up): campaign months overlap
-  with governing. Your **time** each month is split between the office and the trail, and that
-  is the central tension. Neglect the office and a crisis lands on your record. Neglect the
-  trail and you lose.
-- **The budget year** sets the governing rhythm at each level: proposal, negotiation,
-  adoption, and a shutdown if it isn't adopted in time. City and state budgets must
-  **balance**; the federal one doesn't.
+- **Election years**: campaign days overlap with governing. Neglect the office and a crisis
+  lands on your record. Neglect the trail and you lose.
+- **The budget year** sets the rhythm at each level: proposal, negotiation, adoption, and a
+  shutdown if it isn't adopted in time. City and state budgets must **balance**; the federal
+  one doesn't.
 
-### 3.1 A month, step by step
-
-1. **Briefing**: 3–5 headline cards about what changed, what's urgent and what's coming.
-2. **Events**: 1–3 decisions (crisis, scandal, opportunity, request). Each offers 2–4 responses
-   with visible costs and forecasts.
-3. **Actions**: spend **time** (4 slots a month) and **political capital** (PC) on your
-   agenda, governing or campaign actions.
-4. **Resolution**: votes, laws reaching their effect dates, the jurisdiction model ticks, and
-   opponents and blocs move.
-5. **Report**: approval change and its top causes ("Bus fares +$0.50: −1.1 in Eastside").
+### 3.4 The screens that make it work
+- **Inbox**: messages, reports and decisions as they arrive, newest first.
+- **Calendar**: a month view with milestones (fixed) and your scheduled actions.
+- **Continue** button, always in the same place: the date, then "Continue → next: Council
+  meeting, Wed 14".
+- **Weekly summary** every Monday: approval change and its top causes.
 
 ---
 
@@ -207,24 +229,24 @@ leader, a **relationship to you** and **demands**:
 | Legislature | 1 chamber, 3–4 blocs | 2 chambers, 4–5 blocs | 2 chambers, 6–8 blocs, filibuster |
 | Appointees | ~5 | ~8 | 20+ |
 | Budget | Must balance, depends on state aid | Must balance, depends on federal aid | Borrows, debt ceiling, independent Fed |
-| Events per month | 1 | 1–2 | 2–3 |
+| Decision events per month (rough) | 2–3 | 3–5 | 6–10 |
 | Extra systems | – | National Guard, state courts | Foreign policy and wars (public and private goals), Supreme Court, the Fed |
 
 ---
 
 ## 6. Campaigning (from Chronicle, extended)
 
-Chronicle's campaign is its strong part. It stays, with three changes: it runs in monthly
-turns, it uses your **record**, and it scales from a ward to the 50-state map.
+Chronicle's campaign is its strong part. It stays, with three changes: it runs on the daily
+calendar, it uses your **record**, and it scales from a ward to the 50-state map.
 
 - **Running for office**: an **opening** card appears when a seat is up or vacant (retirement,
   scandal, term limit). You choose to file. Some jumps require leaving your current office
   (resign-to-run, as some states require), so a run is a real gamble.
 - **Primary → general**: primaries matter when the seat is safe for one party. Party standing
   and the base's view of your record decide them.
-- **The trail**: a monthly action budget across the areas of the race. Use Chronicle's events
+- **The trail**: campaign actions that take days, scheduled across the areas of the race. Use Chronicle's events
   (rallies, town halls, TV, social, radio, door-knocking) and decision cards, opponents who act
-  each month, fundraising, endorsements and debates.
+  on their own calendar, fundraising, endorsements and debates.
 - **Your record is ammunition**: every law and outcome from your past offices can be **run on**
   ("Crime fell 12% under my watch") or **attacked** by opponents. Each counts more where
   voters care about that issue.
@@ -283,8 +305,8 @@ turns, it uses your **record**, and it scales from a ward to the 50-state map.
   - **Centre**: switchable views: **Map** (wards / districts / states, with any indicator or
     approval), **Legislature** (chamber diagram and whip counts), **Budget**, **Team**
     (appointees and staff), **Pipeline** (laws over time), **World** (nation only).
-  - **Right rail**: this month's briefing and event cards.
-- Keyboard shortcuts for views and for ending the turn.
+  - **Right rail**: the next milestones and today's news.
+- Keyboard shortcuts for views, and **Space** for Continue.
 - **Text cap**: headline, one line and one big deciding number per card. Details on demand.
 - **Visual tone**: decided at the art milestone. Chronicle's painted style is a candidate.
 
@@ -323,12 +345,12 @@ climbing.
 
 | # | Milestone | Playable result |
 | --- | --- | --- |
-| M1 | Repo setup: engine skeleton, monthly calendar, saves, seeded RNG, laptop layout shell, CI + Pages | A blank month-by-month game online |
+| M1 | Repo setup: engine with the daily clock and Continue-until-event, inbox, calendar, saves, seeded RNG, laptop layout, CI + Pages. First content: a Watertown council member's term with council meetings and votes | **The clock runs and you vote** |
 | M2 | Governing engine at **city** level: indicators, balanced budget, 30 city policies with delays, pipeline view | Run a city's numbers |
 | M3 | City council as blocs: whip count, trades, veto | Pass laws through a real council |
 | M4 | Department heads, city events (~60), media and scandals | **A full mayoral term** |
 | M5 | **Council member chapter** (§14): ward race, voting and bargaining, own bills, ward service, career prep | **The opening chapter** |
-| M6 | Campaign port from Chronicle in monthly turns: mayoral race, election night, record-as-ammunition; state legislator play | **Council → mayor → re-election** |
+| M6 | Campaign port from Chronicle on the daily calendar: mayoral race, election night, record-as-ammunition; state legislator play | **Council → mayor → re-election** |
 | M7 | **State** level: governor, legislature, state budget and aid, ~80 events | Climb to governor |
 | M8 | Congress: House and Senate as legislators | |
 | M9 | **Nation**: the presidency, full economy, Congress as blocs, cabinet, the world, Electoral College night | Reach the White House |
@@ -341,7 +363,7 @@ climbing.
 | Question | Decision |
 | --- | --- |
 | Platform | Laptop only, 1440 × 900 |
-| Turn | One month |
+| Time | Day by day, Continue until the next event (Football Manager style) |
 | Geography | **New York** first, reusing Chronicle's districts and neighborhoods. Other states come later |
 | Politics | Real parties, states and cities. **No real politicians** |
 | Start | **Always as a city council member** (§14) |
@@ -361,7 +383,7 @@ scale, so it has to be fun on its own.
   9 seats) or **New York City** (51 seats, hard, crowded field). Then pick a **ward** from
   Chronicle's neighborhoods.
 - **Your first race** is a short ward campaign of about 4 months. It's the campaign tutorial.
-- **Your job is voting.** Each month the mayor and other members bring bills to the floor.
+- **Your job is voting.** At each council meeting (twice a month) the mayor and other members bring bills to the floor.
   You vote Yes or No, or **bargain** your vote: support for your own bill, a project for your
   ward, a committee seat. Every vote is recorded and your ward judges it.
 - **Your own bills**: you sponsor small ordinances (a ward project, a local rule) and build a
@@ -376,5 +398,5 @@ scale, so it has to be fun on its own.
 - **The next step** comes when an **opening** appears (the mayor retires, faces a scandal or
   becomes beatable). You can also move sideways (council speaker, a state legislature seat).
   The game shows your odds before you file.
-- **Length**: about 1–2 council terms (48–96 months, roughly 2–4 hours) before most players
+- **Length**: about 1–2 council terms (roughly 2–4 hours of play) before most players
   are ready to run for mayor.
