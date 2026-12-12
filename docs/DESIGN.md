@@ -1,4 +1,4 @@
-# Political Science: Design v0.2
+# Political Science: Design v0.3
 
 > A political **career** game set in the United States. You start small, as a city council
 > member in one city. You **govern well** and **campaign well** to climb office by office,
@@ -32,7 +32,7 @@
 
 | Tier | Office | Term | Jurisdiction | How you govern | To move up you need |
 | --- | --- | --- | --- | --- | --- |
-| 1 | **City council member** | 4 yr | One city ward | *Legislator*: sponsor ordinances, vote, committees, ward services | Ward approval, citywide name recognition |
+| 1 | **City council member** (start) | 4 yr | One city ward | *Legislator*: vote, bargain, sponsor ordinances, ward services (§14) | Ward approval, citywide name recognition |
 | 2 | **Mayor** | 4 yr | City | *Executive*: city budget, departments, council, events | City approval, a record of results, money |
 | 3 | **State legislator** (optional) | 2 yr | State district | *Legislator* in the state house | Party standing, a statewide profile |
 | 4a | **U.S. House** | 2 yr | Congressional district | *Legislator* in Congress | Statewide recognition, money, party |
@@ -327,8 +327,8 @@ climbing.
 | M2 | Governing engine at **city** level: indicators, balanced budget, 30 city policies with delays, pipeline view | Run a city's numbers |
 | M3 | City council as blocs: whip count, trades, veto | Pass laws through a real council |
 | M4 | Department heads, city events (~60), media and scandals | **A full mayoral term** |
-| M5 | Campaign port from Chronicle in monthly turns: council and mayoral races, election night, record-as-ammunition | **Council → mayor → re-election** |
-| M6 | Legislator play (council member and state legislator) | Both ways to play |
+| M5 | **Council member chapter** (§14): ward race, voting and bargaining, own bills, ward service, career prep | **The opening chapter** |
+| M6 | Campaign port from Chronicle in monthly turns: mayoral race, election night, record-as-ammunition; state legislator play | **Council → mayor → re-election** |
 | M7 | **State** level: governor, legislature, state budget and aid, ~80 events | Climb to governor |
 | M8 | Congress: House and Senate as legislators | |
 | M9 | **Nation**: the presidency, full economy, Congress as blocs, cabinet, the world, Electoral College night | Reach the White House |
@@ -336,14 +336,45 @@ climbing.
 
 ---
 
-## 13. Open questions
+## 13. Decisions so far
 
-1. **Where do careers start?** One playable state first, with 2–3 starting cities, and the
-   rest of the states added over time? Which state? Chronicle's New York is the obvious first
-   pick, since its districts and neighborhoods exist.
-2. **Real politics**: real parties and real states and cities, but no real politicians. Is
-   that OK?
-3. **Starting tier**: always city council, or let you pick council or mayor of a small town?
-4. **Code**: copy Chronicle's engine pieces into this repo (simplest, my suggestion), or
-   share them?
-5. **Name**: keep "Political Science"?
+| Question | Decision |
+| --- | --- |
+| Platform | Laptop only, 1440 × 900 |
+| Turn | One month |
+| Geography | **New York** first, reusing Chronicle's districts and neighborhoods. Other states come later |
+| Politics | Real parties, states and cities. **No real politicians** |
+| Start | **Always as a city council member** (§14) |
+| Repo | Work goes to `main` |
+
+Still open: whether to copy Chronicle's engine code into this repo (my suggestion) or share
+it, and the final name.
+
+---
+
+## 14. The opening chapter: city council member
+
+Every career starts on a city council. This chapter teaches the engine at its smallest
+scale, so it has to be fun on its own.
+
+- **Pick a city** (difficulty): **Watertown** (small, easy, 7 seats), **Buffalo** (mid-size,
+  9 seats) or **New York City** (51 seats, hard, crowded field). Then pick a **ward** from
+  Chronicle's neighborhoods.
+- **Your first race** is a short ward campaign of about 4 months. It's the campaign tutorial.
+- **Your job is voting.** Each month the mayor and other members bring bills to the floor.
+  You vote Yes or No, or **bargain** your vote: support for your own bill, a project for your
+  ward, a committee seat. Every vote is recorded and your ward judges it.
+- **Your own bills**: you sponsor small ordinances (a ward project, a local rule) and build a
+  coalition of blocs to pass them. That's the bloc system at its simplest.
+- **Ward service**: potholes, a school crossing, a zoning fight. Small events that build
+  approval and name recognition.
+- **Preparing your career** is half the chapter:
+  - **Recognition** beyond your ward, through press, citywide issues and committee work.
+  - **Relationships**: allies on the council, the party chair, unions, business.
+  - **Money**: a war chest for a citywide race.
+  - **Skills** trained through what you do (votes build LAW and DIP, press builds CHA).
+- **The next step** comes when an **opening** appears (the mayor retires, faces a scandal or
+  becomes beatable). You can also move sideways (council speaker, a state legislature seat).
+  The game shows your odds before you file.
+- **Length**: about 1–2 council terms (48–96 months, roughly 2–4 hours) before most players
+  are ready to run for mayor.
