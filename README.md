@@ -1,10 +1,13 @@
 # Political Science (working title)
 
-A strategy game about **governing** the United States. You win (or inherit) the presidency,
-then spend four or eight years turning promises into law, managing Congress, the economy,
-the cabinet, the courts, the press and the world, and you live with the consequences of
-every choice, some of which only show up years later.
+A political career game set in the United States. Start as a city council member, govern
+well and campaign well, and climb office by office: mayor, state legislature, Congress,
+governor, Senate, and finally the presidency. Every level is a real jurisdiction to run,
+with budgets, laws whose effects land months later, a legislature of blocs, appointees,
+scandals and events.
 
-- [Design — the game we're building](docs/DESIGN.md)
+Laptop only, one month per turn.
+
+- [Design: the game we're building](docs/DESIGN.md)
 
 Status: **design only**. No code yet.

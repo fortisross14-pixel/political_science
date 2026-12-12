@@ -1,367 +1,349 @@
-# Political Science: Design v0.1
+# Political Science: Design v0.2
 
-> A governing-first presidential strategy game, United States only for now.
-> It takes its genre cues from deep "run the country" sims (for example *Project President*):
-> laws with delayed consequences, Congress, scandals, media, protests, the economy, budget,
-> security, health, education, trade and diplomacy, with hundreds of events.
-> Its own mechanics, content and look are original. It borrows the **campaign** ideas that
-> work in our own **Political Chronicle** and fixes Chronicle's weak point, **governing**.
+> A political **career** game set in the United States. You start small, as a city council
+> member in one city. You **govern well** and **campaign well** to climb office by office,
+> up to the presidency.
+>
+> - **Campaigning and career** come from our own **Political Chronicle**: the ladder,
+>   traits, voter model, campaign trail and election night.
+> - **Governing** takes its depth from "run the country" sims such as *Project President*:
+>   a jurisdiction with real numbers, budgets, laws with delayed consequences, a legislature
+>   of blocs, appointees, scandals, media and hundreds of events. Its own mechanics and
+>   content are original.
+>
+> **Platform:** laptop only (designed at 1440 × 900). **Turn:** one month.
 
 ---
 
-## 1. What this game is
+## 1. Pillars
 
 | Pillar | What it means |
 | --- | --- |
-| **Governing is the game** | About 80% of play happens in office. The campaign is a short prologue and the re-election and midterms are checkpoints. |
-| **The world has state** | The country is a set of numbers that persist and interact: economy, budget, society, security and the world. Your choices change those numbers, and the numbers change your approval. In Chronicle, a law only nudges approval. |
-| **Delayed consequences** | Most laws act over months or years. A tax cut feels good now and shows up in the deficit later. A climate bill costs now and pays off in your second term, or your successor's. |
-| **Nothing passes by itself** | Laws go through a real pipeline: committee, House, Senate (filibuster), conference, signature or veto, and then the courts. Votes come from caucuses with demands, not from one dice roll. |
-| **Readable odds** | You always see the whip count, the forecast with its error bars, and the main risk. Text is capped: a headline, one line, and the details one click away. |
-| **Legacy is the score** | The run ends with a historians' ranking built from what actually changed in the country, not only from whether you were re-elected. |
-
-**A run** is one presidency: 4 years (48 monthly turns), plus 4 more if re-elected.
-A turn takes 2–4 minutes, so a term takes about 2–3 hours, saved anywhere.
+| **A career, not a single term** | One run is one politician's life in politics, from city hall to (maybe) the White House. Each office is a chapter. |
+| **Governing is real at every level** | A city, a state and the nation are each a working model: indicators, a budget, laws that take months to land, a legislature with blocs, appointees and events. Governing well is how you earn the next step. |
+| **Campaigns are earned, not bought** | Your record in office is your strongest campaign asset. Chronicle's campaign tools (trail, ads, debates, election night) decide the close races. |
+| **Depth grows as you climb** | A city has about 6 indicators and a 9-member council. The nation has the full economy, Congress, the courts and the world. You learn the systems at a small scale first. |
+| **Readable** | You always see the deciding number first: the vote count, the forecast and the main risk. Each card is a headline and one line, with details one click away. |
+| **Choices outlive the office** | A law you pass as mayor is still running when you run for governor. Opponents bring it up, and voters remember. |
 
 ---
 
-## 2. Run structure
+## 2. The career ladder
+
+| Tier | Office | Term | Jurisdiction | How you govern | To move up you need |
+| --- | --- | --- | --- | --- | --- |
+| 1 | **City council member** | 4 yr | One city ward | *Legislator*: sponsor ordinances, vote, committees, ward services | Ward approval, citywide name recognition |
+| 2 | **Mayor** | 4 yr | City | *Executive*: city budget, departments, council, events | City approval, a record of results, money |
+| 3 | **State legislator** (optional) | 2 yr | State district | *Legislator* in the state house | Party standing, a statewide profile |
+| 4a | **U.S. House** | 2 yr | Congressional district | *Legislator* in Congress | Statewide recognition, money, party |
+| 4b | **Governor** | 4 yr | State | *Executive*: state budget, agencies, legislature | State approval, national profile |
+| 5 | **U.S. Senate** | 6 yr | State | *Legislator* with a national stage | National profile, donors, party |
+| 6 | **President** | 4 yr | Nation | *Executive*: the full national model (§6.3) | Legacy |
+
+- The ladder is **flexible**, as in Chronicle. You can go Mayor → Governor → President, or
+  Council → House → Senate → President. Each path plays differently: legislators build
+  networks and national profile, while executives build a record.
+- **Executive vs legislative play** are two different games on the same engine:
+  - **Executives** (mayor, governor, president) *run* the jurisdiction. They propose budgets,
+    appoint department heads, sign or veto, handle crises, and own the results.
+  - **Legislators** (council, state house, House, Senate) *shape* it. They sponsor and pass
+    bills, sit on committees, trade votes, bring projects home and attack or back the
+    executive. Their approval comes from their district and from what they visibly delivered.
+- **Age and time**: you start at 25–45 and the career runs until 80. That's about 13–18
+  elections, and not every run reaches the top.
+
+---
+
+## 3. Time: the monthly turn and the calendar
+
+Each turn is one month. The calendar is real-shaped:
 
 ```
-Create president ─► [Optional short campaign] ─► Inauguration & first 100 days
-   ─► Year 1 ─► Year 2 ─► MIDTERMS ─► Year 3 ─► Year 4 ─► RE-ELECTION
-   ─► (second term, lame duck after the second midterm) ─► LEGACY
+Jan ── Feb ── ... ── Mar–Jun: primary season ── Jul–Oct: general campaign ── Nov: ELECTION NIGHT ── Dec: transition
 ```
 
-- **Start options**
-  - **Inauguration day**: skip the campaign. You pick a "mandate" (won big, won narrowly, or
-    won the Electoral College but lost the popular vote), which sets your starting approval,
-    political capital and Congress.
-  - **Run for it**: a short primary and general election (§9), about 30–45 minutes, using
-    Chronicle's campaign trail and election night at the national scale. The result sets the
-    mandate.
-- **Scenarios** (later): preset starts with goals, such as *Recession inheritance*,
-  *Divided government*, *Pandemic year*, *War president* or *Shutdown standoff*.
-- **The run ends early** if you are removed from office (impeachment by the House, then 67
-  Senate votes), resign (when a scandal reaches its last stage) or are removed under the 25th
-  Amendment (a rare event chain). It also ends when you lose re-election.
+- **Off-years**: all governing. Laws, budget, crises, building your record.
+- **Election years** (when your own seat or the seat you want is up): campaign months overlap
+  with governing. Your **time** each month is split between the office and the trail, and that
+  is the central tension. Neglect the office and a crisis lands on your record. Neglect the
+  trail and you lose.
+- **The budget year** sets the governing rhythm at each level: proposal, negotiation,
+  adoption, and a shutdown if it isn't adopted in time. City and state budgets must
+  **balance**; the federal one doesn't.
+
+### 3.1 A month, step by step
+
+1. **Briefing**: 3–5 headline cards about what changed, what's urgent and what's coming.
+2. **Events**: 1–3 decisions (crisis, scandal, opportunity, request). Each offers 2–4 responses
+   with visible costs and forecasts.
+3. **Actions**: spend **time** (4 slots a month) and **political capital** (PC) on your
+   agenda, governing or campaign actions.
+4. **Resolution**: votes, laws reaching their effect dates, the jurisdiction model ticks, and
+   opponents and blocs move.
+5. **Report**: approval change and its top causes ("Bus fares +$0.50: −1.1 in Eastside").
 
 ---
 
-## 3. Creating the president
+## 4. The politician (from Chronicle, kept)
 
-Reuses Chronicle's creation screen, trimmed for a national office.
-
-- **Party**: Democrat, Republican, or Independent (hard mode: no caucus of your own in Congress).
-- **Ideology**: a position on 6 axes: economic, social, immigration, climate/energy,
-  foreign/defense and institutions/reform. It sets which caucuses trust you and which promises
-  you start with.
-- **Background** (one, with a perk and a weakness): Governor, Senator, General, Business
-  executive, Celebrity, Prosecutor or Community organizer. For example, a *Senator* knows the
-  chamber (+DIP in the Senate) but is seen as a career politician. A *General* has credibility
-  on security but starts with low standing with Congress.
-- **Skills** (Chronicle's 7, kept): CHA, ECO, DIP, STR, ADM, LEA, LAW. On the presidency they
-  map to: CHA for the bully pulpit and press; ECO for the budget and markets; DIP for Congress
-  and foreign leaders; STR for forecast precision and intel; ADM for agency execution; LEA for
-  the cabinet and crises; LAW for bill drafting, executive-order court survival and judicial
-  picks.
-- **Platform**: 5–7 promises picked from the policy catalog. Promises are tracked all game.
-  Kept promises build trust with your base. Broken or abandoned ones cost integrity and
-  approval with the voters who cared.
-
----
-
-## 4. The country: the state of the world
-
-These are the numbers the whole simulation runs on. Each has a current value, a trend, and an
-"expected in 12 months" forecast. The forecast is precise at high STR or with a good economic
-adviser.
-
-### 4.1 Economy
-| Indicator | Driven by |
-| --- | --- |
-| GDP growth | Spending, taxes, trade, confidence, the global cycle, shocks |
-| Unemployment | Growth (with a lag), sector policies |
-| Inflation | Stimulus, energy prices, tariffs, supply shocks |
-| Interest rates | **The Fed**, which is independent. You can only appoint the chair and jawbone (at a market-confidence cost) |
-| Market confidence | Surprises, deficits, stability, Fed pressure |
-| Gas prices | The world oil event deck, energy policy |
-
-A light macro model is enough: each indicator moves toward a target set by policy levers plus
-noise, with lags. We don't need a real economic model. It must be **legible and consistent**.
-
-### 4.2 Budget
-- **Revenue** (income, corporate and payroll taxes, tariffs) and **spending** (mandatory items
-  such as Social Security, Medicare and Medicaid, discretionary defense and non-defense,
-  interest).
-- **Deficit and debt**. A high debt-to-GDP ratio raises interest costs and lowers confidence.
-- **Yearly calendar**: the budget proposal (February), appropriations (due by 1 October, or a
-  continuing resolution or a **shutdown**), and the **debt ceiling** as a recurring standoff
-  event.
-- **Reconciliation**: once a year, one budget bill can pass the Senate with 51 votes.
-
-### 4.3 Society (each 0–100, plus voter salience)
-Health coverage, healthcare costs, education, crime and safety, immigration and the border,
-housing affordability, climate and energy, civil rights, infrastructure, social cohesion
-(protests and unrest).
-
-### 4.4 Security & world
-- Military readiness, intelligence, terrorism threat.
-- **Relations** with about 12 actors: allies (EU, UK, Canada, Japan, South Korea, Israel,
-  NATO as a bloc), rivals (China, Russia, Iran, North Korea), others (Mexico, India, Gulf
-  states). Each has relation, trade volume and a threat level.
-- **Crises and conflicts**: you set **public** and **private objectives** at the start. At the
-  end you're judged against both. Doing well privately while failing a loud public goal still
-  hurts at home.
-
-### 4.5 People
-- **National approval**, plus approval **per state** and **per voter group**. Chronicle's
-  electorate model (age × class × education × lean) is reused: laws are judged by each group's
-  own views and how much it cares.
-- **Political capital**: the main action currency (§5.1).
-- **Integrity**: falls with broken promises and scandals. Low integrity makes every scandal
-  worse.
+- **Home and resident state**, **age**, **background** (7, each with a perk and a weakness),
+  **party** (Democrat, Republican or Independent), and **stances** on Chronicle's 16 issues
+  (7 steps each).
+- **7 skills** (CHA, ECO, DIP, STR, ADM, LEA, LAW), capped by tier and trained by doing. Their
+  governing roles get stronger here:
+  - **ADM**: how well your laws are carried out.
+  - **ECO**: budget control.
+  - **DIP**: winning votes in the legislature.
+  - **LAW**: drafting bills and surviving court challenges.
+  - **LEA**: running the team and handling crises.
+  - **STR**: how precise your forecasts are.
+  - **CHA**: the press and the campaign.
+- **People cards** (staff and appointees, with stars and roles) and **trinkets and abilities**
+  carry over between offices.
+- **Promises** are a platform per campaign, tracked through the term. Breaking them costs
+  integrity and votes.
+- **Integrity**, **party standing**, **money** (campaign funds) and **recognition** (by area)
+  persist all career.
 
 ---
 
-## 5. A turn (one month)
+## 5. The governing engine: one model, three scales
 
-1. **Briefing** (the daily brief, condensed): 3–5 headline cards showing what changed, what's
-   urgent and what's coming. Each card has one large deciding number and one line.
-2. **Events**: 1–3 event cards that need a decision (crisis, scandal, foreign incident,
-   natural disaster, court ruling, opportunity). Each offers 2–4 responses with visible costs
-   and forecasts. Ignoring one is an option with its own consequences.
-3. **Actions**: spend **political capital** (PC) and the president's **time** (4 slots a
-   month) on the agenda (§5.1).
-4. **Resolution**: Congress votes, laws that are due take effect, the economy ticks, the
-   world moves, and polls update.
-5. **Report**: approval change, broken down by its main causes ("Gas prices +$0.40: −1.2"),
-   so the player learns the model.
+The *Project President* depth lives here. One engine runs a **jurisdiction** (city, state or
+nation). The levels differ only in data and in which systems are switched on.
 
-### 5.1 Actions and political capital
+### 5.1 Indicators (the state of the jurisdiction)
+Each indicator has a value, a trend and a 12-month forecast. The forecast gets sharper with
+STR and good advisers.
 
-| Action | Time | PC | Notes |
+| Area | City | State | Nation |
 | --- | --- | --- | --- |
-| Push a bill (introduce, lobby a caucus, whip a vote) | 1 | 1–3 | §6 |
-| Executive order | 1 | 1 | Instant, narrower, reversible. Lawsuit risk depends on LAW and legal reach |
-| Address the nation / press conference | 1 | 0 | Spend CHA to shift salience or approval on one issue. Overusing it lowers the effect |
-| Travel (rally in a state, or a foreign trip) | 1 | 0 | State approval, midterm help, or diplomacy |
-| Meet a leader (call or summit) | 1 | 1 | Relations, deals |
-| Nominate (cabinet, judge, Fed chair, ambassador) | 1 | 1 | Senate confirmation fight |
-| Manage the cabinet (fire, reassign, back someone up) | 0–1 | 0–1 | §7 |
-| Fundraise / party work | 1 | 0 | Money for midterms and re-election, party standing |
+| Economy | Local jobs, business climate, housing costs | Unemployment, growth, cost of living | GDP growth, unemployment, inflation, rates (independent Fed), markets, gas prices |
+| Public safety | Crime, police trust | Crime, prisons | Crime, terrorism threat, military readiness |
+| Services | Roads and transit, schools, sanitation, parks | Education, health and Medicaid, infrastructure | Health coverage and costs, education, infrastructure |
+| Society | Neighborhood cohesion, homelessness | Environment, housing | Immigration, climate, civil rights, unrest |
+| World | – | – | Relations with ~12 countries, trade, conflicts |
 
-- **PC income** each month: base + approval above 45% + honeymoon (first 6 months) + a
-  majority of your own party. PC is spent by pushing, banked up to a cap, and lost in scandals.
-- **Time** is fixed (4 a month) and makes the "only so many hours" choice obvious. People
-  cards can add a slot (a strong chief of staff gives +1).
+### 5.2 Budget
+- **Revenue** (property and sales taxes, fees, state aid / income and sales taxes / federal
+  taxes and tariffs) against **spending** by department, plus debt and its interest.
+- A **yearly cycle**: the executive proposes, the legislature amends, then it's adopted. Missing
+  the deadline means a shutdown or a stopgap.
+- City and state budgets **must balance**, so every promise has a price. The federal
+  government can borrow, at the cost of debt, interest and confidence.
+- Higher governments send **aid** down, and its rules are part of the game. A governor can
+  reward or squeeze a mayor, even the one you used to be.
 
----
+### 5.3 Laws with delayed consequences
+A policy catalog is shared across levels. Each policy says which levels can enact it (a local
+minimum wage, a state minimum wage, a federal one).
 
-## 6. Congress and laws (the core fix over Chronicle)
-
-### 6.1 Congress as caucuses
-Congress isn't one dice roll. Each chamber is **6–8 caucuses**, each with seats, ideology,
-a leader with a personality, **relationship to you**, and **demands**:
-
-| Example caucus | Seats (sample) | Wants |
-| --- | --- | --- |
-| Progressive caucus | 95 House / 12 Senate | Climate, healthcare expansion, no defense increases |
-| Mainstream Democrats | 110 / 25 | Party wins, deals that poll well |
-| Blue Dogs / moderate Dems | 15 / 5 | Deficit control, rural jobs |
-| Problem Solvers (bipartisan) | 20 / 6 | Bipartisan credit, infrastructure |
-| Mainstream Republicans | 130 / 30 | Tax cuts, defense, business |
-| Freedom caucus | 40 / 8 | Spending cuts, border, oppose by default |
-| Swing senators (named characters) | – / 2–4 | Home-state projects, personal attention |
-
-- Seat counts come from the start or mandate and change at the **midterms**.
-- **Leadership** (Speaker, Majority Leader) decides which bills get floor time. A hostile
-  Speaker can bury a bill. Then your options are a discharge petition, public pressure or a deal.
-
-### 6.2 The bill pipeline
-```
-Draft (pick a policy and its size) ─► Committee (marked up and amended)
- ─► House floor (218) ─► Senate (60 to beat a filibuster, or 51 for reconciliation)
- ─► Conference ─► Sign or veto (override needs 2/3) ─► Courts (lawsuit chance)
- ─► Implementation (ADM and the cabinet secretary) ─► Effects over time
-```
-- Each step takes 1+ months, and you can push one step a month.
-- **The whip count** shows Yes, Lean yes, Undecided, Lean no and No per caucus, with what each
-  undecided bloc wants. You can **trade**: add a rider (a caucus's demand), a pork project
-  (raises the deficit), a promise of future support, an appointment, or water the bill down
-  (smaller effect, more votes).
-- **Amendments** in committee can change the bill. A hostile committee adds poison pills that
-  you can accept or fight.
-- **Veto**: Congress passes its own bills too (the opposition agenda). Signing or vetoing is
-  a regular decision.
-
-### 6.3 Policy catalog
-About 120 policies at launch (target 300), in families: taxes, spending, healthcare,
-education, energy & climate, immigration, crime & justice, trade, defense, infrastructure,
-housing, labor, tech & privacy, civil rights, government reform.
-
-Each policy is **data**:
 ```ts
-{ id, name, family, size: 'small' | 'medium' | 'large',
-  cost: { year1, ongoing },              // budget
-  effects: [{ target: 'unemployment', delta: -0.3, startsIn: 6, rampMonths: 18 }, ...],
-  voterViews: { [group]: stance },       // reused electorate model
-  caucusViews: { [caucus]: -2..+2 },
-  legalRisk, repealable, executiveOrderVersion? }
+{ id, name, family, levels: ['city','state','nation'], size: 'small'|'medium'|'large',
+  cost: { year1, ongoing },
+  effects: [{ indicator: 'housingCost', delta: -0.4, startsIn: 9, rampMonths: 24 }],
+  voterViews,           // Chronicle electorate: each group's stance and salience
+  blocViews,            // how each legislative bloc sees it
+  legalRisk, executiveVersion?, repealable }
 ```
-Delayed effects show in a **"pipeline" view**: what you've passed, what it's doing now, and
-what is still to land and when. This "watch it pay off" feeling is the heart of governing.
+
+- **Pipeline view**: everything you've enacted, what it is doing now, and what is still to
+  land and when. A bill you pass as mayor can pay off just as you run for governor, or blow
+  up then.
+- **Implementation**: ADM and the competence of the department head scale how much of the
+  intended effect you actually get.
+- **Executive actions** (mayoral directive, executive order): fast, narrow, and reversible
+  by the next executive or a court.
+
+### 5.4 The legislature as blocs
+No more single dice roll. Every legislature is made of **blocs** with seats, an ideology, a
+leader, a **relationship to you** and **demands**:
+
+| Level | Body | Blocs (examples) |
+| --- | --- | --- |
+| City | City council (7–15 seats) | Progressive members, business-friendly, neighborhood/NIMBY, outer-borough moderates |
+| State | Assembly + Senate | Urban caucus, suburban moderates, rural caucus, each party's hardliners |
+| Nation | House + Senate | Progressive, mainstream D, Blue Dog, bipartisan problem-solvers, mainstream R, Freedom caucus, named swing senators |
+
+- **The bill pipeline**: draft → committee → floor → second chamber (state and nation) →
+  signature or veto → courts → implementation. The Senate filibuster applies at the national
+  level only.
+- **The whip count**: Yes, Lean yes, Undecided, Lean no and No per bloc, with what each bloc
+  wants. You can trade: riders, district projects (they cost budget), future votes,
+  appointments, or a smaller bill.
+- **As a legislator**, the same screen is your main tool. You're one of the votes, you can
+  sponsor bills, and your bloc membership matters. Committee seats and chairs come with
+  seniority and party standing.
+
+### 5.5 Administration and appointees
+- Executives appoint **department heads**: about 5 at city level (Police, Transit, Schools,
+  Housing, Budget), about 8 at state level, and 15 departments plus key posts for the nation.
+- Each is a **person card** with competence, loyalty, ideology and a hidden scandal risk.
+  Above city level they need confirmation by the legislature.
+- **Delegate** an agenda item to a department head to save your own time, at the cost of
+  less control. Fire people (costs PC and makes the news) or back them up.
+- Good people **follow you up the ladder**. Your city budget director can become your state
+  budget director.
+
+### 5.6 Forces around you
+- **Media**: a news cycle of 2–3 dominant stories. Change the subject with speeches,
+  announcements or trips. Local press at first, national press later.
+- **Scandals**: escalate in stages: rumor, report, investigation, hearings, then
+  recall, impeachment or indictment. At each stage you can get ahead of it, deny, stonewall or
+  sacrifice someone. Low integrity makes every stage worse.
+- **Interest groups and protests**: unions, business, advocates. They grow where policy goes
+  against a group that cares. They can become an endorsement, or unrest.
+- **Other governments**: the governor and the president above you, mayors and governors
+  around you. Their party and their relationship with you affect aid, disaster help and
+  endorsements.
+- **Courts**: lawsuits against laws and actions. Federal court vacancies matter at the
+  national level.
+
+### 5.7 What changes at each level
+
+| System | City | State | Nation |
+| --- | --- | --- | --- |
+| Indicators | ~6 | ~10 | ~18 + world |
+| Legislature | 1 chamber, 3–4 blocs | 2 chambers, 4–5 blocs | 2 chambers, 6–8 blocs, filibuster |
+| Appointees | ~5 | ~8 | 20+ |
+| Budget | Must balance, depends on state aid | Must balance, depends on federal aid | Borrows, debt ceiling, independent Fed |
+| Events per month | 1 | 1–2 | 2–3 |
+| Extra systems | – | National Guard, state courts | Foreign policy and wars (public and private goals), Supreme Court, the Fed |
 
 ---
 
-## 7. Cabinet and administration
+## 6. Campaigning (from Chronicle, extended)
 
-- **15 departments** plus key posts (Chief of Staff, National Security Adviser, Press
-  Secretary, Fed Chair, UN Ambassador).
-- Each appointee is a **person card** (reusing Chronicle's people cards and stars) with
-  **competence**, **loyalty**, **ideology** and a hidden **scandal risk**.
-- **Confirmation**: the Senate votes with the same caucus model. A controversial pick costs PC.
-- **What they do**: competence multiplies the effect of laws in their area (implementation)
-  and their crisis responses. Loyalty decides whether they leak, resign in protest or go rogue.
-- **Delegation**: give a secretary an **agenda item** to pursue on their own (saves your time,
-  less control). This is how the cabinet turns into a real tool.
-- **Turnover**: firing costs PC and makes the news. Resignations come from events.
+Chronicle's campaign is its strong part. It stays, with three changes: it runs in monthly
+turns, it uses your **record**, and it scales from a ward to the 50-state map.
 
----
-
-## 8. Other branches & forces
-
-- **Courts**: lawsuits against laws and executive orders resolve after months. **Supreme Court
-  vacancies** are rare, major events (a confirmation fight, then a long-term change in court
-  lean). Court rulings arrive as event cards.
-- **Media**: a **news cycle** with 2–3 dominant stories per month. You can try to change the
-  subject (an address, a trip, an announcement). Scandals grow when they lead the cycle.
-- **Scandals**: a chain of stages: rumor, report, investigation, hearings, then impeachment
-  risk. At each stage you choose: get ahead of it, deny, stonewall, or sacrifice someone. A
-  low-integrity president gets worse odds at every stage.
-- **Protests & movements**: build where an issue's salience is high and policy runs against a
-  group. They can turn into unrest (cohesion falls) or wins (a policy window opens).
-- **Governors**: the 50 states have governors with a party and a relationship to you. They
-  matter for disasters, Medicaid-style programs and midterm help.
-- **Your party**: standing with the party (Chronicle's mechanic, kept) affects primaries, the
-  midterm campaign and whether Congress backs you when you fall in the polls.
+- **Running for office**: an **opening** card appears when a seat is up or vacant (retirement,
+  scandal, term limit). You choose to file. Some jumps require leaving your current office
+  (resign-to-run, as some states require), so a run is a real gamble.
+- **Primary → general**: primaries matter when the seat is safe for one party. Party standing
+  and the base's view of your record decide them.
+- **The trail**: a monthly action budget across the areas of the race. Use Chronicle's events
+  (rallies, town halls, TV, social, radio, door-knocking) and decision cards, opponents who act
+  each month, fundraising, endorsements and debates.
+- **Your record is ammunition**: every law and outcome from your past offices can be **run on**
+  ("Crime fell 12% under my watch") or **attacked** by opponents. Each counts more where
+  voters care about that issue.
+- **Election night**: Chronicle's night, kept: waves of poll closings, the needle, area calls,
+  night actions with tokens and items. Scale: wards → city → districts → state → **Electoral
+  College** (270) for the presidency.
+- **Voter model**: Chronicle's electorate (age × class × education × lean → stance and
+  salience per issue) is used everywhere. It drives elections and how every law lands in
+  each area.
 
 ---
 
-## 9. Elections (borrowed from Chronicle and scaled up)
+## 7. Moving up, and failing
 
-Chronicle's campaign is its strong part, so we reuse its systems at the national scale:
-
-| Chronicle system | Here |
-| --- | --- |
-| Campaign trail (turns, events by region × topic × medium) | Short presidential campaign by state (50 + DC) |
-| Electorate (age × class × education × lean, per area) | Per state, and approval per voter group |
-| Tracker map (who leads, shift since the last turn) | National map, used in office too as the approval map |
-| Election night (waves of poll closings, needle, calls, night actions) | Electoral College night, 270 to win, with polls closing by time zone |
-| Milestones & loot items | Campaign items (endorsements, ad reservations, a ground game) |
-| Debates | 2–3 presidential debates as a mini-game |
-
-- **Midterms (year 2)**: you aren't on the ballot, but your approval and the national mood
-  move every House seat and a third of the Senate. You can campaign (travel, fundraise) for
-  your party's candidates. Losing a chamber changes the caucus maths for the next 2 years.
-- **Re-election (year 4)**: a full campaign of about 6 turns layered over governing. Your
-  record matters: the economy, kept promises, scandals. You can't campaign full time; every
-  time slot spent on the trail is one not spent in the Oval Office.
+- **Your profile per area**: recognition and favorability are tracked across the city, the
+  state and the nation. Governing well in a city builds a statewide profile slowly; a big
+  success or scandal spreads further.
+- **The next level unlocks** when an opening appears and you meet soft thresholds. The game
+  shows your **odds before you file** ("Governor: 34% if you run now, 52% in 2 years").
+- **Losing** is not game over. You can wait, take an appointment, run again or drop a tier.
+  The career ends at age 80, with an unrecoverable scandal (conviction), or when you retire.
+- **Scenarios** (later): Chronicle-style missions on the same engine, such as *Fix a bankrupt
+  city in one term*, *Win the governorship from the minority party* or *Survive a hostile
+  legislature*.
 
 ---
 
-## 10. Events
+## 8. Events
 
-- Target about **250 events at launch, aiming for 600**. They are data, the same way
-  Chronicle's event cards are data.
-- **Kinds**: crisis (disaster, attack, pandemic, financial panic), scandal, foreign incident,
-  economic shock, court ruling, opportunity (a policy window, a bipartisan moment), personal
-  (health, family), and the opposition agenda.
-- **Triggered by the state of the world** (high inflation → strike wave; low readiness →
-  adversary probe), not only random. The world changes which events show up.
-- **Chains**: many events have follow-ups months later, depending on your choice.
-
----
-
-## 11. Score: legacy
-
-At the end, a **historians' ranking** (0–100, with a letter grade and a "ranked #N of 47
-presidents") is built from:
-
-- **Change in country indicators**, from inauguration to the end (economy, society, security).
-- **Major accomplishments**: big laws that stuck (not repealed or struck down), crises handled
-  well, peace deals.
-- **Promises kept**, integrity, scandals.
-- **Re-election** and the shape of the party you leave behind.
-- **Long-tail effects**: laws whose payoff lands after you leave still count, so long-term
-  thinking pays.
-
-Run summaries are saved so presidencies can be compared (as in Chronicle's career record).
+- Target: about **300 at launch** (cities ~100, states ~80, nation ~120), growing toward 600.
+  They're data, as in Chronicle.
+- **Kinds**: crisis (storm, water main break, plant closing, pandemic, attack), scandal,
+  opportunity (federal grant, bipartisan window), requests from blocs and interest groups,
+  personal, and the opposition's agenda.
+- **Triggered by the jurisdiction's state**: housing cost too high → tenant movement; deferred
+  road budget → bridge closure. They're not only random.
+- **Chains** that resolve months later. Some follow you to your next office.
 
 ---
 
-## 12. Presentation
+## 9. Score
 
-- **Main screen: the Oval Office desk.** Top bar: date, approval, PC, time slots,
-  key indicators (growth, unemployment, inflation, deficit). The centre switches between the
-  **US map** (approval by state, or any indicator), **Congress** (the caucus chamber diagram
-  and whip counts), the **cabinet table**, the **world** and the **pipeline** of laws.
-- **Text cap**: each card is a headline, one line and one large deciding number. Details open
-  on demand. The 2–3 risks that matter are shown, and the rest stays folded away.
-- **Device**: to be decided (§15). A governing sim with dense panels suits laptop landscape
-  best, with the layout using the width.
-- Visual tone: to be decided. One option is Chronicle's "Prime Time" broadcast style, adapted
-  to a White House briefing look.
+- **Report card per office**, a grade at the end of each term. It's built from the change in
+  indicators, laws that stuck, crises handled, promises kept and approval when you left.
+- **Career legacy**: the highest office reached plus the sum of your report cards. As
+  president, a historians' ranking ("#12 of 47").
+- **Career record**: every run is saved and comparable, as in Chronicle.
 
 ---
 
-## 13. What we take from Political Chronicle, and what we fix
+## 10. Presentation (laptop only)
+
+- Designed at **1440 × 900**, using the width: no phone layout.
+- **The office screen** (the same layout at every level, restyled per office):
+  - **Left rail**: date, approval, PC, time slots, money, the next election.
+  - **Centre**: switchable views: **Map** (wards / districts / states, with any indicator or
+    approval), **Legislature** (chamber diagram and whip counts), **Budget**, **Team**
+    (appointees and staff), **Pipeline** (laws over time), **World** (nation only).
+  - **Right rail**: this month's briefing and event cards.
+- Keyboard shortcuts for views and for ending the turn.
+- **Text cap**: headline, one line and one big deciding number per card. Details on demand.
+- **Visual tone**: decided at the art milestone. Chronicle's painted style is a candidate.
+
+---
+
+## 11. What we take from Political Chronicle, and what we fix
 
 **Reuse (ideas, and where it fits, code):**
-- Skills (7), backgrounds with perks and weaknesses, people cards with stars and roles.
-- The electorate model: demographics → per-topic stance and salience → uneven effects of laws.
-- Campaign trail, tracker map, election night with its needle and calls, milestones and items.
-- The opinion and vote model (`opinion.ts`: recognition × favorability, softmax vote with undecided, partisan baseline) and the 16 issues with 7-step stances.
-- Seeded RNG, a reducer-based engine, data-driven cards, save migrations, a balance-bot sim,
-  and the CI and GitHub Pages setup.
+- Traits, backgrounds, 7 skills, people cards, trinkets, abilities, promises, integrity and
+  party standing.
+- The electorate model (`demographics.ts`, `opinion.ts`) and the 16 issues with 7-step stances.
+- The campaign trail, opponents, fundraising, milestones and items, election night, the
+  tracker map, scenarios and the career record.
+- Engineering: seeded RNG, a reducer engine, data-driven cards, save migrations, a balance
+  bot, and CI with deploy to GitHub Pages.
 
-**Fix (why Chronicle's governing is weak):**
+**Fix (Chronicle's governing):**
+
 | Chronicle today | Political Science |
 | --- | --- |
-| Approval is the only lasting governing number; it wears down each turn | A persistent country model (economy, budget, society, world) that drives approval |
-| A bill's effect is instant and flat (approval or favorability) | Policies change world indicators over time, with lags and ramps |
-| Passage is one roll: base chance by chamber control + LAW + DIP | Caucuses, whip counts, trades, filibuster, veto, courts |
-| No budget, deficit or money for the country | A full yearly budget calendar, shutdowns, the debt ceiling |
-| Cabinet is 4 roles that add skill boosts | 15 departments with competence, loyalty, delegation and confirmations |
-| Events are mostly random | Events triggered by the state of the world, with chains |
-| Governing is the time between campaigns | Governing is the game, and campaigns are checkpoints |
+| Approval per area is the only lasting number, and it wears down every turn | Each jurisdiction has persistent indicators that drive approval |
+| A decision card is an instant, flat approval nudge | Policies move indicators over months, with lags, ramps and implementation |
+| Passage is one roll: chamber control + LAW + DIP | Blocs, whip counts, trades, committees, vetoes, courts |
+| No city, state or national budget; "economy" means your campaign funds | A yearly budget cycle with a balanced-budget rule (city and state), aid, shutdowns |
+| 4 staff roles that add skill points | Department heads with competence, loyalty and delegation, confirmed by the legislature |
+| Events are mostly random | Events triggered by the jurisdiction's state, with chains |
+| Legislators and executives govern the same way | Two distinct ways to play |
+| US states are only names; NY is the only playable state | Data for all 50 states + DC (electoral votes, lean, demographics, map) |
 
 ---
 
-## 14. Build plan (milestones)
+## 12. Build plan
+
+The order is **a vertical slice first**: a whole mayoral career step that is fun, then
+climbing.
 
 | # | Milestone | Playable result |
 | --- | --- | --- |
-| M1 | Engine skeleton: the country model, the monthly tick, saves, seeded RNG, Pages deploy. **US data for all 50 states + DC** (electoral votes, population, lean, demographic mix, a map). Chronicle only has state names and New York | Indicators move month by month in a bare UI |
-| M2 | Laws v1: 30 policies with delayed effects, the pipeline view, a simple Congress (2 parties) | Pass laws and watch them land |
-| M3 | Congress v2: caucuses, whip counts, trades, filibuster, veto | The legislative game feels real |
-| M4 | Budget year: proposal, appropriations, shutdowns, the debt ceiling, reconciliation | |
-| M5 | Cabinet & appointments, confirmations, delegation | |
-| M6 | Events v1: 80 events, state triggers, chains, scandals, media cycle | A full first term playable |
-| M7 | Elections: midterms, then re-election using the ported Chronicle campaign and election night | Two-term runs |
-| M8 | World: foreign relations, crises with public and private objectives, trade | |
-| M9 | Legacy score, run history, scenarios, balance pass with bots | |
-| M10 | Content to 120 policies and 250 events, plus a visual pass | |
+| M1 | Repo setup: engine skeleton, monthly calendar, saves, seeded RNG, laptop layout shell, CI + Pages | A blank month-by-month game online |
+| M2 | Governing engine at **city** level: indicators, balanced budget, 30 city policies with delays, pipeline view | Run a city's numbers |
+| M3 | City council as blocs: whip count, trades, veto | Pass laws through a real council |
+| M4 | Department heads, city events (~60), media and scandals | **A full mayoral term** |
+| M5 | Campaign port from Chronicle in monthly turns: council and mayoral races, election night, record-as-ammunition | **Council → mayor → re-election** |
+| M6 | Legislator play (council member and state legislator) | Both ways to play |
+| M7 | **State** level: governor, legislature, state budget and aid, ~80 events | Climb to governor |
+| M8 | Congress: House and Senate as legislators | |
+| M9 | **Nation**: the presidency, full economy, Congress as blocs, cabinet, the world, Electoral College night | Reach the White House |
+| M10 | Report cards, legacy, career record, scenarios, balance bots, art pass | |
 
 ---
 
-## 15. Open questions for you
+## 13. Open questions
 
-1. **Device**: laptop only (like Lasting Empires), or laptop and phone?
-2. **Real or fictional politics**: real parties and real countries (as above), but no real
-   politicians? I'd suggest yes.
-3. **Start**: should the default start be *Inauguration day*, with the campaign optional?
-4. **Turn length**: one month per turn (48 per term), or one quarter (16 per term, faster)?
-5. **Code sharing**: should we copy Chronicle's engine pieces into this repo (simplest), or
-   share them through a common package?
-6. **Name**: keep "Political Science", or pick a title?
+1. **Where do careers start?** One playable state first, with 2–3 starting cities, and the
+   rest of the states added over time? Which state? Chronicle's New York is the obvious first
+   pick, since its districts and neighborhoods exist.
+2. **Real politics**: real parties and real states and cities, but no real politicians. Is
+   that OK?
+3. **Starting tier**: always city council, or let you pick council or mayor of a small town?
+4. **Code**: copy Chronicle's engine pieces into this repo (simplest, my suggestion), or
+   share them?
+5. **Name**: keep "Political Science"?
