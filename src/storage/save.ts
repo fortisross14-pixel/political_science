@@ -1,0 +1,28 @@
+import type { GameState } from '../engine/types';
+
+const KEY = 'political-science.save.v1';
+
+export function saveGame(state: GameState) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* storage full or blocked: play on without saving */
+  }
+}
+
+export function loadGame(): GameState | undefined {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return undefined;
+    const s = JSON.parse(raw) as GameState;
+    if (s.version !== 1) return undefined;
+    s.lastDone ??= {};
+    return s;
+  } catch {
+    return undefined;
+  }
+}
+
+export function clearSave() {
+  localStorage.removeItem(KEY);
+}

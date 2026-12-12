@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { electionDay, formatDay, isMeetingDay, nextMeeting } from './calendar';
+import {
+  castVotes,
+  chooseEventOption,
+  continueSim,
+  newGame,
+  resolveElection,
+  scheduleAction,
+  wardView,
+  whipCount,
+} from './sim';
+import type { GameState, Vote } from './types';
+
+/** A simple bot: votes with its ward, answers events with the first option, keeps busy. */
+function botStep(s: GameState): GameState {
+  if (s.pending?.kind === 'meeting') {
+    const votes: Record<number, Vote> = {};
+    for (const uid of s.pending.billUids) {
+      const b = s.bills.find((x) => x.uid === uid)!;
+      votes[uid] = wardView(s, b.defId) >= 0 ? 'yes' : 'no';
+    }
+    return castVotes(s, votes);
+  }
+  if (s.pending?.kind === 'event') return chooseEventOption(s, 0);
+  if (s.pending?.kind === 'election') return resolveElection(s);
+  if (!s.action) {
+    if (s.stats.energy < 40) return scheduleAction(s, 'rest');
+    return continueSim(scheduleAction(s, s.day % 3 === 0 ? 'canvass' : 'office-hours'));
+  }
+  return continueSim(s);
+}
+
+describe('calendar', () => {
+  it('starts on Fri 1 Jan 2027 and meets on 1st/3rd Mondays', () => {
+    expect(formatDay(0)).toBe('Fri 1 Jan 2027');
+    expect(formatDay(nextMeeting(-1))).toBe('Mon 4 Jan 2027');
+    expect(formatDay(nextMeeting(3))).toBe('Mon 18 Jan 2027');
+    expect(isMeetingDay(3)).toBe(true);
+    expect(formatDay(electionDay(2030))).toBe('Tue 5 Nov 2030');
+  });
+});
+
+describe('sim', () => {
+  it('stops at the first council meeting with a vote', () => {
+    let s = newGame('Alex', 'D', 'mill', 42);
+    for (let i = 0; i < 10 && s.pending?.kind !== 'meeting'; i++) {
+      s = s.pending?.kind === 'event' ? chooseEventOption(s, 0) : continueSim(s);
+    }
+    expect(s.pending?.kind).toBe('meeting');
+    expect(s.day).toBeLessThanOrEqual(3);
+  });
+
+  it('gives a whip count for every colleague', () => {
+    const s = newGame('Alex', 'D', 'mill', 1);
+    const w = whipCount(s, s.bills[0]!);
+    expect(w.rows).toHaveLength(6);
+    expect(w.expectedYes).toBeGreaterThan(0);
+  });
+
+  it('is deterministic for a seed', () => {
+    const run = () => {
+      let s = newGame('A', 'R', 'drum', 7);
+      for (let i = 0; i < 60; i++) s = botStep(s);
+      return [s.day, s.stats.approval, s.laws.length];
+    };
+    expect(run()).toEqual(run());
+  });
+
+  it('a bot plays a full term to Election Day without breaking', () => {
+    let s = newGame('Bot', 'D', 'downtown', 99);
+    let guard = 0;
+    while (s.term.number === 1 && !s.gameOver && guard++ < 5000) s = botStep(s);
+    expect(guard).toBeLessThan(5000);
+    expect(s.day).toBeGreaterThanOrEqual(electionDay(2030));
+    expect(s.laws.length).toBeGreaterThan(2);
+    expect(Number.isFinite(s.stats.approval)).toBe(true);
+  });
+
+  it('a drafted bill is introduced and voted on', () => {
+    let s = newGame('Alex', 'D', 'mill', 3);
+    s = scheduleAction(s, 'draft', { ideaId: 'ward-streetlights' });
+    let guard = 0;
+    while (!s.bills.some((b) => b.sponsor === 'player' && b.status !== 'committee') && guard++ < 300) s = botStep(s);
+    const mine = s.bills.find((b) => b.sponsor === 'player')!;
+    expect(mine.playerVote).toBe('yes');
+  });
+});

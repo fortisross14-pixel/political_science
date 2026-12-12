@@ -10,4 +10,17 @@ Laptop only, one month per turn.
 
 - [Design: the game we're building](docs/DESIGN.md)
 
-Status: **design only**. No code yet.
+**Play:** https://fortisross14-pixel.github.io/political_science/
+
+Status: **M1**: the opening chapter's first slice. You're a Watertown council member; the
+clock runs day by day (Continue until the next event), you vote at council meetings, schedule
+actions, answer events, and face re-election in November 2030.
+
+## Development
+
+```bash
+npm install
+npm run dev     # local dev server
+npm test        # engine tests + balance guard
+npm run build   # typecheck and build to dist/
+```

@@ -369,6 +369,12 @@ climbing.
 | Start | **Always as a city council member** (§14) |
 | Repo | Work goes to `main` |
 
+**M1 as built (Dec 2026):** Watertown, 7 wards and 7 seats; council meets on the 1st and 3rd
+Monday; 22 council bills and 6 bills you can draft; 12 decision events; 8 actions; 5 city
+indicators with delayed law effects; ward approval from your record (votes) and the city's
+state. Election Day resolves on approval and money until the campaign arrives (M6). A balance
+test checks that voting with your ward beats random voting, which beats doing nothing.
+
 Still open: whether to copy Chronicle's engine code into this repo (my suggestion) or share
 it, and the final name.
 
