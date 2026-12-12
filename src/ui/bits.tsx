@@ -1,4 +1,5 @@
 // Small shared pieces.
+import { useEffect, useRef, useState } from 'react';
 import { leanLabel } from '../engine/sim';
 import type { CouncilMember, EventOption } from '../engine/types';
 
@@ -62,5 +63,70 @@ export function Sparkline({ points, height = 60 }: { points: number[]; height?: 
       <line x1="0" x2={w} y1={mid} y2={mid} className="spark-mid" />
       <polyline points={xy.join(' ')} className="spark-line" />
     </svg>
+  );
+}
+
+/** A stat that tweens to its new value and floats a +/- tag when it changes (game-feel skill). */
+export function AnimatedStat(props: {
+  label: string;
+  value: number;
+  format: (v: number) => string;
+  big?: boolean;
+  meter?: boolean;
+  tone?: 'good' | 'bad';
+  /** While the clock runs, update silently (no pops every day). */
+  quiet?: boolean;
+  money?: boolean;
+}) {
+  const { label, value, format, big, meter, tone, quiet, money } = props;
+  const [shown, setShown] = useState(value);
+  const [pop, setPop] = useState<{ id: number; delta: number } | undefined>();
+  const prev = useRef(value);
+  const quietRef = useRef(quiet);
+  quietRef.current = quiet;
+
+  useEffect(() => {
+    const from = prev.current;
+    prev.current = value;
+    const delta = value - from;
+    const threshold = money ? 50 : 0.5;
+    const reduce = document.documentElement.classList.contains('reduce-motion');
+    if (quietRef.current || reduce || Math.abs(delta) < threshold) {
+      setShown(value);
+      return;
+    }
+    setPop({ id: Date.now(), delta });
+    const start = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - start) / 600);
+      const ease = 1 - (1 - k) ** 3; // ease-out cubic
+      setShown(from + delta * ease);
+      if (k < 1) raf = requestAnimationFrame(step);
+      else setShown(value); // land exactly on the rest value
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, money]);
+
+  const mag = Math.abs(pop?.delta ?? 0);
+  return (
+    <div className={`stat ${big ? 'stat-big' : ''} ${tone ?? ''}`}>
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">
+        {format(shown)}
+        {pop && (
+          <span key={pop.id} className={`stat-pop ${pop.delta > 0 ? 'up' : 'down'}`} onAnimationEnd={() => setPop(undefined)}>
+            {pop.delta > 0 ? '+' : '−'}
+            {money ? `$${Math.round(mag).toLocaleString()}` : mag.toFixed(mag < 10 ? 1 : 0)}
+          </span>
+        )}
+      </div>
+      {meter && (
+        <div className="meter thin">
+          <i style={{ width: `${Math.max(0, Math.min(100, shown))}%` }} />
+        </div>
+      )}
+    </div>
   );
 }

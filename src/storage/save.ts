@@ -17,6 +17,8 @@ export function loadGame(): GameState | undefined {
     const s = JSON.parse(raw) as GameState;
     if (s.version !== 1) return undefined;
     s.lastDone ??= {};
+    s.deals ??= {};
+    s.projects ??= [];
     return s;
   } catch {
     return undefined;

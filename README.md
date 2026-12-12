@@ -16,6 +16,11 @@ Status: **M1**: the opening chapter's first slice. You're a Watertown council me
 clock runs day by day (Continue until the next event), you vote at council meetings, schedule
 actions, answer events, and face re-election in November 2030.
 
+M2 adds the live clock (watch the days pass, pause any time), vote deals with colleagues,
+the yearly city budget with projects for your ward, more events, sound and animation.
+
+Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
+
 ## Development
 
 ```bash

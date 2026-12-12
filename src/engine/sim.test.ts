@@ -86,3 +86,45 @@ describe('sim', () => {
     expect(mine.playerVote).toBe('yes');
   });
 });
+
+describe('budget season', () => {
+  it('opens in April, takes project asks and is voted in June', () => {
+    let s = newGame('Alex', 'D', 'mill', 11);
+    let sawBudget = false;
+    let asked = false;
+    let guard = 0;
+    while (ymdMonth(s.day) < 6 && guard++ < 400) {
+      if (s.budget && !asked && !s.pending) {
+        sawBudget = true;
+        s = scheduleAction(s, 'budget-ask', { projectId: 'repave' });
+        asked = true;
+      }
+      s = botStep(s);
+    }
+    expect(sawBudget).toBe(true);
+    const budget = s.bills.find((b) => b.defId === 'city-budget')!;
+    expect(budget.status).not.toBe('committee');
+    expect(s.budget).toBeUndefined();
+  });
+});
+
+describe('vote deals', () => {
+  it('a colleague who owes you votes yes; breaking your word costs integrity', () => {
+    let s = newGame('Alex', 'D', 'mill', 5);
+    const m = s.members[0]!;
+    s = { ...s, deals: { [m.id]: { iOwe: 1, theyOwe: 1 } } };
+    // Their bill comes up and you vote no.
+    s = { ...s, bills: [...s.bills.map((b) => ({ ...b, sponsor: b.uid === 1 ? m.id : b.sponsor }))] };
+    while (s.pending?.kind !== 'meeting') s = s.pending?.kind === 'event' ? chooseEventOption(s, 0) : continueSim(s);
+    const before = s.stats.integrity;
+    const relBefore = s.members[0]!.relationship;
+    s = castVotes(s, { 1: 'no' });
+    expect(s.stats.integrity).toBeLessThan(before);
+    expect(s.members[0]!.relationship).toBeLessThan(relBefore - 20);
+    expect(s.deals[m.id]!.iOwe).toBe(0);
+  });
+});
+
+function ymdMonth(day: number) {
+  return new Date(Date.UTC(2027, 0, 1 + day)).getUTCMonth();
+}

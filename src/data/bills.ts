@@ -238,7 +238,17 @@ export const IDEAS: BillDef[] = [
   },
 ];
 
-export const ALL_BILLS: BillDef[] = [...POOL, ...IDEAS];
+/** The yearly city budget; its title and ward view are set per year by the engine. */
+export const BUDGET_BILL: BillDef = {
+  id: 'city-budget',
+  title: 'City budget',
+  line: "The mayor's spending plan for the year starting 1 July.",
+  positions: { spending: 1 },
+  cost: 0,
+  effects: [],
+};
+
+export const ALL_BILLS: BillDef[] = [...POOL, ...IDEAS, BUDGET_BILL];
 export const billDef = (id: string): BillDef => {
   const b = ALL_BILLS.find((x) => x.id === id);
   if (!b) throw new Error(`Unknown bill ${id}`);

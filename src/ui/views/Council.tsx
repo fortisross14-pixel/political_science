@@ -60,7 +60,7 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
         <section className="panel">
           <h2>Your colleagues</h2>
           <table className="tbl">
-            <thead><tr><th>Member</th><th>Ward</th><th>Bloc</th><th>With you</th><th /></tr></thead>
+            <thead><tr><th>Member</th><th>Ward</th><th>Bloc</th><th>With you</th><th>Deals</th><th /></tr></thead>
             <tbody>
               {state.members.map((m) => (
                 <tr key={m.id}>
@@ -68,6 +68,10 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
                   <td className="muted">{WARDS.find((w) => w.id === m.wardId)?.name}</td>
                   <td className="muted">{BLOC_NAMES[m.bloc]}</td>
                   <td><Rel v={m.relationship} /></td>
+                  <td className="small">
+                    {(state.deals[m.id]?.iOwe ?? 0) > 0 && <span className="tag gold" title="You promised a Yes on their next bill">You owe</span>}{' '}
+                    {(state.deals[m.id]?.theyOwe ?? 0) > 0 && <span className="tag good" title="They promised a Yes on your next bill">Owes you</span>}
+                  </td>
                   <td className="right">
                     <button className="btn small" disabled={!!coffeeErr} title={coffeeErr ?? '1 day'}
                       onClick={() => update(scheduleAction(state, 'coffee', { memberId: m.id }))}>Coffee</button>

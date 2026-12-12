@@ -106,6 +106,8 @@ export interface ActionDef {
   targetBill?: boolean;
   /** Needs a bill idea to draft. */
   targetIdea?: boolean;
+  /** Needs a ward project (budget season only). */
+  targetProject?: boolean;
 }
 
 export interface ScheduledAction {
@@ -115,12 +117,13 @@ export interface ScheduledAction {
   memberId?: string;
   billUid?: number;
   ideaId?: string;
+  projectId?: string;
 }
 
 export interface EventOption {
   label: string;
   line: string;
-  effects: Partial<Stats> & { relationship?: number; followUp?: { eventId: string; inDays: number } };
+  effects: Partial<Stats> & { relationship?: number; deal?: boolean; followUp?: { eventId: string; inDays: number } };
 }
 
 export interface EventDef {
@@ -179,4 +182,30 @@ export interface GameState {
   gameOver?: string;
   /** Last day each action finished (repeat actions give less). */
   lastDone: Record<string, number>;
+  /** Vote deals per colleague: you owe them a Yes / they owe you a Yes. */
+  deals: Record<string, { iOwe: number; theyOwe: number }>;
+  /** This year's budget fight, from the proposal in April to the vote in June. */
+  budget?: Budget;
+  /** Ward projects funded and when they open. */
+  projects: { id: string; opens: number; done: boolean }[];
+}
+
+export interface Budget {
+  year: number;
+  billUid: number;
+  /** Mayor's proposed change in city spending, percent. */
+  change: number;
+  /** Ward projects written into the budget. */
+  projects: string[];
+  /** Projects you already fought for this year (win or lose). */
+  tried: string[];
+}
+
+export interface WardProject {
+  id: string;
+  name: string;
+  line: string;
+  cost: number;
+  approval: number;
+  indicator?: { id: IndicatorId; delta: number };
 }

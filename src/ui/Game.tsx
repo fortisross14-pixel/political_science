@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { actionDef } from '../data/actions';
 import { formatDay } from '../engine/calendar';
-import { continueSim, playerWard, reelectionChance, stepDay, upcoming } from '../engine/sim';
+import { budgetOpen, playerWard, reelectionChance, upcoming } from '../engine/sim';
 import type { GameState } from '../engine/types';
 import { ActionsView } from './views/Actions';
 import { CalendarView } from './views/Calendar';
@@ -10,6 +10,8 @@ import { CouncilView } from './views/Council';
 import { InboxView } from './views/Inbox';
 import { WardView } from './views/Ward';
 import { PendingModal } from './Pending';
+import { AnimatedStat } from './bits';
+import type { Settings, Speed } from './settings';
 
 export type Update = (s: GameState) => void;
 type Tab = 'inbox' | 'calendar' | 'council' | 'ward' | 'city' | 'actions';
@@ -23,8 +25,31 @@ const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'actions', name: 'Actions', key: '6' },
 ];
 
-export function Game({ state, update, onQuit }: { state: GameState; update: Update; onQuit: () => void }) {
+interface Props {
+  state: GameState;
+  update: Update;
+  running: boolean;
+  onContinue: () => void;
+  onStep: () => void;
+  settings: Settings;
+  setSettings: (p: Partial<Settings>) => void;
+  onQuit: () => void;
+}
+
+export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit }: Props) {
   const [tab, setTab] = useState<Tab>('inbox');
+  const [showSettings, setShowSettings] = useState(false);
+
+  // Number keys switch views (not while a decision is open).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (state.pending || ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
+      const t = TABS.find((x) => x.key === e.key);
+      if (t) setTab(t.id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state.pending]);
   const ward = playerWard(state);
   const next = upcoming(state, 1)[0];
   const unread = state.inbox.filter((m) => !m.read).length;
@@ -32,10 +57,7 @@ export function Game({ state, update, onQuit }: { state: GameState; update: Upda
   const chance = reelectionChance(state);
 
   return (
-    <div className="game" onKeyDown={(e) => {
-      const t = TABS.find((x) => x.key === e.key);
-      if (t && (e.target as HTMLElement).tagName !== 'INPUT') setTab(t.id);
-    }} tabIndex={-1}>
+    <div className={`game ${running ? 'is-running' : ''}`}>
       <header className="topbar">
         <div className="brand">
           <div className="brand-name">Political Science</div>
@@ -44,28 +66,32 @@ export function Game({ state, update, onQuit }: { state: GameState; update: Upda
           </div>
         </div>
         <div className="clock">
-          <div className="clock-date">{formatDay(state.day)}</div>
-          <div className="clock-reason">{state.pending ? 'Waiting for your decision' : (state.stopReason ?? 'Ready')}</div>
+          <div className="clock-date" key={state.day}>{formatDay(state.day)}</div>
+          <div className={`clock-reason ${!running && state.stopReason && state.stopReason !== 'Paused' ? 'flash' : ''}`} key={state.stopReason}>
+            {running ? 'Days passing…' : state.pending ? 'Waiting for your decision' : (state.stopReason ?? 'Ready')}
+          </div>
         </div>
         <div className="continue-wrap">
-          <button className="btn ghost" title="Advance one day (Shift+Space)" disabled={!!state.pending || !!state.gameOver} onClick={() => update(stepDay(state))}>
+          <button className="btn ghost icon" title="Settings" onClick={() => setShowSettings(!showSettings)}>⚙</button>
+          <button className="btn ghost" title="Advance one day (Shift+Space)" disabled={running || !!state.pending || !!state.gameOver} onClick={onStep}>
             +1 day
           </button>
-          <button className="btn primary continue" disabled={!!state.pending || !!state.gameOver} onClick={() => update(continueSim(state))}>
-            <span>Continue</span>
-            <small>{next ? `next: ${next.title}, ${formatDay(next.day, false)}` : 'Space'}</small>
+          <button className={`btn primary continue ${running ? 'running' : ''}`} disabled={!!state.pending || !!state.gameOver} onClick={onContinue}>
+            <span>{running ? 'Pause' : 'Continue'}</span>
+            <small>{running ? 'Space to pause' : next ? `next: ${next.title}, ${formatDay(next.day, false)}` : 'Space'}</small>
           </button>
+          {showSettings && <SettingsPanel settings={settings} setSettings={setSettings} onClose={() => setShowSettings(false)} />}
         </div>
       </header>
 
       <div className="statbar">
-        <Stat label="Ward approval" value={`${s.approval.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 45 ? 'bad' : undefined} />
-        <Stat label="Re-election odds" value={`${Math.round(chance * 100)}%`} />
-        <Stat label="Citywide recognition" value={`${s.recognition.toFixed(0)}%`} />
-        <Stat label="Political capital" value={s.pc.toFixed(0)} meter={s.pc} />
-        <Stat label="Energy" value={s.energy.toFixed(0)} meter={s.energy} />
-        <Stat label="War chest" value={`$${Math.round(s.funds).toLocaleString()}`} />
-        <Stat label="Integrity" value={s.integrity.toFixed(0)} meter={s.integrity} />
+        <AnimatedStat label="Ward approval" value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 45 ? 'bad' : undefined} quiet={running} />
+        <AnimatedStat label="Re-election odds" value={chance * 100} format={(v) => `${Math.round(v)}%`} quiet={running} />
+        <AnimatedStat label="Citywide recognition" value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} />
+        <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} />
+        <AnimatedStat label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} />
+        <AnimatedStat label="War chest" value={s.funds} format={(v) => `$${Math.round(v).toLocaleString()}`} quiet={running} money />
+        <AnimatedStat label="Integrity" value={s.integrity} format={(v) => v.toFixed(0)} meter quiet={running} />
       </div>
 
       <nav className="sidenav">
@@ -102,6 +128,17 @@ export function Game({ state, update, onQuit }: { state: GameState; update: Upda
             </div>
           ))}
         </section>
+        {budgetOpen(state) && state.budget && (
+          <section className="budget-box">
+            <h3>Budget season · FY{state.budget.year + 1}</h3>
+            <div className="budget-big">{state.budget.change >= 0 ? '+' : ''}{state.budget.change}% spending</div>
+            <div className="muted small">
+              {state.budget.projects.length
+                ? `In it for your ward: ${state.budget.projects.length} project${state.budget.projects.length > 1 ? 's' : ''}`
+                : 'Nothing for your ward yet. Fight for a project in Actions.'}
+            </div>
+          </section>
+        )}
         <section>
           <h3>Your schedule</h3>
           {!state.action && <p className="muted">Nothing scheduled. Plan something in Actions.</p>}
@@ -137,12 +174,33 @@ export function Game({ state, update, onQuit }: { state: GameState; update: Upda
   );
 }
 
-function Stat({ label, value, big, meter, tone }: { label: string; value: string; big?: boolean; meter?: number; tone?: 'good' | 'bad' }) {
+const SPEEDS: { id: Speed; name: string }[] = [
+  { id: 'slow', name: 'Slow' },
+  { id: 'normal', name: 'Normal' },
+  { id: 'fast', name: 'Fast' },
+  { id: 'instant', name: 'Instant' },
+];
+
+function SettingsPanel({ settings, setSettings, onClose }: { settings: Settings; setSettings: (p: Partial<Settings>) => void; onClose: () => void }) {
   return (
-    <div className={`stat ${big ? 'stat-big' : ''} ${tone ?? ''}`}>
-      <div className="stat-label">{label}</div>
-      <div className="stat-value">{value}</div>
-      {meter !== undefined && <div className="meter thin"><i style={{ width: `${meter}%` }} /></div>}
+    <div className="settings pop-in" role="dialog" aria-label="Settings">
+      <div className="settings-row">
+        <span>Clock speed</span>
+        <div className="seg">
+          {SPEEDS.map((sp) => (
+            <button key={sp.id} className={settings.speed === sp.id ? 'on' : ''} onClick={() => setSettings({ speed: sp.id })}>{sp.name}</button>
+          ))}
+        </div>
+      </div>
+      <label className="settings-row">
+        <span>Sound {Math.round(settings.volume * 100)}%</span>
+        <input type="range" min={0} max={1} step={0.05} value={settings.volume} onChange={(e) => setSettings({ volume: Number(e.target.value) })} />
+      </label>
+      <label className="settings-row check">
+        <input type="checkbox" checked={settings.reduceMotion} onChange={(e) => setSettings({ reduceMotion: e.target.checked })} />
+        <span>Reduce motion</span>
+      </label>
+      <button className="btn small" onClick={onClose}>Done</button>
     </div>
   );
 }

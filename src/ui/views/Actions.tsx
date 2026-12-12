@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ACTIONS } from '../../data/actions';
 import { IDEAS, billDef } from '../../data/bills';
 import { actionError, cancelAction, scheduleAction, wardView } from '../../engine/sim';
+import { PROJECTS } from '../../data/projects';
 import { formatDay } from '../../engine/calendar';
 import { actionDef } from '../../data/actions';
 import type { GameState } from '../../engine/types';
@@ -15,13 +16,15 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
   const usedIdeas = new Set(state.bills.filter((b) => b.sponsor === 'player' && b.status !== 'failed').map((b) => b.defId));
   const ideas = IDEAS.filter((i) => !usedIdeas.has(i.id));
   const [ideaId, setIdeaId] = useState(ideas[0]?.id);
+  const projects = PROJECTS.filter((p) => !state.budget?.tried.includes(p.id) && !state.budget?.projects.includes(p.id));
+  const [projectId, setProjectId] = useState(projects[0]?.id);
   const sched = [state.action, ...state.queue].filter(Boolean);
 
   return (
     <div className="actions">
       <div className="action-grid">
         {ACTIONS.map((a) => {
-          const err = actionError(state, a.id) ?? (a.targetBill && !open.find((b) => b.uid === billUid) ? 'No bill to lobby on' : undefined) ?? (a.targetIdea && !ideas.find((i) => i.id === ideaId) ? 'No ideas left' : undefined);
+          const err = actionError(state, a.id) ?? (a.targetBill && !open.find((b) => b.uid === billUid) ? 'No bill to lobby on' : undefined) ?? (a.targetIdea && !ideas.find((i) => i.id === ideaId) ? 'No ideas left' : undefined) ?? (a.targetProject && !projects.find((p) => p.id === projectId) ? 'No projects left' : undefined);
           return (
             <div key={a.id} className="action panel">
               <div className="action-top">
@@ -44,6 +47,11 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
                   {open.map((b) => <option key={b.uid} value={b.uid}>{billDef(b.defId).title}</option>)}
                 </select>
               )}
+              {a.targetProject && projects.length > 0 && (
+                <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name} (${p.cost}k)</option>)}
+                </select>
+              )}
               {a.targetIdea && (
                 <>
                   <select value={ideaId} onChange={(e) => setIdeaId(e.target.value)}>
@@ -53,7 +61,7 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
                 </>
               )}
               <button className="btn primary" disabled={!!err} title={err}
-                onClick={() => update(scheduleAction(state, a.id, { memberId: a.targetMember ? memberId : undefined, billUid: a.targetBill ? billUid : undefined, ideaId: a.targetIdea ? ideaId : undefined }))}>
+                onClick={() => update(scheduleAction(state, a.id, { memberId: a.targetMember ? memberId : undefined, billUid: a.targetBill ? billUid : undefined, ideaId: a.targetIdea ? ideaId : undefined, projectId: a.targetProject ? projectId : undefined }))}>
                 {err ?? 'Schedule'}
               </button>
             </div>

@@ -375,6 +375,15 @@ indicators with delayed law effects; ward approval from your record (votes) and 
 state. Election Day resolves on approval and money until the campaign arrives (M6). A balance
 test checks that voting with your ward beats random voting, which beats doing nothing.
 
+**M2 as built (Dec 2026):** the live clock (days visibly roll by at Slow / Normal / Fast /
+Instant; Continue again pauses), vote deals (*Trade votes* action and the colleague-deal event:
+each side owes a Yes; breaking your word costs integrity and the friendship), budget season (the
+mayor proposes in April, you fight to write ward projects into it, the council votes at the
+first June meeting, projects open months later with a ribbon cutting), 22 events. Feel and
+UI follow the vendored game-dev skills in `.claude/skills/`: votes revealed seat by seat with a
+stamped result, stats that tween and float their change, synthesized sounds on buses with a
+volume slider, number keys for choices, a Reduce motion setting, and 15 px base text.
+
 Still open: whether to copy Chronicle's engine code into this repo (my suggestion) or share
 it, and the final name.
 

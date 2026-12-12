@@ -1,6 +1,7 @@
 import { INDICATORS } from '../../data/watertown';
 import { formatDay } from '../../engine/calendar';
 import { indicator, lawContribution, pendingEffects } from '../../engine/sim';
+import { projectDef } from '../../data/projects';
 import type { GameState } from '../../engine/types';
 
 export function CityView({ state }: { state: GameState }) {
@@ -30,6 +31,18 @@ export function CityView({ state }: { state: GameState }) {
           </div>
         </div>
       </section>
+      {state.projects.length > 0 && (
+        <section className="panel">
+          <h2>Ward projects</h2>
+          {state.projects.map((p, i) => (
+            <div key={i} className="past">
+              <span className={`tag ${p.done ? 'good' : 'gold'}`}>{p.done ? 'Open' : 'Building'}</span>
+              <strong>{projectDef(p.id).name}</strong>
+              <span className="muted small">{p.done ? `opened ${formatDay(p.opens, false)}` : `opens ${formatDay(p.opens)}`}</span>
+            </div>
+          ))}
+        </section>
+      )}
       <section className="panel">
         <h2>Laws at work</h2>
         <p className="muted small">Laws take time. Each bar shows how much of the effect has landed.</p>
