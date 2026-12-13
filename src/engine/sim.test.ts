@@ -422,3 +422,23 @@ describe('presidential elections', () => {
     expect(debtRatio(s.city)).toBeGreaterThan(5);
   });
 });
+
+describe('loading an older save', () => {
+  it('repairs missing fields and broken numbers, and plays on', async () => {
+    const { migrate } = await import('../storage/save');
+    const p = PLACES[0]!;
+    const fresh = newGame({ name: 'Old Save', party: 'D', placeId: p.id, districtId: p.districts[0]!.id, seat: 'council', seed: 7 });
+    // What a save from before the presidency looks like after the numbers went bad: JSON stores NaN as null.
+    const old = JSON.parse(JSON.stringify(fresh)) as GameState;
+    const raw = old as unknown as { city: { ind: Record<string, unknown>; s0: Record<string, unknown> }; stats: Record<string, unknown> };
+    delete raw.city.ind.standing;
+    delete raw.city.s0.debt;
+    raw.city.ind.economy = null;
+    raw.stats.approval = null;
+    let s = migrate(old);
+    expect(Number.isFinite(s.stats.approval)).toBe(true);
+    for (let i = 0; i < 20 && !s.gameOver; i++) s = s.pending ? (s.pending.kind === 'event' ? chooseEventOption(s, 0) : s.pending.kind === 'notice' ? dismissNotice(s) : s.pending.kind === 'meeting' ? castVotes(s, Object.fromEntries(s.pending.uids.map((u) => [u, 'yes' as const]))) : s) : continueSim(s);
+    expect(Number.isFinite(s.stats.approval)).toBe(true);
+    for (const v of Object.values(s.city.ind)) expect(Number.isFinite(v)).toBe(true);
+  });
+});
