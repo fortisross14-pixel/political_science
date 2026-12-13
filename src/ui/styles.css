@@ -813,10 +813,45 @@ button.district-pick:hover { background: var(--wash); }
 .area-body.planning { grid-template-columns: 300px minmax(0, 1fr) 470px; }
 
 /* ---------- R1: saving, notes ---------- */
-.save-mark { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.save-mark { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-bottom: 8px; }
 .save-mark .link { font-size: 12px; }
 .save-mark > span { white-space: nowrap; }
 .save-mark.bad { display: grid; gap: 4px; padding: 8px; border: 1.5px solid var(--bad); background: var(--bad-wash); color: var(--bad); }
 .save-mark.bad .small { color: var(--ink); }
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 30; background: var(--ink); color: var(--panel); padding: 10px 16px; font-size: 14px; max-width: 520px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
 .home-note { margin: 14px auto 0; max-width: 640px; text-align: center; padding: 8px 12px; border: 1px solid var(--edge); background: var(--panel); }
+
+/* ---------- R2: the briefing, Continue's modes, the first-steps guide ---------- */
+.briefing { display: grid; gap: 14px; }
+.brief-head { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.brief-head h2 { margin: 0; }
+.brief-clock { display: grid; justify-items: end; text-align: right; }
+.brief-big { font: 700 28px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.brief-top { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.brief-item { display: grid; grid-template-columns: 40px 1fr auto; gap: 14px; align-items: center; padding: 14px 18px; box-shadow: inset 4px 0 0 var(--pen); }
+.brief-item.bad { box-shadow: inset 4px 0 0 var(--bad); }
+.brief-n { font: 700 26px/1 var(--serif); color: var(--pen); text-align: center; }
+.brief-item.bad .brief-n { color: var(--bad); }
+.brief-title { font: 700 17px/1.25 var(--sans); margin-bottom: 2px; }
+.brief-side { display: grid; justify-items: end; gap: 6px; white-space: nowrap; }
+.brief-line { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 7px 2px; transition: background-color 100ms; }
+.brief-line:hover:not(:disabled) { background: var(--wash); }
+.brief-line.bad strong { color: var(--bad); }
+.brief-line:disabled { opacity: 1; cursor: default; }
+.brief-recent { padding: 6px 0; border-top: 1px solid var(--line); }
+.brief-recent .impact h3 { display: none; }
+.continue-split { display: flex; position: relative; }
+.continue-more { padding: 0 10px; border-left: 1px solid rgba(255, 255, 255, 0.35); }
+.run-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--panel); border: 1.5px solid var(--ink); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18); min-width: 280px; display: grid; }
+.run-menu button { display: grid; text-align: left; gap: 1px; padding: 9px 12px; background: none; border: 0; border-bottom: 1px solid var(--line); }
+.run-menu button:hover, .run-menu button:focus-visible { background: var(--wash); }
+.run-menu small { color: var(--muted); font-size: 12px; }
+.guide { border: 1.5px solid var(--pen); background: var(--wash); padding: 4px 12px 10px; margin-bottom: 12px; }
+.guide h3 { border-bottom-color: var(--pen); color: var(--pen); }
+.guide ol { margin: 0 0 6px; padding-left: 20px; display: grid; gap: 4px; }
+.guide li { font-size: 13px; }
+.guide li span { display: block; }
+.guide li.done { color: var(--muted); text-decoration: line-through; }
+.guide li.now strong { color: var(--pen); }
+.week-plans { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+.week-result { flex-basis: 100%; margin: 2px 0 0; }

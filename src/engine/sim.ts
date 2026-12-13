@@ -593,6 +593,7 @@ function makeRequest(state: GameState, rng: Rng) {
     line: `${changeLabel(c.leverId, from, c.to)}. They will remember the answer.`,
     body: state.seat === 'mayor' ? 'Open it from the requests list to see who else supports it and what it would do. You have about four months.' : 'You could sponsor it yourself (open it from the requests list), or vote for it if someone else does.',
     kind: 'request',
+    go: { tab: 'hall', area: leverDef(c.leverId).area, leverId: c.leverId, to: c.to },
   });
   return true;
 }
@@ -1181,8 +1182,16 @@ export function targetsExtra(state: GameState): Partial<Record<IndicatorId, numb
   return extra;
 }
 
+/** How the clock runs: `quiet` lets routine news (an activity done, applications in, a request) go to the inbox without stopping; `untilDay` stops on that day. */
+export interface RunOpts {
+  quiet?: boolean;
+  untilDay?: number;
+  /** The reason shown when the clock stops on `untilDay`. */
+  untilLabel?: string;
+}
+
 /** Advance one day. Returns why the clock should stop, if it should. */
-function tick(state: GameState, rng: Rng): string | undefined {
+function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   state.day++;
   const place = placeOf(state);
   const city = state.city;
@@ -1190,6 +1199,10 @@ function tick(state: GameState, rng: Rng): string | undefined {
   const s = state.stats;
   let reason: string | undefined;
   const stop = (r: string) => (reason ??= r);
+  /** Routine news: it stops the clock only when the player asked to see everything. */
+  const soft = (r: string) => {
+    if (!quiet) stop(r);
+  };
 
   tickCity(place, city, () => rng.next(), targetsExtra(state));
   for (const g of GROUP_IDS) {
@@ -1232,7 +1245,7 @@ function tick(state: GameState, rng: Rng): string | undefined {
   if (due.length) {
     state.schedule = state.schedule.filter((a) => !due.includes(a));
     const reasons = due.map((a) => resolveAction(state, rng, a)).filter(Boolean);
-    if (reasons.length) stop(reasons.length > 1 ? `${reasons.length} things on your calendar are done` : reasons[0]!);
+    if (reasons.length) soft(reasons.length > 1 ? `${reasons.length} things on your calendar are done` : reasons[0]!);
   }
 
   if (state.seat === 'mayor') mayorChecks(state, rng, stop);
@@ -1244,7 +1257,7 @@ function tick(state: GameState, rng: Rng): string | undefined {
   if (worldStop) stop(worldStop);
   // The people you pay yourself, whatever office you hold.
   const staffStop = tickStaff(state, rng);
-  if (staffStop) stop(staffStop);
+  if (staffStop) (staffStop === 'Job applications arrived' ? soft : stop)(staffStop);
   // A legislator's town or state runs dry: the sitting executive handles it (an executive's own emergency is in mayorChecks).
   if (state.seat === 'council' && city.reserve < 0 && !isNation(place) && state.day - pol.lastFiscal > 180) {
     pol.lastFiscal = state.day;
@@ -1264,7 +1277,7 @@ function tick(state: GameState, rng: Rng): string | undefined {
     }
     city.settings[w.leverId] = w.to;
     touch(city);
-    message(state, { title: `Opened: ${l.name}`, line: `${l.options[w.to]!.label}. The ribbon is cut; now it has to be run.`, kind: 'result' });
+    message(state, { title: `Opened: ${l.name}`, line: `${l.options[w.to]!.label}. The ribbon is cut; now it has to be run.`, kind: 'result', go: { tab: 'hall', area: l.area } });
   }
   if (city.works.some((x) => x.done <= state.day)) city.works = city.works.filter((x) => x.done > state.day);
 
@@ -1280,7 +1293,7 @@ function tick(state: GameState, rng: Rng): string | undefined {
       const r = raiseSkill(state, def.skill, courseGain(state, def.skill));
       state.training = undefined;
       message(state, { title: `${def.name}: finished`, line: `It was worth the hours. Your ${skillName(def.skill).toLowerCase()} is better for it.`, kind: 'action', impact: [{ label: skillName(def.skill), before: skillLabel(r.before), after: skillLabel(r.after), tone: 'up' }] });
-      stop(`${def.name} finished`);
+      soft(`${def.name} finished`);
     }
   }
 
@@ -1303,7 +1316,7 @@ function tick(state: GameState, rng: Rng): string | undefined {
   expireRequests(state);
   if (state.day >= pol.nextRequest) {
     pol.nextRequest = state.day + 30 + Math.floor(rng.next() * 30);
-    if (pol.requests.length < 4 && makeRequest(state, rng)) stop('A request');
+    if (pol.requests.length < 4 && makeRequest(state, rng)) soft('A request');
   }
 
   // Elections.
@@ -1417,26 +1430,29 @@ export function enroll(prev: GameState, id: string): GameState {
   return state;
 }
 
-/** Run the days until something needs you. */
-export function continueSim(prev: GameState): GameState {
+/** Run the days until something needs you (or until the day asked for). */
+export function continueSim(prev: GameState, opts: RunOpts = {}): GameState {
   if (blocked(prev)) return prev;
   const state = structuredClone(prev);
   const rng = makeRng(state.seed);
   let reason: string | undefined;
   // A decision that blocks the clock stops it the same day, whether or not a reason was given.
-  for (let i = 0; i < TUNING.maxDays && !reason && !blocked(state); i++) reason = tick(state, rng);
+  for (let i = 0; i < TUNING.maxDays && !reason && !blocked(state); i++) {
+    reason = tick(state, rng, opts.quiet);
+    if (!reason && opts.untilDay !== undefined && state.day >= opts.untilDay) reason = opts.untilLabel ?? 'Paused';
+  }
   state.seed = rng.seed();
   state.stopReason = reason ?? 'Paused';
   return state;
 }
 
 /** Advance exactly one day. */
-export function stepDay(prev: GameState): GameState {
+export function stepDay(prev: GameState, opts: RunOpts = {}): GameState {
   if (blocked(prev)) return prev;
   const state = structuredClone(prev);
   carry(prev.city, state.city);
   const rng = makeRng(state.seed);
-  state.stopReason = tick(state, rng) ?? 'Paused';
+  state.stopReason = tick(state, rng, opts.quiet) ?? (opts.untilDay !== undefined && state.day >= opts.untilDay ? (opts.untilLabel ?? 'Paused') : 'Paused');
   state.seed = rng.seed();
   return state;
 }

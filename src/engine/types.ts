@@ -66,6 +66,8 @@ export interface Message {
   read: boolean;
   /** What changed because of this, shown as before → after rows. */
   impact?: Impact[];
+  /** Where in the game this happened, for a link from the message. */
+  go?: import('./briefing').Go;
 }
 
 /** One measurable consequence of something you did. */
@@ -362,4 +364,6 @@ export interface GameState {
   /** People from offices you have left, whom you could bring onto your staff. */
   contacts?: Contact[];
   nextLobby?: number;
+  /** The first-steps guide: steps the player has done that the state cannot show by itself, or `off` once dismissed. */
+  guide?: { done: string[]; off?: boolean };
 }

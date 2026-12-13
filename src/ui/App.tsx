@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { weekday } from '../engine/calendar';
-import { continueSim, stepDay } from '../engine/sim';
+import { continueSim, stepDay, type RunOpts } from '../engine/sim';
 import type { GameState } from '../engine/types';
 import { adoptOldSave, clearSlot, openSlot, saveSlot } from '../storage/save';
 import { play } from './audio';
@@ -43,6 +43,8 @@ export function App() {
   const [saveInfo, setSaveInfo] = useState<SaveInfo>();
   const [toast, setToast] = useState<string>();
   const [loadNote, setLoadNote] = useState<string>();
+  /** How the clock was asked to run this time. */
+  const runRef = useRef<RunOpts>({});
 
   const persist = useCallback((s: GameState) => {
     if (slotRef.current === undefined) return;
@@ -90,7 +92,7 @@ export function App() {
     const timer = setTimeout(() => {
       const cur = stateRef.current;
       if (!cur) return setRunning(false);
-      const next = ms === 0 ? continueSim(cur) : stepDay({ ...cur, stopReason: undefined });
+      const next = ms === 0 ? continueSim(cur, runRef.current) : stepDay({ ...cur, stopReason: undefined }, runRef.current);
       if (ms > 0 && weekday(next.day) === 1) play('tick');
       if (ms === 0 || stopped(next)) {
         setRunning(false);
@@ -125,25 +127,26 @@ export function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const toggleRun = useCallback(() => {
+  const toggleRun = useCallback((opts: Omit<RunOpts, 'quiet'> = {}) => {
     const cur = stateRef.current;
     if (!cur || cur.pending || cur.gameOver || cur.career.elect) return;
     if (running) {
       setRunning(false);
       commit({ ...cur, stopReason: 'Paused' }, true);
     } else {
+      runRef.current = { ...opts, quiet: settings.pauseFor === 'decisions' };
       play('click');
       setRunning(true);
     }
-  }, [running, commit]);
+  }, [running, commit, settings.pauseFor]);
 
   const step = useCallback(() => {
     const cur = stateRef.current;
     if (!cur || cur.pending || cur.gameOver || running) return;
-    const next = stepDay(cur);
+    const next = stepDay(cur, { quiet: settings.pauseFor === 'decisions' });
     commit(next, true);
     if (stopped(next)) stopSound(next);
-  }, [running, commit]);
+  }, [running, commit, settings.pauseFor]);
 
   // Space = Continue / pause; Shift+Space = one day. Not while a dialog is open.
   useEffect(() => {
@@ -177,7 +180,7 @@ export function App() {
       />
     );
   }
-  if (!state) return <Start onStart={update} onBack={goHome} />;
+  if (!state) return <Start onStart={(s) => update(settings.guide ? { ...s, guide: { done: [] } } : s)} onBack={goHome} />;
   return (
     <Game
       state={state}

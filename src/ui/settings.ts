@@ -7,6 +7,10 @@ export interface Settings {
   speed: Speed;
   volume: number;
   reduceMotion: boolean;
+  /** What stops the clock: only things that need a decision, or routine news as well. */
+  pauseFor: 'decisions' | 'everything';
+  /** Show the first-session guide in new careers. */
+  guide: boolean;
 }
 
 export const SPEED_MS: Record<Speed, number> = { slow: 220, normal: 110, fast: 40, instant: 0 };
@@ -14,7 +18,7 @@ const KEY = 'political-science.settings.v1';
 
 function load(): Settings {
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const base: Settings = { speed: 'normal', volume: 0.6, reduceMotion: reduce };
+  const base: Settings = { speed: 'normal', volume: 0.6, reduceMotion: reduce, pauseFor: 'decisions', guide: true };
   try {
     return { ...base, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) };
   } catch {
@@ -25,7 +29,11 @@ function load(): Settings {
 export function useSettings() {
   const [settings, setSettings] = useState<Settings>(load);
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(settings));
+    try {
+      localStorage.setItem(KEY, JSON.stringify(settings));
+    } catch {
+      /* settings simply are not kept */
+    }
     setVolume(settings.volume);
     document.documentElement.classList.toggle('reduce-motion', settings.reduceMotion);
   }, [settings]);

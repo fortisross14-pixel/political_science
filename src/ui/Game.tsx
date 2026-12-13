@@ -19,6 +19,10 @@ import { TermTable } from './views/Numbers';
 import { PendingModal } from './Pending';
 import type { Settings, Speed } from './settings';
 import { CalendarView } from './views/Calendar';
+import { BriefingView } from './views/Briefing';
+import type { Go } from '../engine/briefing';
+import { nextMeeting, weekday } from '../engine/calendar';
+import type { RunOpts } from '../engine/sim';
 import { CampaignView } from './views/Campaign';
 import { CityHallView, type HallOpen, type HallTab } from './views/CityHall';
 import { InboxView } from './views/Inbox';
@@ -27,24 +31,25 @@ import { YouView } from './views/You';
 import { TeamView } from './views/Team';
 
 export type Update = (s: GameState) => void;
-type Tab = 'inbox' | 'calendar' | 'hall' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
+type Tab = 'briefing' | 'inbox' | 'calendar' | 'hall' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
 
 const TABS: { id: Tab; name: string; key: string }[] = [
-  { id: 'inbox', name: 'Inbox', key: '1' },
-  { id: 'calendar', name: 'Calendar', key: '2' },
-  { id: 'hall', name: 'City Hall', key: '3' },
-  { id: 'people', name: 'People', key: '4' },
-  { id: 'you', name: 'You', key: '5' },
-  { id: 'team', name: 'My team', key: '6' },
-  { id: 'campaign', name: 'Campaign', key: '7' },
-  { id: 'legacy', name: 'Legacy', key: '8' },
+  { id: 'briefing', name: 'Briefing', key: '1' },
+  { id: 'inbox', name: 'Inbox', key: '2' },
+  { id: 'calendar', name: 'Calendar', key: '3' },
+  { id: 'hall', name: 'City Hall', key: '4' },
+  { id: 'people', name: 'People', key: '5' },
+  { id: 'you', name: 'You', key: '6' },
+  { id: 'team', name: 'My team', key: '7' },
+  { id: 'campaign', name: 'Campaign', key: '8' },
+  { id: 'legacy', name: 'Legacy', key: '9' },
 ];
 
 interface Props {
   state: GameState;
   update: Update;
   running: boolean;
-  onContinue: () => void;
+  onContinue: (opts?: Omit<RunOpts, 'quiet'>) => void;
   onStep: () => void;
   settings: Settings;
   setSettings: (p: Partial<Settings>) => void;
@@ -54,7 +59,8 @@ interface Props {
 }
 
 export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit, saveInfo, toast }: Props) {
-  const [tab, setTab] = useState<Tab>('inbox');
+  const [tab, setTabRaw] = useState<Tab>('briefing');
+  const [runMenu, setRunMenu] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [hallTab, setHallTab] = useState<HallTab>('city');
   const [hallOpen, setHallOpen] = useState<HallOpen | undefined>();
@@ -85,6 +91,27 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   const tabs = TABS.map((t) => (t.id === 'hall' ? { ...t, name: cap(hallName(place)).replace(/^The /, '') } : t));
   const deals = (state.offers ?? []).filter((o) => o.accepted).length;
   const shown: Tab = tab;
+  /** Remember steps of the first-session guide that only the screen can see. */
+  const mark = (step: string) => {
+    if (state.guide && !state.guide.off && !state.guide.done.includes(step)) update({ ...state, guide: { ...state.guide, done: [...state.guide.done, step] } });
+  };
+  function setTab(t: Tab) {
+    setTabRaw(t);
+    if (t === 'inbox' && state.inbox.some((m) => m.impact?.length)) mark('see');
+  }
+  /** Follow a link from the briefing or a message. */
+  const go = (g: Go) => {
+    mark('brief');
+    setTab(g.tab);
+    if (g.hall) setHallTab(g.hall);
+    if (g.area) {
+      setTab('hall');
+      setHallOpen({ area: g.area, leverId: g.leverId, to: g.to });
+    }
+  };
+  // The end of this week (the next Monday) and the next meeting, for Continue's other modes.
+  const monday = state.day + ((8 - weekday(state.day)) % 7 || 7);
+  const meeting = nextMeeting(state.day);
   const vacant = (state.team ? Object.values(state.team.posts).filter((a) => !a).length : 0) + (state.staff?.openings.filter((o) => o.candidates.length).length ?? 0);
   const won = state.career.elect ? placeDef(state.career.elect) : undefined;
   const agenda = state.proposals.filter((p) => p.status === 'pending').length;
@@ -105,10 +132,20 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         <div className="continue-wrap">
           <button className="btn ghost icon" title="Settings" aria-label="Settings" onClick={() => setShowSettings(!showSettings)}>⚙</button>
           <button className="btn ghost" title="Advance one day (Shift+Space)" disabled={running || blocked} onClick={onStep}>+1 day</button>
-          <button className={`btn primary continue ${running ? 'running' : ''}`} disabled={blocked} onClick={onContinue}>
-            <span>{running ? 'Pause' : 'Continue'}</span>
-            <small>{running ? 'Space to pause' : next ? `next: ${next.title}, ${when(next.day)}` : 'Space'}</small>
-          </button>
+          <div className="continue-split">
+            <button className={`btn primary continue ${running ? 'running' : ''}`} disabled={blocked} onClick={() => { setRunMenu(false); onContinue(); }}>
+              <span>{running ? 'Pause' : 'Continue'}</span>
+              <small>{running ? 'Space to pause' : next ? `next: ${next.title}, ${when(next.day)}` : 'Space'}</small>
+            </button>
+            <button className="btn primary continue-more" disabled={blocked || running} aria-label="More ways to continue" aria-expanded={runMenu} onClick={() => setRunMenu(!runMenu)}>▾</button>
+            {runMenu && (
+              <div className="run-menu pop-in" role="menu">
+                <button role="menuitem" onClick={() => { setRunMenu(false); onContinue(); }}><b>Until something needs you</b><small>Space</small></button>
+                <button role="menuitem" onClick={() => { setRunMenu(false); onContinue({ untilDay: monday, untilLabel: 'A new week' }); }}><b>To the end of the week</b><small>Stops on {formatDay(monday, false)}, or sooner if needed</small></button>
+                <button role="menuitem" onClick={() => { setRunMenu(false); onContinue({ untilDay: meeting, untilLabel: isState(place) ? `${cap(body)} meets today` : 'Council meets today' }); }}><b>To the next meeting</b><small>{formatDay(meeting, false)}</small></button>
+              </div>
+            )}
+          </div>
           {showSettings && <SettingsPanel settings={settings} setSettings={setSettings} onClose={() => setShowSettings(false)} />}
         </div>
       </header>
@@ -154,8 +191,9 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </nav>
 
       <main className="main">
-        {shown === 'inbox' && <InboxView state={state} update={update} />}
-        {shown === 'hall' && <CityHallView state={state} update={update} tab={hallTab} setTab={setHallTab} open={hallOpen} setOpen={setHallOpen} />}
+        {shown === 'briefing' && <BriefingView state={state} go={go} />}
+        {shown === 'inbox' && <InboxView state={state} update={update} go={go} />}
+        {shown === 'hall' && <CityHallView state={state} update={update} tab={hallTab} setTab={setHallTab} open={hallOpen} setOpen={(o) => { setHallOpen(o); if (o) mark('area'); }} />}
         {shown === 'you' && <YouView state={state} update={update} />}
         {shown === 'people' && <PeopleView state={state} />}
         {shown === 'campaign' && <CampaignView state={state} />}
@@ -173,6 +211,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </main>
 
       <aside className="rail">
+        <Guide state={state} update={update} />
         <section>
           <h3>Coming up</h3>
           {upcoming(state, 6).map((u, i) => (
@@ -254,6 +293,17 @@ function SettingsPanel({ settings, setSettings, onClose }: { settings: Settings;
         <input type="checkbox" checked={settings.reduceMotion} onChange={(e) => setSettings({ reduceMotion: e.target.checked })} />
         <span>Reduce motion</span>
       </label>
+      <div className="settings-row">
+        <span>Stop the clock for</span>
+        <div className="seg">
+          <button className={settings.pauseFor === 'decisions' ? 'on' : ''} onClick={() => setSettings({ pauseFor: 'decisions' })} title="Finished activities, applications and requests go to the inbox and the briefing without stopping the days">Decisions</button>
+          <button className={settings.pauseFor === 'everything' ? 'on' : ''} onClick={() => setSettings({ pauseFor: 'everything' })} title="Also stop when an activity is done, applications arrive or a request comes in">Everything</button>
+        </div>
+      </div>
+      <label className="settings-row check">
+        <input type="checkbox" checked={settings.guide} onChange={(e) => setSettings({ guide: e.target.checked })} />
+        <span>First-steps guide in new careers</span>
+      </label>
       <button className="btn small" onClick={onClose}>Done</button>
     </div>
   );
@@ -311,5 +361,39 @@ function SaveMark({ info, running, onExport }: { info?: SaveInfo; running: boole
       <span className="small muted">{running ? 'Saving as you play' : `Saved ${t}`}</span>
       <button className="link small" onClick={onExport} title="Download this career as a file, to keep or move to another browser">Download</button>
     </div>
+  );
+}
+
+/** B03: five first steps, in any order. Each ticks itself off when it has happened. */
+const STEPS: { id: string; title: string; line: string; done: (s: GameState) => boolean }[] = [
+  { id: 'brief', title: 'Read your briefing', line: 'The Briefing lists what matters now. Press one of its buttons.', done: (s) => !!s.guide?.done.includes('brief') },
+  { id: 'book', title: 'Book one activity', line: 'Calendar: pick something and a time. It costs energy, and sometimes money.', done: (s) => booked(s).length > 0 || s.inbox.some((m) => m.kind === 'action' && m.title.endsWith(': done')) },
+  { id: 'act', title: 'Change a policy, or vote', line: 'Open an area, pick an option and send it to a vote; on a council, vote at the meeting.', done: (s) => s.proposals.some((p) => p.sponsor === 'player' || !!p.playerVote) || s.politics.decrees > 0 },
+  { id: 'see', title: 'See what it changed', line: 'Results come back to the Inbox with before and after.', done: (s) => !!s.guide?.done.includes('see') },
+  { id: 'continue', title: 'Continue to the next decision', line: 'Continue (or Space) lets the days pass until something needs you.', done: (s) => s.day > 0 },
+];
+
+function Guide({ state, update }: { state: GameState; update: Update }) {
+  const g = state.guide;
+  if (!g || g.off) return null;
+  const left = STEPS.filter((x) => !x.done(state));
+  const close = () => update({ ...state, guide: { ...g, off: true } });
+  return (
+    <section className="guide" aria-label="First steps">
+      <h3>First steps · {STEPS.length - left.length} of {STEPS.length}</h3>
+      {left.length ? (
+        <ol>
+          {STEPS.map((x) => (
+            <li key={x.id} className={x.done(state) ? 'done' : x === left[0] ? 'now' : ''}>
+              <strong>{x.title}</strong>
+              {x === left[0] && <span className="small muted">{x.line}</span>}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="small">That is the whole loop: see what matters, act, see what it changed, continue. Four things to watch: <b>energy</b> (your time), <b>political capital</b> (your pull), the <b>war chest</b> (campaign money, not the budget) and <b>approval</b>.</p>
+      )}
+      <button className="link small" onClick={close}>{left.length ? 'Skip the guide' : 'Close'}</button>
+    </section>
   );
 }

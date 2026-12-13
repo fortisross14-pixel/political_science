@@ -12,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const PORT = 4173 + Math.floor(Math.random() * 500);
 const OUT = process.env.E2E_OUT ?? 'e2e-shots';
 mkdirSync(OUT, { recursive: true });
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
 const url = `http://localhost:${PORT}/`;
 const fail = (m) => { throw new Error(m); };
 
@@ -44,8 +44,20 @@ try {
     await page.getByRole('button', { name: /Take the oath/ }).click();
     await page.waitForSelector('.topbar');
     // The opening guide, if shown, is skipped.
-    const skip = page.getByRole('button', { name: /Skip the guide/ });
-    if (await skip.count()) await skip.click();
+    await page.screenshot({ path: `${OUT}/briefing-${w}.png` });
+    // The guide is there for a new career; the Continue menu opens.
+    if (!(await page.getByRole('button', { name: /Skip the guide/ }).count())) fail(`${w}: no first-steps guide in a new career`);
+    await page.getByRole('button', { name: /Skip the guide/ }).click();
+    // Plan a week from the calendar.
+    await page.keyboard.press('3');
+    await page.getByRole('button', { name: 'A week with the voters' }).click();
+    await page.waitForSelector('.week-result');
+    await page.screenshot({ path: `${OUT}/calendar-${w}.png` });
+    await page.keyboard.press('1');
+    await page.getByRole('button', { name: 'More ways to continue' }).click();
+    await page.screenshot({ path: `${OUT}/continue-menu-${w}.png` });
+    await page.getByRole('menuitem', { name: /To the end of the week/ }).click();
+    await page.waitForTimeout(2500);
     await page.screenshot({ path: `${OUT}/game-${w}.png` });
 
     // No horizontal scrolling at a supported size.
@@ -86,5 +98,5 @@ try {
   console.log(`e2e: ok · screenshots in ${OUT}/`);
 } finally {
   await browser?.close();
-  server.kill();
+  try { process.kill(-server.pid); } catch { server.kill(); }
 }

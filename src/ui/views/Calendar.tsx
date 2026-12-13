@@ -13,6 +13,7 @@ import { leverDef } from '../../world/levers';
 import { bodyName, cap, placeWord, unitName } from '../../world/places';
 import { play } from '../audio';
 import type { Update } from '../Game';
+import { clearWeek, planWeek, plansFor, WEEK_PLANS, type PlanResult } from '../../engine/delegate';
 
 const GROUP_ORDER = ['Campaign', 'Your district', 'The city', 'Council', 'People', 'Yourself'] as const;
 
@@ -37,6 +38,12 @@ export function CalendarView({ state, update }: { state: GameState; update: Upda
   const selDay = picked !== undefined && picked >= state.day ? picked : state.day + 1;
   /** The slot being filled, while the add panel is open. */
   const [adding, setAdding] = useState<number>();
+  const [planned, setPlanned] = useState<{ title: string; r: PlanResult }>();
+  const apply = (title: string, r: PlanResult) => {
+    play('click');
+    setPlanned({ title, r });
+    if (r.state !== state) update(r.state);
+  };
   const first = dayOf(cursor.y, cursor.m, 1);
   const days = dayOf(cursor.m === 11 ? cursor.y + 1 : cursor.y, (cursor.m + 1) % 12, 1) - first;
   const lead = (weekday(first) + 6) % 7;
@@ -76,6 +83,19 @@ export function CalendarView({ state, update }: { state: GameState; update: Upda
           <button className="btn ghost" onClick={() => shift(1)} aria-label="Next month">→</button>
           <button className="btn ghost" onClick={() => { setCursor({ y: now.y, m: now.m }); pick(state.day + 1); }}>Today</button>
           <span className="muted small cal-energy">Energy {state.stats.energy.toFixed(0)}{committed > 0 && ` · ${committed} promised to what is booked`}</span>
+        </div>
+        <div className="week-plans" aria-label="Plan the week for me">
+          <span className="small muted">Plan the next 7 days:</span>
+          {WEEK_PLANS.filter((p) => plansFor(state).includes(p.id)).map((p) => (
+            <button key={p.id} className="btn small" title={p.line} onClick={() => apply(p.name, planWeek(state, p.id))}>{p.name}</button>
+          ))}
+          <button className="btn small ghost" title="Cancel what you booked for the coming week that has not started; what it cost comes back" onClick={() => apply('Week cleared', clearWeek(state))}>Clear the week</button>
+          {planned && (
+            <p className="small week-result" role="status">
+              <b>{planned.title}:</b> {planned.r.booked.length ? planned.r.booked.join(', ') : 'nothing booked'}.
+              {planned.r.skipped.length > 0 && <span className="muted"> Left out: {planned.r.skipped.join('; ')}.</span>}
+            </p>
+          )}
         </div>
         <div className="cal-grid">
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="cal-dow">{d}</div>)}

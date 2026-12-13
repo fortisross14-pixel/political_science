@@ -105,3 +105,15 @@ With the backup, three full slots take about 1 MB of the browser's ~5 MB. Not ye
 click-to-screen time in a real browser on a mid-range laptop (needs the target machine).
 
 **Not done in R1, moved:** a lint step (ESLint) and a coverage gate are left for R5's quality gate; they add tooling without changing what players see.
+
+### R2 · 0.8 "The briefing" — done
+
+| ID | Built | Proof |
+|---|---|---|
+| F01 | **Briefing** is the first tab and the landing page (`src/engine/briefing.ts`, `src/ui/views/Briefing.tsx`): up to three priorities ranked by urgency (removal or recall votes, an empty treasury, lawmakers' anger, Election Day, the filing deadline, your own bills, promises to interest groups, requests, a group turning against you, the weakest of what people care about most, an empty week, exhaustion, empty posts, waiting applications), each with the reason, the date and a button that opens the exact place to act (a request opens the dial with the option asked for already picked). Below: everything else in one line each, works being built, what changed in the last two weeks, and the days to the next election with the odds. The Inbox stays as the archive | `briefing.test.ts` |
+| F01 | **Continue ▾**: until something needs you (Space), to the end of the week, to the next meeting. **Stop the clock for: Decisions / Everything** in Settings. With "Decisions" (the default) a finished activity, arriving applications, a finished course or a new request go to the inbox and the briefing without stopping the days; anything that asks you to choose still stops it | Tests: quiet mode does not stop for a finished activity and still writes its message; quiet Continue and quiet stepping give identical careers; "end of the week" stops on Monday or sooner |
+| B03 | **First steps** guide in the right rail for new careers: read the briefing, book one activity, change a policy or vote, see what it changed, continue. Steps tick themselves off in any order; "Skip the guide"; once done it explains energy, political capital, the war chest and approval. Can be turned off for new careers in Settings | Browser smoke test checks it appears |
+| V02 | Messages link to where they happened (requests to the dial, openings to the area, votes to Legislation, finished activities to the Calendar); every briefing line is a link | Test on `goOf` |
+| F02 | **Plan the next 7 days** on the Calendar: a week with the voters, a campaign week (only in a race), a week for colleagues, a quiet week, or clear the week. One booking a day, weekdays first; each goes through `scheduleAction` with the same checks and costs as booking by hand; what does not fit is listed with the reason. With a chief of staff the campaign week aims doors at the second-weakest district rather than the obvious one | `delegate.test.ts`: identical to booking the same slots by hand; never spends money or energy you lack; clearing the week refunds everything |
+
+Not yet: delegated *mandates* (recommend / draft / act within a cost cap) are R4. The briefing is not yet measured against the audit's "next step in under 15 seconds" with real players (needs people).

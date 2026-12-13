@@ -4,10 +4,14 @@ import { placeOf } from '../../engine/core';
 import type { GameState, Impact } from '../../engine/types';
 import { bodyName, cap } from '../../world/places';
 import type { Update } from '../Game';
+import { goOf, type Go } from '../../engine/briefing';
+
+/** The words on a message's link, by where it goes. */
+const LINK: Record<string, string> = { hall: 'Open in the hall', calendar: 'Open the calendar', people: 'See the people', team: 'Open My team', campaign: 'Open the campaign' };
 
 const KIND: Record<string, string> = { info: 'Note', vote: 'Council', event: 'Decision', action: 'Done', summary: 'Summary', result: 'Result', request: 'Request' };
 
-export function InboxView({ state, update }: { state: GameState; update: Update }) {
+export function InboxView({ state, update, go }: { state: GameState; update: Update; go?: (g: Go) => void }) {
   const [sel, setSel] = useState<number | undefined>();
   const msg = state.inbox.find((m) => m.id === sel) ?? state.inbox[0];
   const open = (id: number) => {
@@ -42,6 +46,7 @@ export function InboxView({ state, update }: { state: GameState; update: Update 
             <p className="lead">{msg.line}</p>
             {msg.impact && <ImpactRows rows={msg.impact} />}
             {msg.body && msg.body.split('\n').map((l, i) => <p key={i}>{l}</p>)}
+            {go && goOf(msg) && <button className="btn small" onClick={() => go(goOf(msg)!)}>{LINK[goOf(msg)!.tab] ?? 'Open'} ›</button>}
           </>
         ) : (
           <p className="muted">No messages.</p>
