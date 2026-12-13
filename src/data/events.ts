@@ -427,15 +427,6 @@ export const EVENTS: EventDef[] = [
   },
   // ---------- the president's desk ----------
   {
-    id: 'n-ally', seat: 'mayor', level: 'nation', weight: 0, chainOnly: true, title: 'An ally is attacked', headline: 'Tanks cross a border',
-    line: 'A treaty ally asks for weapons and for you to say, out loud, that America stands with them.', shock: { standing: -3 },
-    options: [
-      { label: 'Send weapons and money', line: 'Allies notice who shows up.', fx: { cost: 60, ind: { standing: 6 }, groups: { young: -1 } } },
-      { label: 'Sanctions and a speech', line: 'Something, short of commitment.', fx: { ind: { standing: 2 } } },
-      { label: 'Stay out of it', line: 'Not our war.', fx: { ind: { standing: -5 }, groups: { workers: 0.5 } } },
-    ],
-  },
-  {
     id: 'n-attack', seat: 'mayor', level: 'nation', weight: 0.8, title: 'An attack on American soil', headline: 'The country is watching you',
     line: 'Dozens are dead. The networks have cleared their schedules for your address.', shock: { safety: -4, cohesion: 3 },
     options: [

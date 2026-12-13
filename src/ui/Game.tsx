@@ -9,6 +9,11 @@ import type { GameState } from '../engine/types';
 import { debtRatio, driversOf, finances } from '../world/model';
 import { bodyName, cap, hallName, isNation, isState, memberTitle, placeDef, stateDef, unitName } from '../world/places';
 import { AnimatedStat, money } from './bits';
+import type { SaveInfo } from './App';
+import { modalOpen } from './dialogs';
+import { downloadCareer } from './files';
+import { macrosFor } from '../world/macro';
+import { tierOf } from '../world/places';
 import { LegacyCard } from './Legacy';
 import { TermTable } from './views/Numbers';
 import { PendingModal } from './Pending';
@@ -44,9 +49,11 @@ interface Props {
   settings: Settings;
   setSettings: (p: Partial<Settings>) => void;
   onQuit: () => void;
+  saveInfo?: SaveInfo;
+  toast?: string;
 }
 
-export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit }: Props) {
+export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit, saveInfo, toast }: Props) {
   const [tab, setTab] = useState<Tab>('inbox');
   const [showSettings, setShowSettings] = useState(false);
   const [hallTab, setHallTab] = useState<HallTab>('city');
@@ -54,7 +61,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (state.pending || ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
+      if (state.pending || modalOpen() || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
       const t = TABS.find((x) => x.key === e.key);
       if (t) setTab(t.id);
     };
@@ -141,6 +148,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
           </button>
         ))}
         <div className="sidenav-foot">
+          <SaveMark info={saveInfo} running={running} onExport={() => downloadCareer(state)} />
           <button className="link" title="Your career is saved. Come back to it from the home screen." onClick={onQuit}>Home</button>
         </div>
       </nav>
@@ -188,13 +196,11 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         </section>
         <section>
           <h3>{cap(place.name)}</h3>
-          <div className="mini"><span>Home prices</span><b>{state.city.price.toFixed(0)}</b></div>
-          <div className="mini"><span>Economy</span><b>{state.city.ind.economy.toFixed(0)}</b></div>
-          <div className="mini"><span>Safety</span><b>{state.city.ind.safety.toFixed(0)}</b></div>
-          <div className="mini"><span>Budget</span><b className={fin.balance >= 0 ? 'good-text' : 'bad-text'}>{fin.balance >= 0 ? '+' : ''}{money(fin.balance)}/yr</b></div>
+          <RailNumbers state={state} balance={fin.balance} />
         </section>
       </aside>
 
+      {toast && <div className="toast pop-in" role="status">{toast}</div>}
       {state.pending && <PendingModal state={state} update={update} />}
       {won && !state.pending && (
         <div className="modal-back">
@@ -249,6 +255,61 @@ function SettingsPanel({ settings, setSettings, onClose }: { settings: Settings;
         <span>Reduce motion</span>
       </label>
       <button className="btn small" onClick={onClose}>Done</button>
+    </div>
+  );
+}
+
+/** The numbers that matter for this office: a town's prices and streets, a state's jobs and poverty, the country's growth and prices. */
+function RailNumbers({ state, balance }: { state: GameState; balance: number }) {
+  const tier = tierOf(placeOf(state));
+  const budget = <div className="mini"><span>Budget</span><b className={balance >= 0 ? 'good-text' : 'bad-text'}>{balance >= 0 ? '+' : ''}{money(balance)}/yr</b></div>;
+  if (tier === 'local' || !state.city.macro) {
+    return (
+      <>
+        <div className="mini"><span>Home prices</span><b>{state.city.price.toFixed(0)}</b></div>
+        <div className="mini"><span>Economy</span><b>{state.city.ind.economy.toFixed(0)}</b></div>
+        <div className="mini"><span>Safety</span><b>{state.city.ind.safety.toFixed(0)}</b></div>
+        {budget}
+      </>
+    );
+  }
+  const ids = tier === 'nation' ? ['gdp', 'jobless', 'inflation'] : ['jobs', 'jobless', 'poverty'];
+  const base = state.career.base?.macro ?? state.city.macro0 ?? state.city.macro;
+  return (
+    <>
+      {macrosFor(tier).filter((d) => ids.includes(d.id)).map((d) => {
+        const now = state.city.macro![d.id] ?? 0;
+        const was = base[d.id] ?? now;
+        const better = (d.better === 'up' ? 1 : -1) * (now - was);
+        return (
+          <div key={d.id} className="mini" title={`${d.line} When you took office: ${d.fmt(was)}.`}>
+            <span>{d.name}</span>
+            <b className={better > 0.15 ? 'good-text' : better < -0.15 ? 'bad-text' : ''}>{d.fmt(now)}</b>
+          </div>
+        );
+      })}
+      {budget}
+    </>
+  );
+}
+
+/** Whether the career is safely saved. A failed save says so, and offers a copy to keep. */
+function SaveMark({ info, running, onExport }: { info?: SaveInfo; running: boolean; onExport: () => void }) {
+  if (!info) return null;
+  if (!info.ok) {
+    return (
+      <div className="save-mark bad" role="alert">
+        <strong>Not saved</strong>
+        <span className="small">{info.message}</span>
+        <button className="btn small" onClick={onExport}>Download a copy</button>
+      </div>
+    );
+  }
+  const t = new Date(info.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return (
+    <div className="save-mark" title="Saved in this browser. While the days run, it saves every few seconds.">
+      <span className="small muted">{running ? 'Saving as you play' : `Saved ${t}`}</span>
+      <button className="link small" onClick={onExport} title="Download this career as a file, to keep or move to another browser">Download</button>
     </div>
   );
 }

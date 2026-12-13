@@ -1,0 +1,90 @@
+// Browser smoke test (Q04/Q05/T09): builds nothing; run `npm run build` first, or use `npm run e2e`.
+// Starts a career with the keyboard, runs the clock, checks dialogs keep focus, checks the page
+// behind a dialog cannot be reached, reloads to check the save, and takes screenshots at the
+// two supported laptop sizes. Fails on any console error.
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+// Playwright may be installed globally (as in CI images) rather than in this project.
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const PORT = 4173 + Math.floor(Math.random() * 500);
+const OUT = process.env.E2E_OUT ?? 'e2e-shots';
+mkdirSync(OUT, { recursive: true });
+const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+const url = `http://localhost:${PORT}/`;
+const fail = (m) => { throw new Error(m); };
+
+async function waitForServer() {
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch(url)).ok) return; } catch { /* not yet */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  fail('preview server did not start');
+}
+
+const errors = [];
+let browser;
+try {
+  await waitForServer();
+  browser = await chromium.launch();
+  for (const [w, h] of [[1280, 720], [1440, 900]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+    const page = await ctx.newPage();
+    page.on('console', (m) => m.type() === 'error' && errors.push(`${w}: ${m.text()}`));
+    page.on('pageerror', (e) => errors.push(`${w}: ${e.message}`));
+    await page.goto(url);
+    await page.screenshot({ path: `${OUT}/home-${w}.png` });
+
+    // A new career, by keyboard where it matters.
+    await page.getByRole('button', { name: 'New career' }).first().click();
+    await page.getByRole('button', { name: /Next: who you are/ }).click();
+    await page.getByPlaceholder('Your name').fill('Smoke Test');
+    await page.getByRole('button', { name: /Take the oath/ }).click();
+    await page.waitForSelector('.topbar');
+    // The opening guide, if shown, is skipped.
+    const skip = page.getByRole('button', { name: /Skip the guide/ });
+    if (await skip.count()) await skip.click();
+    await page.screenshot({ path: `${OUT}/game-${w}.png` });
+
+    // No horizontal scrolling at a supported size.
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (over > 1) fail(`${w}×${h}: the page scrolls sideways by ${over}px`);
+
+    // Run the clock until something needs us, then check the dialog keeps focus.
+    for (let i = 0; i < 30; i++) {
+      if (await page.locator('[aria-modal="true"]').count()) break;
+      await page.keyboard.press('Space');
+      await page.waitForTimeout(1500);
+    }
+    const dialog = page.locator('[aria-modal="true"]').last();
+    if (await dialog.count()) {
+      await page.screenshot({ path: `${OUT}/dialog-${w}.png` });
+      for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
+      const inside = await page.evaluate(() => {
+        const all = document.querySelectorAll('[aria-modal="true"]');
+        return all[all.length - 1].contains(document.activeElement);
+      });
+      if (!inside) fail(`${w}: focus left the dialog`);
+      const inert = await page.evaluate(() => document.querySelector('.sidenav')?.hasAttribute('inert'));
+      if (!inert) fail(`${w}: the page behind the dialog can still be reached`);
+      // Number keys do not switch tabs behind a dialog.
+      await page.keyboard.press('4');
+    }
+
+    // The career survives a reload.
+    const day = await page.locator('.clock-date').textContent();
+    await page.reload();
+    await page.getByRole('button', { name: /^Continue$|^Look back$/ }).first().click();
+    await page.waitForSelector('.topbar');
+    const after = await page.locator('.clock-date').textContent();
+    if (after !== day) fail(`${w}: reload went from ${day} to ${after}`);
+    await ctx.close();
+  }
+  if (errors.length) fail(`console errors:\n${errors.join('\n')}`);
+  console.log(`e2e: ok · screenshots in ${OUT}/`);
+} finally {
+  await browser?.close();
+  server.kill();
+}

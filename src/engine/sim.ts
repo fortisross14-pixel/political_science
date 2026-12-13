@@ -1245,8 +1245,8 @@ function tick(state: GameState, rng: Rng): string | undefined {
   // The people you pay yourself, whatever office you hold.
   const staffStop = tickStaff(state, rng);
   if (staffStop) stop(staffStop);
-  else if (city.reserve < 0 && !isNation(place) && state.day - pol.lastFiscal > 180) {
-    // On the council, the sitting mayor handles the emergency.
+  // A legislator's town or state runs dry: the sitting executive handles it (an executive's own emergency is in mayorChecks).
+  if (state.seat === 'council' && city.reserve < 0 && !isNation(place) && state.day - pol.lastFiscal > 180) {
     pol.lastFiscal = state.day;
     const raise = mainTax(state).canRaise;
     applyFx(state, { special: raise ? 'emTax' : 'emCut' }, {});
@@ -1423,7 +1423,8 @@ export function continueSim(prev: GameState): GameState {
   const state = structuredClone(prev);
   const rng = makeRng(state.seed);
   let reason: string | undefined;
-  for (let i = 0; i < TUNING.maxDays && !reason; i++) reason = tick(state, rng);
+  // A decision that blocks the clock stops it the same day, whether or not a reason was given.
+  for (let i = 0; i < TUNING.maxDays && !reason && !blocked(state); i++) reason = tick(state, rng);
   state.seed = rng.seed();
   state.stopReason = reason ?? 'Paused';
   return state;

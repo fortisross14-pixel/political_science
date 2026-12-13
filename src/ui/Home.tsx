@@ -1,10 +1,13 @@
 // The front door: three careers kept side by side.
 import { useState } from 'react';
 import { formatDay } from '../engine/calendar';
-import { SLOTS, slotSummary, type SlotSummary } from '../storage/save';
+import { exportSlot, importSlot, restoreBackup, SLOTS, slotSummary, type SlotSummary } from '../storage/save';
+import { downloadRaw, pickFile } from './files';
 import { memberTitle, placeDef } from '../world/places';
 
 interface Props {
+  /** Why the last career asked for could not be opened. */
+  note?: string;
   onContinue: (slot: number) => void;
   onNew: (slot: number) => void;
   onDelete: (slot: number) => void;
@@ -21,8 +24,20 @@ function roleOf(s: SlotSummary): { role: string; where: string } {
   }
 }
 
-export function Home({ onContinue, onNew, onDelete }: Props) {
+export function Home({ note, onContinue, onNew, onDelete }: Props) {
   const [, refresh] = useState(0);
+  const [said, setSaid] = useState<string>();
+  const bring = async (slot: number) => {
+    const text = await pickFile();
+    if (text === undefined) return;
+    const r = importSlot(slot, text);
+    setSaid(r.ok ? `Career ${slot} loaded from the file.` : r.message);
+    refresh((n) => n + 1);
+  };
+  const keep = (slot: number) => {
+    const raw = exportSlot(slot);
+    if (raw) downloadRaw(slot, raw);
+  };
   const [asking, setAsking] = useState<number>();
   const slots = SLOTS.map((i) => ({ slot: i, sum: slotSummary(i) }));
   const latest = slots.reduce<number | undefined>((best, x) => (x.sum && !x.sum.broken && !x.sum.over && (best === undefined || x.sum.savedAt > (slots[best - 1]!.sum?.savedAt ?? 0)) ? x.slot : best), undefined);
@@ -50,20 +65,31 @@ export function Home({ onContinue, onNew, onDelete }: Props) {
                 <p className="muted">Nobody holds this file yet.</p>
                 <div className="home-actions">
                   <button className="btn primary" autoFocus={latest === undefined && slot === slots.find((x) => !x.sum)?.slot} onClick={() => onNew(slot)}>New career</button>
+                  <button className="btn ghost" onClick={() => bring(slot)} title="Open a career file you downloaded earlier">Load a file</button>
                 </div>
               </section>
             );
           }
           const confirm = asking === slot;
-          if (sum.broken) {
+          if (sum.broken || sum.newer) {
             return (
               <section key={slot} className="panel home-slot">
                 <div className="eyebrow">Career {slot}</div>
-                <h2>Cannot be read</h2>
-                <p className="muted">This file is damaged. The other careers are not affected.</p>
-                <div className="home-actions">
-                  <button className="btn danger" onClick={() => remove(slot)}>Delete it</button>
-                </div>
+                <h2>{sum.newer ? 'From a newer version' : 'Cannot be read'}</h2>
+                <p className="muted">{sum.problem ?? 'This file is damaged.'} The other careers are not affected.</p>
+                {confirm ? (
+                  <div className="home-actions">
+                    <span className="small">Delete this file for good?</span>
+                    <button className="btn danger" onClick={() => remove(slot)}>Delete</button>
+                    <button className="btn ghost" autoFocus onClick={() => setAsking(undefined)}>Keep</button>
+                  </div>
+                ) : (
+                  <div className="home-actions">
+                    {sum.backup && <button className="btn primary" onClick={() => { const r = restoreBackup(slot); setSaid(r.ok ? 'The save before it was put back.' : r.message); refresh((n) => n + 1); }}>Open the save before it</button>}
+                    <button className="btn ghost" onClick={() => keep(slot)} title="Keep the file exactly as it is">Download the file</button>
+                    <button className="btn ghost" onClick={() => setAsking(slot)}>Delete</button>
+                  </div>
+                )}
               </section>
             );
           }
@@ -87,6 +113,7 @@ export function Home({ onContinue, onNew, onDelete }: Props) {
               ) : (
                 <div className="home-actions">
                   <button className="btn primary" autoFocus={latest === slot} onClick={() => onContinue(slot)}>{sum.over ? 'Look back' : 'Continue'}</button>
+                  <button className="btn ghost" onClick={() => keep(slot)} title="Download this career as a file">Download</button>
                   <button className="btn ghost" onClick={() => setAsking(slot)}>Delete</button>
                 </div>
               )}
@@ -94,6 +121,7 @@ export function Home({ onContinue, onNew, onDelete }: Props) {
           );
         })}
       </div>
+      {(said ?? note) && <p className="home-note" role="status">{said ?? note}</p>}
       <p className="muted small home-foot">Careers are saved in this browser as you play. You can come back here at any time from the game.</p>
     </div>
   );

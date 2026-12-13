@@ -305,6 +305,8 @@ export interface OfficeRecord {
 
 export interface GameState {
   version: 2;
+  /** Counts every change the player's screen commits; a change made from an out-of-date screen is refused. */
+  rev?: number;
   seed: number;
   day: number;
   placeId: string;
