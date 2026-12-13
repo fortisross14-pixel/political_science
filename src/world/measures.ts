@@ -20,8 +20,16 @@ export const prog = (id: string, area: AreaId, name: string, line: string, on: F
   const { pos, ...rest } = x;
   return { id, area, name, line, kind: 'program', options: [off(pos), { ...on, label: on.label ?? 'Yes', econ: pos?.econ, soc: pos?.soc }], def: 0, ...rest };
 };
-/** A program that can also run in chosen districts only. */
-export const zoned = (id: string, area: AreaId, name: string, line: string, on: Fx, x: Extra = {}): Lever => prog(id, area, name, line, on, { ...x, zoned: true });
+/** What the levels of an initiative are called when nothing more exact is given. */
+export const DEFAULT_SCOPE = ['A pilot', 'Where the need is greatest', 'Most of it', 'All of it'];
+/**
+ * An initiative: decided district by district, at a level of scope. `on` is what it does at
+ * full scope everywhere. Setting it up costs `capital` once and takes `months`.
+ */
+export const zoned = (id: string, area: AreaId, name: string, line: string, on: Fx, x: Extra = {}): Lever => ({
+  ...prog(id, area, name, line, on, x), kind: 'initiative', zoned: true, scope: x.scope ?? DEFAULT_SCOPE,
+  capital: x.capital ?? Math.max(2, Math.round(0.5 * Math.abs(on.cost ?? 4))), months: x.months ?? 3,
+});
 export const project = (id: string, area: AreaId, name: string, line: string, built: Fx, x: Extra & { capital: number; months: number }): Lever => {
   const { pos, ...rest } = x;
   return { id, area, name, line, kind: 'project', options: [{ label: 'Not built' }, { ...built, label: 'Built', econ: pos?.econ, soc: pos?.soc }], def: 0, ...rest };
@@ -201,39 +209,49 @@ export const MEASURES: Lever[] = [
 
   // ---------- transit ----------
   choice('fares', 'transit', 'Fares', 'What a ride costs.', [
-    { label: 'Free', note: 'Nobody pays. Ridership jumps, and so does the bill.', econ: -0.9, cost: 26, ind: { transit: 3, safetyNet: 1.5, environment: 1 }, m: { service: 2 }, appeal: { workers: 2, young: 2 }, stake: { riders: 5 } },
+    { label: 'Free', note: 'Nobody pays. Ridership jumps, and so does the bill.', econ: -0.9, cost: 26, ind: { transit: 3, safetyNet: 1.5, environment: 1 }, m: { bus: 2 }, appeal: { workers: 2, young: 2 }, stake: { riders: 5 } },
     { label: 'Low', econ: -0.4, cost: 9, ind: { transit: 1.2 }, stake: { riders: 2 } },
     { label: 'Standard', econ: 0 },
     { label: 'High', note: 'The riders who can least afford it pay more.', econ: 0.6, rev: 10, ind: { transit: -2, safetyNet: -1 }, appeal: { workers: -1.5, young: -1.5 }, stake: { riders: -4 } },
   ], 2, { purse: true }),
   zoned('busLine', 'transit', 'New bus line', 'A route where there was none.',
-    { cost: 18, ind: { transit: 5, economy: 0.6, environment: 0.6 }, m: { service: 14 }, appeal: { workers: 1, young: 1, seniors: 0.6 }, stake: { riders: 4, transitWorkers: 2 }, local: 2 }),
+    { cost: 18, ind: { transit: 5, economy: 0.6, environment: 0.6 }, m: { bus: 14 }, appeal: { workers: 1, young: 1, seniors: 0.6 }, stake: { riders: 4, transitWorkers: 2 }, local: 2 }),
   prog('frequency', 'transit', 'Frequent service', 'A bus every ten minutes on the main routes.',
-    { cost: 22, ind: { transit: 4, environment: 1 }, m: { service: 8, reliability: 4 }, appeal: { young: 1.5, workers: 1 }, stake: { riders: 4, transitWorkers: 3 } }, { minPop: 20000 }),
+    { cost: 22, ind: { transit: 4, environment: 1 }, m: { bus: 12 }, appeal: { young: 1.5, workers: 1 }, stake: { riders: 4, transitWorkers: 3 } }, { minPop: 20000 }),
   prog('nightBus', 'transit', 'Night and weekend service', 'Buses for people who do not work nine to five.',
-    { cost: 9, ind: { transit: 2, economy: 0.5 }, m: { service: 6 }, appeal: { young: 1.5, workers: 1 }, stake: { riders: 2, hospitality: 2, transitWorkers: 1 } }),
+    { cost: 9, ind: { transit: 2, economy: 0.5 }, m: { bus: 6 }, appeal: { young: 1.5, workers: 1 }, stake: { riders: 2, hospitality: 2, transitWorkers: 1 } }),
   zoned('stationSecurity', 'transit', 'Station security', 'Guards and cameras at stops and stations.',
-    { cost: 8, ind: { safety: 1, transit: 1 }, m: { riderSafety: 14 }, appeal: { seniors: 1, middle: 0.8 }, stake: { riders: 2, police: 1 }, local: 1.5 }, { pos: { soc: 0.3 } }),
+    { cost: 8, ind: { safety: 1, transit: 1 }, m: { stations: 14 }, appeal: { seniors: 1, middle: 0.8 }, stake: { riders: 2, police: 1 }, local: 1.5 }, { pos: { soc: 0.3 } }),
   zoned('stationCleaning', 'transit', 'Station cleaning crews', 'Stops and shelters cleaned every day.',
-    { cost: 5, ind: { transit: 1 }, m: { reliability: 9 }, stake: { riders: 2, transitWorkers: 2 }, local: 1 }),
+    { cost: 5, ind: { transit: 1 }, m: { stations: 9 }, stake: { riders: 2, transitWorkers: 2 }, local: 1 }),
   prog('paratransit', 'transit', 'Door-to-door rides', 'Vans for seniors and people with disabilities.',
-    { cost: 7, ind: { transit: 1, safetyNet: 1 }, m: { seniorCare: 4, service: 2 }, appeal: { seniors: 2 }, stake: { seniorsCouncil: 3, riders: 1 } }),
-  prog('bikeShare', 'transit', 'Bike share and lanes', 'Docks downtown and protected lanes between them.',
-    { cost: 6, ind: { transit: 2, environment: 1, health: 0.5 }, m: { service: 3 }, appeal: { young: 2, seniors: -0.8, business: -0.4 }, stake: { greens: 2, riders: 1 } }, { pos: { soc: -0.5 }, minPop: 15000 }),
+    { cost: 7, ind: { transit: 1, safetyNet: 1 }, m: { seniorCare: 4, bus: 2 }, appeal: { seniors: 2 }, stake: { seniorsCouncil: 3, riders: 1 } }),
+  zoned('bikeLanes', 'transit', 'Bike lanes', 'Protected lanes, painted and curbed, where people actually ride.',
+    { cost: 4, ind: { transit: 2, environment: 1, health: 0.6 }, m: { bikes: 20 }, appeal: { young: 2, seniors: -0.8, business: -0.6 }, stake: { greens: 3, riders: 1, chamber: -1 }, local: 1.2 },
+    { pos: { soc: -0.5 }, capital: 34, months: 8, scope: ['Only main streets', 'Main streets and connectors', 'Most streets', 'Most of the grid'], hint: 'Each lane takes parking or a traffic lane from somebody. Start where the riders already are.' }),
+  zoned('bikeShare', 'transit', 'Bike share', 'Docks, bikes and an app: ride from one station, leave it at another.',
+    { cost: 5, ind: { transit: 2.5, environment: 0.8, health: 0.5 }, m: { bikes: 14 }, appeal: { young: 2.5 }, stake: { greens: 2, riders: 2 }, local: 1 },
+    { pos: { soc: -0.4 }, capital: 16, months: 5, minPop: 15000, scope: ['A few stations', 'A station every half mile', 'A station on most blocks'],
+      needs: { base: 'bikeLanes', level: 2, why: 'People will not ride where there is nowhere safe to ride' },
+      modes: [
+        { name: 'Run it ourselves', note: 'The city buys the bikes and hires the crews. All the cost, all the control.', capital: 1, cost: 1, effect: 1 },
+        { name: 'Find a partner', note: 'A company puts up most of the money and runs it under your name. Cheaper, and it will pull out of districts that lose money.', capital: 0.3, cost: 0.4, effect: 0.85 },
+      ],
+      hint: 'Launch it where the lanes are thin and it flops: empty docks, bad headlines.' }),
   contract('transitContract', 'transit', 'Transit workers contract', 'Pay and schedules for drivers and mechanics.', 'transitWorkers',
-    { cost: -8, ind: { transit: -2 }, m: { reliability: -6 } }, { cost: 10, ind: { transit: 1 }, m: { reliability: 5 } },
+    { cost: -8, ind: { transit: -2 }, m: { bus: -6 } }, { cost: 10, ind: { transit: 1 }, m: { bus: 5 } },
     'A strike stops every bus. A fair deal keeps them on time.'),
   project('rapidBus', 'transit', 'Rapid bus corridor', 'Bus-only lanes and stations on the busiest street.',
-    { cost: 10, ind: { transit: 7, environment: 1.5, economy: 1, roads: -1 }, set: { demand: 0.2 }, m: { service: 12, reliability: 8 }, appeal: { young: 2, workers: 1.5, business: -0.5 }, stake: { riders: 4, chamber: 1, neighbors: -1 } },
+    { cost: 10, ind: { transit: 7, environment: 1.5, economy: 1, roads: -1 }, set: { demand: 0.2 }, m: { bus: 20 }, appeal: { young: 2, workers: 1.5, business: -0.5 }, stake: { riders: 4, chamber: 1, neighbors: -1 } },
     { capital: 180, months: 16, minPop: 25000 }),
   project('railStation', 'transit', 'Railway station', 'A proper stop on the regional line, with parking and a platform.',
-    { cost: 12, ind: { transit: 8, economy: 1.5 }, set: { demand: 0.5 }, m: { service: 12 }, appeal: { affluent: 1.5, young: 1.5, middle: 1 }, stake: { riders: 4, builders: 3, chamber: 2 } },
+    { cost: 12, ind: { transit: 8, economy: 1.5 }, set: { demand: 0.5 }, m: { rail: 30 }, appeal: { affluent: 1.5, young: 1.5, middle: 1 }, stake: { riders: 4, builders: 3, chamber: 2 } },
     { capital: 380, months: 20, minPop: 8000, maxPop: 99999, hint: 'A fast ride to the big city pulls in commuters, and their money, and their demand for homes.' }),
   project('lightRail', 'transit', 'Light rail line', 'Trams on their own track through the heart of the city.',
-    { cost: 24, ind: { transit: 14, economy: 3, environment: 3 }, set: { demand: 0.6 }, m: { service: 20, reliability: 8 }, appeal: { young: 3, affluent: 1.5, workers: 1.5 }, stake: { riders: 5, chamber: 3, builders: 3, transitWorkers: 3 } },
+    { cost: 24, ind: { transit: 14, economy: 3, environment: 3 }, set: { demand: 0.6 }, m: { rail: 40 }, appeal: { young: 3, affluent: 1.5, workers: 1.5 }, stake: { riders: 5, chamber: 3, builders: 3, transitWorkers: 3 } },
     { capital: 1400, months: 40, minPop: 100000, hint: 'Years of torn-up streets and a mountain of bonds, then a different city.' }),
   project('subway', 'transit', 'Subway', 'The first underground line.',
-    { cost: 60, ind: { transit: 25, economy: 6, environment: 5 }, set: { demand: 1.2 }, m: { service: 30, reliability: 10 }, appeal: { young: 4, workers: 3, affluent: 2, business: 2 }, stake: { riders: 5, chamber: 4, builders: 5, transitWorkers: 4 } },
+    { cost: 60, ind: { transit: 25, economy: 6, environment: 5 }, set: { demand: 1.2 }, m: { rail: 60 }, appeal: { young: 4, workers: 3, affluent: 2, business: 2 }, stake: { riders: 5, chamber: 4, builders: 5, transitWorkers: 4 } },
     { capital: 6000, months: 72, minPop: 300000, hint: 'The most expensive thing a city can build. It will outlast everyone who voted on it.' }),
 
   // ---------- economy ----------
@@ -301,3 +319,25 @@ export const MEASURES: Lever[] = [
     { cost: -18, ind: { roads: -1, parks: -1, trust: -1 }, m: { services: -5 } }, { cost: 20, ind: { roads: 1, parks: 0.8 }, m: { services: 4 } },
     'Every service the city runs depends on people who can find a better-paid job elsewhere.'),
 ];
+
+/** What the levels of each initiative mean, smallest first. */
+const SCOPES: Record<string, string[]> = {
+  busLine: ['One trunk route', 'The main corridors', 'Most neighborhoods', 'Every neighborhood'],
+  stationSecurity: ['The busiest stops', 'Stops with trouble', 'Most stops', 'Every stop'],
+  stationCleaning: ['The busiest stops', 'Half the stops', 'Most stops', 'Every stop, every day'],
+  paving: ['The worst blocks', 'Main streets', 'Most streets', 'Every street'],
+  sidewalks: ['Around schools', 'Main streets', 'Most streets', 'Every street'],
+  leadPipes: ['Schools and day cares', 'The oldest blocks', 'Most homes', 'Every pipe'],
+  footPatrols: ['The trouble corners', 'The main streets', 'Most blocks', 'Every block'],
+  streetLights: ['The darkest corners', 'Main streets', 'Most streets', 'Every street'],
+  violenceInt: ['One team', 'The hot blocks', 'Most of the district', 'A team on every block that needs one'],
+  tutoring: ['The schools furthest behind', 'Half the schools', 'Most schools', 'Every school'],
+  mobileClinic: ['One day a week', 'Three days a week', 'Every weekday', 'Every day, two vans'],
+  trees: ['Main streets', 'Streets with no shade', 'Most streets', 'Every street'],
+  homeRepair: ['Emergencies only', 'Seniors and low incomes', 'Most older homes', 'Any home that needs it'],
+  recPrograms: ['Summer only', 'After school too', 'Evenings and weekends', 'All year, all ages'],
+  publicArt: ['One landmark piece', 'The main streets', 'Most blocks', 'Every blank wall'],
+  foodPantry: ['One pantry', 'Pantries and school backpacks', 'Daily meals', 'Nobody goes hungry'],
+  mainStreet: ['Paint and signs', 'Storefronts and lighting', 'The whole street', 'The street and the blocks behind it'],
+};
+for (const l of MEASURES) if (SCOPES[l.id] && l.kind === 'initiative') l.scope = SCOPES[l.id];

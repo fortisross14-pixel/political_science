@@ -4,9 +4,10 @@ import { NATION_EXTRA, NATION_MEASURES } from './nationDepth';
 import { STATE_EXTRA, STATE_MEASURES } from './stateDepth';
 import { GROUP_IDS } from './groups';
 import { MEASURES } from './measures';
+import { NATION } from './nation';
 import { PLACES } from './places';
 import { STATE_PLACES } from './statehouses';
-import type { AreaId, DistrictDef, FundId, GroupId, IndicatorId, Lever, Option, OptionSet, PlaceDef } from './types';
+import type { AreaId, DistrictDef, FundId, GroupId, IndicatorId, Lever, Mode, Option, OptionSet, PlaceDef, PlanSpec } from './types';
 
 export const AREAS: { id: AreaId; name: string; line: string }[] = [
   { id: 'taxes', name: 'Taxes & fees', line: 'Who pays, and how much.' },
@@ -592,12 +593,27 @@ export function sitePlan(place: PlaceDef, base: Lever) {
   return { unit, share: Math.min(0.5, (unit * base.per!) / place.pop), levels: Object.fromEntries(place.districts.map((d, i) => [d.id, levels[i]!])) as Record<string, number> };
 }
 
+/** How much of the full effect, and of the full cost, a level of scope brings: level k of n. */
+export const levelEffect = (k: number, n: number) => (k <= 0 ? 0 : (k / n) ** 0.7);
+export const levelCost = (k: number, n: number) => (k <= 0 ? 0 : k / n);
+
 function zoneLever(place: PlaceDef, base: Lever, d: DistrictDef): Lever {
   const W = place.districts.reduce((a, x) => a + x.weight, 0);
   const w = d.weight / W;
   const nf = needFactor(place, d.id, primaryInd(base));
   const on = base.options[1]!;
   const common = { id: zoneId(base.id, place, d.id), area: base.area, name: `${base.name} in ${d.name}`, line: base.line, hint: base.hint, purse: base.purse, base: base.id, districtId: d.id, months: base.months };
+  if (base.kind === 'initiative') {
+    // Each level of scope: the first steps do the most good for the money.
+    const N = base.scope!.length;
+    const options: Option[] = [{ label: 'None' }];
+    for (let k = 1; k <= N; k++) options.push({ ...scaled(on, levelEffect(k, N) * w * nf, levelCost(k, N) * w, base.scope![k - 1]!), local: (on.local ?? 0) * levelEffect(k, N) });
+    return {
+      // One step of scope costs its share of the whole job.
+      ...common, kind: 'initiative', options, def: 0, scope: base.scope, capital: ((base.capital ?? 0) * w) / N, modes: base.modes, needs: base.needs,
+      needKey: base.needs ? zoneId(base.needs.base, place, d.id) : undefined, feeds: tierLevers(place).some((x) => x.needs?.base === base.id),
+    };
+  }
   if (base.kind === 'facility') {
     const plan = sitePlan(place, base);
     const start = plan.levels[d.id]!;
@@ -646,7 +662,8 @@ export function leversOf(place: PlaceDef): Lever[] {
     const zones = place.level !== 'nation';
     for (const l of tierLevers(place)) {
       if (unavailable(place, l) && (l.tags || l.maxPop)) continue;
-      if (l.kind !== 'facility') out.push(l);
+      // Facilities and initiatives exist only district by district.
+      if (l.kind !== 'facility' && l.kind !== 'initiative') out.push(l);
       if (l.zoned && zones) for (const d of place.districts) out.push(leverDef(zoneId(l.id, place, d.id)));
     }
     settingCache.set(place.id, out);
@@ -664,6 +681,11 @@ export const areasOf = (place: PlaceDef) => (place.level === 'nation' ? NATION_A
 export function leverDef(id: string): Lever {
   let l = byId.get(id);
   if (l) return l;
+  if (id.startsWith(PLAN_MARK)) {
+    l = planLever(parsePlan(id));
+    byId.set(id, l);
+    return l;
+  }
   const z = parseZone(id);
   const base = z && byId.get(z.base);
   const place = z ? [...PLACES, ...STATE_PLACES].find((p) => p.id === z.placeId) : undefined;
@@ -672,4 +694,121 @@ export function leverDef(id: string): Lever {
   l = zoneLever(place, base, district);
   byId.set(id, l);
   return l;
+}
+
+// ---------- plans: one decision that moves an initiative in several districts at once ----------
+
+const PLAN_MARK = '~';
+export const isPlan = (id: string) => id.startsWith(PLAN_MARK);
+
+/** How well it is built: what it achieves and what it costs, next to the standard job. */
+export const QUALITY = [
+  { name: 'Basic', note: 'The cheapest version that counts. It wears out faster and people can tell.', e: 0.78, c: 0.8 },
+  { name: 'Standard', note: 'What most places build.', e: 1, c: 1 },
+  { name: 'Premium', note: 'Built to last and to be noticed. A third dearer to set up and to run.', e: 1.18, c: 1.3 },
+];
+/** How fast it is built: the time it takes and what the whole job costs, next to the normal pace. */
+export const PACE = [
+  { name: 'Rush it', note: 'Overtime and night shifts. Done sooner, at a premium.', months: 0.6, total: 1.15 },
+  { name: 'Normal pace', note: '', months: 1, total: 1 },
+  { name: 'Spread it out', note: 'Less out of each month’s budget; a little more in the end.', months: 1.6, total: 1.07 },
+];
+const OWN: Mode = { name: 'Do it ourselves', note: '', capital: 1, cost: 1, effect: 1 };
+export const modesOf = (base: Lever): Mode[] => base.modes ?? [OWN];
+
+/** The id a plan goes by. Everything about it is in the id, so it means the same in any saved game. */
+export function planId(spec: PlanSpec): string {
+  const steps = [...spec.steps].sort((a, b) => a.d.localeCompare(b.d)).map((s) => `${s.d}:${s.from}>${s.to}${s.eff !== undefined && s.eff < 0.995 ? `@${Math.round(s.eff * 100)}` : ''}`);
+  return [PLAN_MARK + spec.base, spec.placeId, steps.join(','), `${spec.mode}${spec.quality}${spec.pace}`].join(PLAN_MARK);
+}
+export function parsePlan(id: string): PlanSpec {
+  const [, base, placeId, steps, terms] = id.split(PLAN_MARK);
+  if (!base || !placeId || steps === undefined || !terms) throw new Error(`Unknown plan ${id}`);
+  return {
+    base, placeId, mode: Number(terms[0]), quality: Number(terms[1]), pace: Number(terms[2]),
+    steps: steps.split(',').filter(Boolean).map((t) => {
+      const m = /^(.+):(\d+)>(\d+)(?:@(\d+))?$/.exec(t);
+      if (!m) throw new Error(`Unknown plan step ${t}`);
+      return { d: m[1]!, from: Number(m[2]), to: Number(m[3]), eff: m[4] ? Number(m[4]) / 100 : undefined };
+    }),
+  };
+}
+
+/** The setting a step of a plan moves. */
+export const stepKey = (spec: PlanSpec, place: PlaceDef, d: string) => (d === '*' ? spec.base : zoneId(spec.base, place, d));
+const anyPlace = (id: string) => (id === NATION.id ? NATION : [...PLACES, ...STATE_PLACES].find((p) => p.id === id));
+
+function addInto(into: Option, o: Option, e: number, c: number) {
+  const num = <K extends string>(a: Partial<Record<K, number>> | undefined, b: Partial<Record<K, number>> | undefined, k: number) => {
+    if (!b) return a;
+    const out = { ...a } as Record<string, number>;
+    for (const [key, v] of Object.entries(b)) out[key] = (out[key] ?? 0) + (v as number) * k;
+    return out as Partial<Record<K, number>>;
+  };
+  into.ind = num(into.ind, o.ind, e);
+  into.m = num(into.m, o.m, e) as Record<string, number> | undefined;
+  into.appeal = num(into.appeal, o.appeal, e);
+  into.stake = num(into.stake, o.stake, e) as Record<string, number> | undefined;
+  into.set = num(into.set as Record<string, number> | undefined, o.set as Record<string, number> | undefined, e) as OptionSet | undefined;
+  if (o.cost) into.cost = (into.cost ?? 0) + o.cost * c;
+  if (o.rev) into.rev = (into.rev ?? 0) + o.rev * c;
+}
+
+/** What a plan says, in a few words: "main streets and connectors in Downtown and Riverside". */
+export function planSummary(spec: PlanSpec): string {
+  const place = anyPlace(spec.placeId);
+  const base = leverDef(spec.base);
+  if (!place) return '';
+  const label = (d: string, k: number) => leverDef(stepKey(spec, place, d)).options[k]?.label ?? String(k);
+  const name = (d: string) => place.districts.find((x) => x.id === d)?.name ?? d;
+  const list = (ds: string[]) => (ds.length === place.districts.length && ds.length > 1 ? 'everywhere' : ds.length > 3 ? `in ${ds.length} ${place.level === 'state' ? 'regions' : 'districts'}` : `in ${ds.map(name).join(', ').replace(/, ([^,]*)$/, ' and $1')}`);
+  if (spec.steps.length === 1 && spec.steps[0]!.d === '*') return spec.steps[0]!.to > spec.steps[0]!.from ? 'build it' : 'close it';
+  const byTo = new Map<number, string[]>();
+  for (const s of spec.steps) byTo.set(s.to, [...(byTo.get(s.to) ?? []), s.d]);
+  const parts = [...byTo.entries()].sort((a, b) => b[0] - a[0]).map(([to, ds]) => {
+    if (to === 0) return `end it ${list(ds)}`;
+    if (base.kind === 'facility') return `${ds.map((d) => `${label(d, to)} in ${name(d)}`).join(', ')}`;
+    return `${label(ds[0]!, to).toLowerCase()} ${list(ds)}`;
+  });
+  return parts.join('; ');
+}
+
+/** A plan as a single dial with two positions: as things are, and as planned. */
+function planLever(spec: PlanSpec): Lever {
+  const place = anyPlace(spec.placeId);
+  const base = byId.get(spec.base);
+  if (!place || !base) throw new Error(`Unknown plan for ${spec.base} in ${spec.placeId}`);
+  const q = QUALITY[spec.quality] ?? QUALITY[1]!;
+  const mode = modesOf(base)[spec.mode] ?? OWN;
+  const pace = PACE[spec.pace] ?? PACE[1]!;
+  const planned: Option = { label: 'As planned' };
+  let capital = 0;
+  let grows = 0;
+  let net = 0;
+  for (const s of spec.steps) {
+    const l = leverDef(stepKey(spec, place, s.d));
+    const a = l.options[s.from];
+    const b = l.options[s.to];
+    if (!a || !b) throw new Error(`Plan step out of range: ${l.id} ${s.from}>${s.to}`);
+    const up = s.to > s.from;
+    net += s.to - s.from;
+    // What is added is built to this plan's terms; what is taken away goes as it was.
+    const e = up ? q.e * mode.effect * (s.eff ?? 1) : 1;
+    const c = up ? q.c * mode.cost : 1;
+    addInto(planned, b, e, c);
+    addInto(planned, a, -e, -c);
+    if (up) {
+      grows++;
+      capital += (l.capital ?? 0) * (s.to - s.from) * q.c * mode.capital * pace.total;
+    }
+  }
+  const on = base.options[base.options.length - 1]!;
+  const sign = Math.sign(net) || 1;
+  if (on.econ !== undefined) planned.econ = sign * on.econ;
+  if (on.soc !== undefined) planned.soc = sign * on.soc;
+  const asIs: Option = { label: 'As it is', econ: on.econ !== undefined ? -0.5 * sign * on.econ : undefined, soc: on.soc !== undefined ? -0.5 * sign * on.soc : undefined };
+  return {
+    id: planId(spec), area: base.area, name: `${base.name}: ${planSummary(spec)}`, line: base.line, hint: base.hint, kind: 'program', options: [asIs, planned], def: 0,
+    purse: base.purse, capital: grows ? capital : undefined, months: grows && base.months ? Math.max(1, Math.round(base.months * pace.months)) : undefined, plan: spec,
+  };
 }

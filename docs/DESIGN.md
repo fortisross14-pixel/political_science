@@ -715,3 +715,80 @@ other towns of the state (section 17). No headline numbers.
   1 January, and shown year by year on the Legacy page. They are a fifth of the historians'
   score, and the wars move it directly.
 - The nation is not ranked against anyone; it is measured against itself.
+
+## 19. Initiatives, plans, works and your record (December 2026)
+
+### The area window
+
+- It opens on **the area at a glance**: one card for each part of the area (for transit: buses,
+  rail, bikes and walking, stops and stations, plus money, rules and contracts), with its
+  score, its rank, how many measures are in use, and what is being built or waiting for a vote.
+- **See details** opens one part: every measure that belongs to it.
+- Budgets, tax rates, rules, contracts and simple programs are still set with ovals.
+  Initiatives, facilities and building projects are **planned**.
+
+### Initiatives
+
+- Every program that used to be "yes or no, here or everywhere" is now an initiative: decided
+  district by district (region by region in a state), at a **level of scope**. Bike lanes run
+  from "only main streets" to "most of the grid"; lead pipes from "schools and day cares" to
+  "every pipe". The first level does the most for the money.
+- Some depend on others: a bike share needs bike lanes at "main streets and connectors" in the
+  same district. Without them it opens at about a third of what it could, and is reported as a flop.
+- New in transit: bike lanes and bike share are separate, and transit's parts are buses, rail,
+  bikes and walking, and stops and stations.
+
+### A plan
+
+- **Where and how far:** a slider for each district, and one that moves them all.
+- **Who delivers it** (where there is a choice): run it yourselves, or find a partner who pays
+  most of the set-up, costs less to run, and achieves a little less.
+- **How well:** basic, standard or premium. Premium does about a fifth more and costs about a
+  third more to set up and to run.
+- **How fast:** rush it (60% of the time, 15% dearer), normal, or spread it out (60% longer,
+  less each month, 7% more in the end).
+- The plan is one decision: one vote in the council, one decree, or one bill to sponsor. The
+  outlook, public support, interest groups and the vote count are shown for the whole plan.
+- Under the hood a plan is a dial of its own whose id carries everything in it
+  (`src/world/levers.ts`), so proposals, votes, lobbying, requests and decrees all work on it.
+
+### Works
+
+- An approved plan is built over its months and **paid for out of the budget while the work
+  lasts** (a "works" line in spending). Megaprojects passed directly by the council are still
+  borrowed for.
+- About once in nine months of work something goes wrong: the bids come in high, the work
+  falls behind, or the neighbors object. You choose between money (pay from the reserve),
+  time (it opens late) and quality (it opens on time, about a tenth less good).
+- When it is finished the districts move to their new levels, built to the plan's terms.
+
+### Your record, area by area
+
+- Each area has a grade from A+ to F and a place between progressive and conservative. Both
+  start blank ("N/A", in the middle).
+- Proposing something moves them a little (1.5 points); getting your own measure enacted moves
+  them a lot (5); delivering works on time and as designed adds 3.5, late 1, cheapened less;
+  a failed proposal costs 1.5 and a flop 5. A legislator's votes count for a little.
+- What actually changed in the area on your watch is added in proportion to how much of it was
+  your doing.
+- Where you stand moves with the side each measure takes.
+- **It moves voters:** each group weighs your grade in the areas it cares about, and likes you
+  more when you stand where it stands there. It is worth up to six points of approval with a
+  group, and it follows you to every office you run for.
+- Shown on the You page (all areas) and at the top of each area window.
+- A governor is expected to have a record: from the second year, having nothing of your own
+  passed or delivered in the areas a group cares about costs up to four points with that group.
+  Towns are exempt (a town that works can be left alone), and so is the president, who is
+  already judged on the nation's numbers.
+
+### Balance after this pass (bots, first term)
+
+| Office | Left alone | Careful | Giveaways |
+|---|---|---|---|
+| Mayor (5 places, 2 seeds) | 80% re-elected, approval 57 | 90%, approval 64 | 70%, approval 63 |
+| Governor (4 states, 2 seeds) | 50%, approval 53 | 100%, approval 63 | 25%, approval 51 |
+| President (5 seeds) | 20%, approval 44 | 100%, approval 54 | 0%, approval 24 |
+
+Open: a mayor who hands out giveaways now survives more often than before, because each
+initiative step is small; and a careful governor or president is never beaten by these bots.
+

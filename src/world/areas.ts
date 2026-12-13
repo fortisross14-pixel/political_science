@@ -68,9 +68,10 @@ export const METRICS: MetricDef[] = [
   m('water', 'streets', 'Water and sewers', 'Pipes, pressure and what happens in a storm', mix(['roads', 0.7], ['environment', 0.3])),
   m('traffic', 'streets', 'Traffic', 'How long the drive takes', (v) => clamp(0.6 * v.ind.roads + 0.2 * v.ind.transit + 30 - 0.12 * v.ind.economy)),
 
-  m('service', 'transit', 'Routes and frequency', 'Where the buses go and how often', mix(['transit', 1])),
-  m('reliability', 'transit', 'On time and clean', 'Whether the bus comes, and what state it is in', mix(['transit', 0.8], ['roads', 0.2])),
-  m('riderSafety', 'transit', 'Rider safety', 'How safe waiting at a stop feels', mix(['transit', 0.4], ['safety', 0.6])),
+  m('bus', 'transit', 'Buses', 'Where they go, how often, and whether they come', mix(['transit', 1])),
+  m('rail', 'transit', 'Rail', 'Trains, trams and the stations they stop at', (v) => clamp(0.55 * v.ind.transit + 0.15 * v.ind.economy - 2)),
+  m('bikes', 'transit', 'Bikes and walking', 'Lanes, docks and getting around without a car', mix(['transit', 0.35], ['parks', 0.3], ['environment', 0.2], ['roads', 0.15])),
+  m('stations', 'transit', 'Stops and stations', 'How safe and how clean waiting for a ride is', mix(['transit', 0.5], ['safety', 0.5])),
 
   m('jobs', 'economy', 'Jobs', 'Work that pays, close to home', mix(['economy', 1])),
   m('smallBiz', 'economy', 'Small business', 'How easy it is to open a shop and keep it open', mix(['economy', 0.8], ['trust', 0.2])),

@@ -1,7 +1,8 @@
 // The systems added with the deeper measures: building projects, interest-group deals, skills, courses and staff.
+import { answerWorks } from './works';
 import { describe, expect, it } from 'vitest';
-import { drivers, driversOf, finances, outlook } from '../world/model';
-import { leverDef, leversOf } from '../world/levers';
+import { drivers, driversOf } from '../world/model';
+import { leverDef } from '../world/levers';
 import { placeDef, statePlace, STATES } from '../world/places';
 import { memberChance } from '../world/politics';
 import { slotOf } from './calendar';
@@ -37,6 +38,7 @@ function days(s: GameState, until: (s: GameState) => boolean, max = 6000): GameS
     else if (p.kind === 'sign') s = signOrVeto(s, true);
     else if (p.kind === 'opening') s = answerOpening(s, false);
     else if (p.kind === 'crisis') s = answerCrisis(s, 1);
+    else if (p.kind === 'works') s = answerWorks(s, 0);
     else if (p.kind === 'meeting') s = castVotes(s, Object.fromEntries(p.uids.map((u) => [u, 'yes' as const])));
     else break;
   }
@@ -60,23 +62,6 @@ describe('building projects', () => {
     expect(s2.inbox.some((m) => m.title.startsWith('Opened:'))).toBe(true);
     // The cached drivers never fall behind the settings.
     expect(driversOf(s2.city)).toEqual(drivers(s2.city.settings, s2.city.craft));
-  });
-});
-
-describe('a citywide program', () => {
-  it('replaces the districts own versions, and the preview says so', () => {
-    const s = mk();
-    const place = placeDef(s.placeId);
-    const base = leversOf(place).find((l) => l.zoned && l.kind === 'program' && (s.city.settings[l.id] ?? 0) === 0)!;
-    const zone = leversOf(place).find((l) => l.base === base.id)!;
-    const a = structuredClone(s.city);
-    a.settings[zone.id] = 1;
-    const b = structuredClone(a);
-    b.settings[base.id] = 1;
-    const real = finances(place, b, drivers(b.settings)).balance - finances(place, a, drivers(a.settings)).balance;
-    expect(outlook(place, a, base.id, 1).dBalance).toBeCloseTo(real, 6);
-    // And ending it brings the district's own back.
-    expect(outlook(place, b, base.id, 0).dBalance).toBeCloseTo(-real, 6);
   });
 });
 

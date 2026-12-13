@@ -1,4 +1,5 @@
 // Game state. `day` 0 is Fri 1 Jan 2027. The place itself lives in `city` (world/model).
+import type { Card } from './card';
 import type { World } from './wars';
 import type { Contact, StaffState } from './staff';
 import type { City, GroupId, IndicatorId, Party } from '../world/types';
@@ -180,6 +181,7 @@ export type Pending =
   | { kind: 'night' }
   | { kind: 'offer'; offerId: number }
   | { kind: 'crisis'; crisisId: string }
+  | { kind: 'works'; workId: number; problem: 'cost' | 'delay' | 'neighbors' }
   | { kind: 'notice'; eyebrow: string; headline: string; line: string; tone?: 'good' | 'bad' };
 
 export interface Politics {
@@ -344,6 +346,9 @@ export interface GameState {
   trail?: TrailPoint[];
   /** A course you are taking: one session each weekday in its part of the day. */
   training?: { id: string; left: number; start: number; end: number };
+  /** Your record area by area, and what it is worth with each group of voters. */
+  card?: Card;
+  cardMood?: Record<GroupId, number>;
   /** Stories already told about the headline numbers (a recession under way, a pension warning), by the day they began. */
   flags?: Record<string, number>;
   creditGrade?: string;

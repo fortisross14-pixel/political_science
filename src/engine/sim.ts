@@ -3,12 +3,12 @@
 import { actionDef } from '../data/actions';
 import { EVENT_COST, EVENTS, eventDef } from '../data/events';
 import { GROUP_IDS, GROUPS } from '../world/groups';
-import { leverDef, leversOf, unavailable } from '../world/levers';
-import { bondRate, capitalOf, carry, clamp, debtRatio, districtShares, driversOf, finances, groupIdeal, lockOf, newCity, shares, tickCity, touch } from '../world/model';
+import { isPlan, leverDef, leversOf, parsePlan, stepKey, unavailable } from '../world/levers';
+import { applyPlan, bondRate, capitalOf, carry, clamp, debtRatio, districtShares, driversOf, finances, groupIdeal, lockOf, newCity, shares, tickCity, touch } from '../world/model';
 import { percentiles } from '../world/rivals';
 import { bodyName, cap, hallName, isNation, isState, memberTitle, nationPlace, placeDef, statePlace, theBody, tierOf } from '../world/places';
 import { askLabel, chamber, changeLabel, councilForecast, memberChance, possibleMoves, support, type Support } from '../world/politics';
-import type { GroupId, IndicatorId, Party, PlaceDef } from '../world/types';
+import type { GroupId, IndicatorId, Lever, Party, PlaceDef } from '../world/types';
 import { dayOf, electionDay, formatDay, isMeetingDay, nextMeeting, slotDay, slotOf, weekday, ymd } from './calendar';
 import {
   canDeclare, tooYoung, declareForMayor, decided, districtName, filingDeadline, finishCampaignAction, openingDay, opponentsAct, pollNow,
@@ -16,7 +16,7 @@ import {
 } from './campaign';
 import {
   addRecord, decayOpinion, districtApproval, electorate, finish, gain, message, notice, nudgeFav, nudgeRec, placeOf, push, recognizeAll,
-  syncApproval, syncRecognition, fundsLabel, fundsScale } from './core';
+  syncApproval, syncRecognition, fundsLabel, fundsScale, dollars } from './core';
 import { closeOffice, setBaseline } from './legacy';
 import { monthlyInsight, trailPoint } from './insight';
 import { approach, hearProposal, lobbiesOnChange, lobbyDay, wantsOf } from './lobby';
@@ -26,6 +26,8 @@ import { makeRng, pick, weighted, type Rng } from './rng';
 import { applyTeamFx, newTeam, postTitle, teamExtra, tickTeam } from './team';
 import { rememberColleagues, tickStaff } from './staffing';
 import { tickWorld } from './wars';
+import { noteEnacted, noteFailed, noteProposed, noteSigned, noteVote, refreshCard } from './card';
+import { finishPlan, tickWorks } from './works';
 import { watchNumbers } from './numbers';
 import type { Fx, GameState, Impact, Member, PostId, Proposal, Request, ScheduledAction, Seat, Vote } from './types';
 
@@ -231,7 +233,7 @@ const scaleViews = (sup: Support, k: number) => Object.fromEntries(GROUP_IDS.map
 function introduce(state: GameState, rng: Rng, leverId: string, to: number, sponsor: string, voteDay: number): Proposal {
   const noise: Record<string, number> = {};
   for (const m of state.members) noise[m.id] = (rng.next() - 0.5) * 1.0;
-  const p: Proposal = { uid: state.nextUid++, leverId, from: state.city.settings[leverId]!, to, sponsor, introduced: state.day, voteDay, status: 'pending', lobby: {}, noise };
+  const p: Proposal = { uid: state.nextUid++, leverId, from: state.city.settings[leverId] ?? leverDef(leverId).def, to, sponsor, introduced: state.day, voteDay, status: 'pending', lobby: {}, noise };
   state.proposals.push(p);
   return p;
 }
@@ -240,17 +242,28 @@ function introduce(state: GameState, rng: Rng, leverId: string, to: number, spon
 function enact(state: GameState, leverId: string, to: number, credit: number, sup?: Support, mine = credit >= 0.5) {
   const city = state.city;
   const place = placeOf(state);
-  const from = city.settings[leverId]!;
-  if (from === to) return;
   const l = leverDef(leverId);
+  const from = city.settings[leverId] ?? l.def;
+  if (from === to) return;
   const s = sup ?? support(place, city, leverId, to);
   const wants = wantsOf(state, leverId, to, s);
-  // How well it is carried out depends on who wrote it.
-  if (mine) (city.craft ??= {})[leverId] = craftOf(state, l.area);
+  // How well it is carried out depends on who wrote it. A plan's care goes to the things it changes.
+  const keys = l.plan ? l.plan.steps.map((x) => stepKey(l.plan!, place, x.d)) : [leverId];
+  for (const k of keys) {
+    if (mine) (city.craft ??= {})[k] = craftOf(state, l.area);
+    else if (city.craft) delete city.craft[k];
+  }
   // Getting something into law teaches you the subject.
   if (mine) practicePolicy(state, l.area);
-  else if (city.craft) delete city.craft[leverId];
-  if (l.months && to > from) {
+  if (l.plan) {
+    // A plan: built at the pace chosen and paid for out of the budget while the work lasts.
+    if (l.months && l.capital) {
+      const capital = (l.capital * city.pop) / 1000;
+      const done = state.day + l.months * 30;
+      city.works.push({ id: state.nextUid++, leverId, to, start: state.day, done, rate: capital / (l.months / 12), e: 1 });
+      message(state, { title: `Approved: ${l.name}`, line: `Work begins. ${dollars((1000 * capital) / l.months)} a month from the budget until about ${formatDay(done, false)}.`, kind: 'result' });
+    } else applyPlan(place, city, l.plan);
+  } else if (l.months && to > from) {
     // Something to build: the money is borrowed now, and it opens when it is finished.
     const capital = (capitalOf(place, l) * (to - from) * city.pop) / 1000;
     city.debt += capital * bondRate(place, city);
@@ -261,7 +274,13 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
   city.churn += TUNING.churnPerStep * Math.abs(to - from);
   if (credit) addRecord(state, scaleViews(s, credit));
   lobbiesOnChange(state, leverId, from, to, wants, mine);
-  // Requests this answers.
+  noteEnacted(state, leverId, from, to, mine);
+  // Requests this answers: for a plan, whatever any of its steps answers.
+  if (l.plan) for (const x of l.plan.steps) answerRequests(state, stepKey(l.plan, place, x.d), x.to, credit);
+  else answerRequests(state, leverId, to, credit);
+}
+
+function answerRequests(state: GameState, leverId: string, to: number, credit: number) {
   const pol = state.politics;
   for (const r of [...pol.requests]) {
     if (r.leverId !== leverId) continue;
@@ -280,15 +299,37 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
 
 export function changeError(state: GameState, leverId: string, to: number): string | undefined {
   const l = leverDef(leverId);
+  if (l.plan) return planError(state, l);
   const lock = lockOf(placeOf(state), leverId, to);
   if (lock) return lock;
   if (state.city.settings[leverId] === to) return 'Already in force';
   const why = unavailable(placeOf(state), l);
   if (why) return why;
-  const work = state.city.works?.find((w) => w.leverId === leverId);
+  const work = state.city.works?.find((w) => w.leverId === leverId || (isPlan(w.leverId) && l.base !== undefined && parsePlan(w.leverId).base === l.base && parsePlan(w.leverId).steps.some((x) => x.d === l.districtId)));
   if (work) return `Under construction until ${formatDay(work.done, false)}`;
   if (to < 0 || to >= l.options.length) return 'No such option';
   if (state.proposals.some((p) => p.leverId === leverId && (p.status === 'pending' || p.status === 'desk'))) return 'A change to this is already before the council';
+  if (state.pending || state.gameOver) return 'Not now';
+  return undefined;
+}
+
+/** Why a plan cannot go ahead as drawn up, if it cannot. */
+function planError(state: GameState, l: Lever): string | undefined {
+  const place = placeOf(state);
+  const spec = l.plan!;
+  const why = unavailable(place, leverDef(spec.base));
+  if (why) return why;
+  if (!spec.steps.some((x) => x.to !== x.from)) return 'Nothing in this plan changes anything';
+  for (const x of spec.steps) {
+    const key = stepKey(spec, place, x.d);
+    if ((state.city.settings[key] ?? leverDef(key).def) !== x.from) return 'Things have changed since this plan was drawn up';
+    const lock = lockOf(place, key, x.to);
+    if (lock) return lock;
+  }
+  const same = (id: string) => isPlan(id) && parsePlan(id).base === spec.base;
+  const work = state.city.works?.find((w) => same(w.leverId) || spec.steps.some((x) => stepKey(spec, place, x.d) === w.leverId));
+  if (work) return `Already being built: done around ${formatDay(work.done, false)}`;
+  if (state.proposals.some((p) => (p.status === 'pending' || p.status === 'desk') && same(p.leverId))) return 'A plan for this is already before the council';
   if (state.pending || state.gameOver) return 'Not now';
   return undefined;
 }
@@ -301,6 +342,7 @@ export function propose(prev: GameState, leverId: string, to: number): GameState
   const p = introduce(state, rng, leverId, to, 'player', nextMeeting(state.day, 1));
   gain(state, { pc: -TUNING.proposeCost });
   practicePolicy(state, leverDef(leverId).area, 0.75);
+  noteProposed(state, leverId, p.from, p.to);
   // Putting it forward already tells people where you stand; passing it is what counts.
   addRecord(state, scaleViews(support(placeOf(state), state.city, leverId, to), TUNING.proposeCredit));
   message(state, { title: `Sent to ${theBody(placeOf(state))}: ${proposalTitle(p)}`, line: `They vote on ${formatDay(p.voteDay, false)}. Lobby the undecided.`, kind: 'vote' });
@@ -324,7 +366,7 @@ export function decree(prev: GameState, leverId: string, to: number): GameState 
   const rng = makeRng(state.seed);
   const pol = state.politics;
   const pre = decreePreview(state, leverId, to);
-  const from = state.city.settings[leverId]!;
+  const from = state.city.settings[leverId] ?? leverDef(leverId).def;
   for (const r of pre.rows) if (r.p < 0.5) r.member.rel = clamp(r.member.rel - 6 - 20 * (0.5 - r.p), -100, 100);
   pol.anger = clamp(pol.anger + pre.anger, 0, 100);
   pol.decrees++;
@@ -332,7 +374,7 @@ export function decree(prev: GameState, leverId: string, to: number): GameState 
   gain(state, { pc: -TUNING.decreeCost });
   enact(state, leverId, to, 0.8);
   state.city.churn += 0.3;
-  if (leverDef(leverId).purse && rng.next() < clamp(0.35 * (1 - courtShield(state)), 0.05, 0.6)) pol.suits.push({ day: state.day + 60 + Math.floor(rng.next() * 60), leverId, back: from });
+  if (leverDef(leverId).purse && !isPlan(leverId) && rng.next() < clamp(0.35 * (1 - courtShield(state)), 0.05, 0.6)) pol.suits.push({ day: state.day + 60 + Math.floor(rng.next() * 60), leverId, back: from });
   message(state, { title: `Decree: ${changeLabel(leverId, from, to)}`, line: pre.opposed > 0.5 ? `${cap(theBody(placeOf(state)))} is furious: most of them would have voted no.` : `In force today. ${cap(theBody(placeOf(state)))} notes it was not asked.`, kind: 'result' });
   state.seed = rng.seed();
   return state;
@@ -347,6 +389,7 @@ export function signOrVeto(prev: GameState, sign: boolean): GameState {
   const sup = support(placeOf(state), state.city, p.leverId, p.to);
   const sponsor = state.members.find((m) => m.id === p.sponsor);
   const title = proposalTitle(p);
+  noteSigned(state, p.leverId, p.from, p.to, sign);
   if (sign) {
     p.status = 'passed';
     enact(state, p.leverId, p.to, 0.15, sup);
@@ -390,7 +433,9 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
   const lines: string[] = [];
   for (const uid of uids) {
     const p = state.proposals.find((x) => x.uid === uid)!;
-    if (state.city.settings[p.leverId] !== p.from) {
+    const pl = leverDef(p.leverId);
+    const stale = pl.plan ? pl.plan.steps.some((x) => (state.city.settings[stepKey(pl.plan!, placeOf(state), x.d)] ?? 0) !== x.from) : (state.city.settings[p.leverId] ?? pl.def) !== p.from;
+    if (stale) {
       p.status = 'failed';
       lines.push(`${proposalTitle(p)}: withdrawn (the policy already changed).`);
       continue;
@@ -430,6 +475,9 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
     }
     p.result = { yes, no, votes: record };
     const passed = yes > no;
+    if (council) noteVote(state, p.leverId, p.from, p.to, pv, passed);
+    else if (p.sponsor === 'player' && !passed) noteFailed(state, p.leverId);
+    if (council && p.sponsor === 'player' && !passed) noteFailed(state, p.leverId);
     if (council) {
       // Your district judges your vote.
       if (pv === 'yes') addRecord(state, scaleViews(sup, 0.5));
@@ -472,7 +520,8 @@ export function castVotes(prev: GameState, votes: Record<number, Vote>): GameSta
 function aiPropose(state: GameState, rng: Rng, sponsor: string, voteDay: number, force = false): Proposal | undefined {
   const place = placeOf(state);
   const m = sponsor === 'mayor' ? undefined : member(state, sponsor);
-  const moves = possibleMoves(state, m?.districtId ?? null);
+  // A member looks after their own district; the mayor looks at one district at a time.
+  const moves = possibleMoves(state, m?.districtId ?? pick(rng, place.districts).id);
   const who = m ?? place.mayor;
   const dsh = m ? districtShares(place, state.city, m.districtId) : shares(place, state.city);
   const fin = finances(place, state.city, driversOf(state.city));
@@ -679,6 +728,7 @@ function resolveAction(state: GameState, rng: Rng, a: ScheduledAction): string |
       addRecord(state, scaleViews(support(placeOf(state), state.city, a.leverId, a.to), TUNING.proposeCredit));
       // Writing a bill teaches you its subject.
       learned = practicePolicy(state, leverDef(a.leverId).area);
+      noteProposed(state, a.leverId, p.from, p.to);
       line = `${proposalTitle(p)} is before ${theBody(placeOf(state))}. Vote on ${formatDay(p.voteDay, false)}. Line up your votes.`;
     }
     message(state, { title: 'Your bill is drafted', line, kind: 'action', impact: learnedImpact(undefined, learned) });
@@ -1186,6 +1236,9 @@ function tick(state: GameState, rng: Rng): string | undefined {
   }
 
   if (state.seat === 'mayor') mayorChecks(state, rng, stop);
+  // Works under way: now and then something goes wrong.
+  const worksStop = tickWorks(state, rng);
+  if (worksStop) stop(worksStop);
   // Abroad: only the president has wars to run.
   const worldStop = tickWorld(state, rng);
   if (worldStop) stop(worldStop);
@@ -1202,10 +1255,15 @@ function tick(state: GameState, rng: Rng): string | undefined {
 
   // Building projects that are finished open their doors.
   for (const w of city.works.filter((x) => x.done <= state.day)) {
-    city.settings[w.leverId] = w.to;
-    touch(city);
     const l = leverDef(w.leverId);
     recognizeAll(state, 2);
+    if (l.plan) {
+      applyPlan(place, city, l.plan, w.e ?? 1);
+      finishPlan(state, l, w);
+      continue;
+    }
+    city.settings[w.leverId] = w.to;
+    touch(city);
     message(state, { title: `Opened: ${l.name}`, line: `${l.options[w.to]!.label}. The ribbon is cut; now it has to be run.`, kind: 'result' });
   }
   if (city.works.some((x) => x.done <= state.day)) city.works = city.works.filter((x) => x.done > state.day);
@@ -1234,6 +1292,7 @@ function tick(state: GameState, rng: Rng): string | undefined {
   }
   if (ymd(state.day).d === 1) {
     monthlyInsight(state);
+    refreshCard(state);
     for (const eventId of watchNumbers(state)) {
       push(state, { kind: 'event', eventId });
       stop(eventDef(eventId).title);

@@ -70,7 +70,31 @@ export interface Option {
 }
 
 /** How a measure is presented and enacted. */
-export type MeasureKind = 'slider' | 'choice' | 'program' | 'project' | 'facility';
+export type MeasureKind = 'slider' | 'choice' | 'program' | 'project' | 'facility' | 'initiative';
+
+/** A way to deliver an initiative: its multipliers on the cost to set up, the cost to run and what it achieves. */
+export interface Mode {
+  name: string;
+  note: string;
+  capital: number;
+  cost: number;
+  effect: number;
+}
+
+/**
+ * A plan: one decision that moves an initiative in several districts at once, with how it is
+ * delivered, how well and how fast. `d` is a district id, or '*' for a measure that is not
+ * decided by district. `eff` is how far each district can make use of it (0..1), when it
+ * depends on something else being in place.
+ */
+export interface PlanSpec {
+  base: string;
+  placeId: string;
+  steps: { d: string; from: number; to: number; eff?: number }[];
+  mode: number;
+  quality: number;
+  pace: number;
+}
 
 export interface Lever {
   id: string;
@@ -103,6 +127,17 @@ export interface Lever {
   districtId?: string;
   /** Facilities: what one step is worth in real sites, for labels. */
   unit?: number;
+  /** An initiative: what each level of scope is called, smallest first. It is decided district by district. */
+  scope?: string[];
+  /** Ways to deliver it; the first is doing it yourselves. */
+  modes?: Mode[];
+  /** It only works where another initiative has reached this level in the same district. */
+  needs?: { base: string; level: number; why: string };
+  /** A district's version: the setting it depends on, and whether others depend on this one. */
+  needKey?: string;
+  feeds?: boolean;
+  /** A plan put together by the player, as one decision. */
+  plan?: PlanSpec;
 }
 
 export interface Drivers {
@@ -229,7 +264,9 @@ export interface City {
   churn: number;
   years: number;
   /** Things being built: the setting they switch on, and the day they open. */
-  works: { leverId: string; to: number; done: number }[];
+  works: { leverId: string; to: number; done: number; id?: number; start?: number; /** Paid from the budget while it is built, $ thousands a year. */ rate?: number; /** How well it will work when it opens, after any corners cut. */ e?: number }[];
+  /** How each district's version of a measure was delivered: multipliers on what it does and what it costs to run. */
+  terms?: Record<string, { e: number; c: number }>;
   /** How well each measure you wrote is being carried out: its good effects grow, its harm shrinks, by this share. */
   craft?: Record<string, number>;
   /** The finer scores of each area (`AREA_INFO`), which trail their targets like the indicators do. */

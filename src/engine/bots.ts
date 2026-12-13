@@ -1,4 +1,5 @@
 // Bots that play the game, for the balance tests. The game itself never imports this.
+import { answerWorks } from './works';
 import { answerOffer } from './lobby';
 import { answerCrisis } from './wars';
 import { eventDef } from '../data/events';
@@ -64,6 +65,7 @@ export function botStep(s: GameState, bot: Bot): GameState {
   if (p?.kind === 'night') return nightAdvance(s);
   if (p?.kind === 'offer') return answerOffer(s, bot.offers?.(s) ?? false);
   if (p?.kind === 'crisis') return answerCrisis(s, 1);
+  if (p?.kind === 'works') return answerWorks(s, 0);
   if (s.career.elect) return takeOffice(s);
   const acted = bot.play?.(s);
   if (acted && acted !== s) return acted;

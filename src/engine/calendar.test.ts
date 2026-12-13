@@ -1,4 +1,5 @@
 // The calendar with times of day, lobbying both ways, impact rows, and the three save slots.
+import { answerWorks } from './works';
 import { answerCrisis } from './wars';
 import { answerOffer } from './lobby';
 import { describe, expect, it } from 'vitest';
@@ -22,6 +23,7 @@ function run(s: GameState, until: (s: GameState) => boolean, max = 400): GameSta
     else if (p.kind === 'notice') s = dismissNotice(s);
     else if (p.kind === 'offer') s = answerOffer(s, false);
     else if (p.kind === 'crisis') s = answerCrisis(s, 0);
+    else if (p.kind === 'works') s = answerWorks(s, 0);
     else if (p.kind === 'meeting') s = castVotes(s, Object.fromEntries(p.uids.map((u) => [u, 'yes' as const])));
     else break;
   }

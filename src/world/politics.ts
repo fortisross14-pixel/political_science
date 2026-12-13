@@ -185,6 +185,8 @@ export function possibleMoves(state: GameState, zone?: string | null): { leverId
 /** "Property tax: High → Moderate". */
 export function changeLabel(leverId: string, from: number, to: number): string {
   const l = leverDef(leverId);
+  // A plan's name already says what it changes.
+  if (l.plan) return l.name;
   return `${l.name}: ${l.options[from]!.label} → ${l.options[to]!.label}`;
 }
 
@@ -197,6 +199,8 @@ export function askLabel(leverId: string, from: number, to: number): string {
   const base = l.base ? leverDef(l.base) : l;
   const bname = base.name.charAt(0).toLowerCase() + base.name.slice(1);
   const where = l.districtId ? ` in ${placeDef(parseZone(l.id)!.placeId).districts.find((d) => d.id === l.districtId)?.name ?? 'one district'}` : '';
+  if (l.plan) return name;
+  if (base.kind === 'initiative') return to > from ? `${to - from > 0 && from > 0 ? 'more ' : ''}${bname}${where}` : to === 0 ? `an end to ${bname}${where}` : `less ${bname}${where}`;
   if (base.kind === 'facility') return `${to > from ? 'more' : 'fewer'} ${bname}${where}`;
   if (base.kind === 'project') return to > from ? `the ${bname} project` : `the ${bname} closed`;
   if (base.kind === 'program') return to > from ? `${bname}${where}` : `an end to ${bname}${where}`;

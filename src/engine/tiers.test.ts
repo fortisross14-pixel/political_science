@@ -1,5 +1,6 @@
 // What only a state does and what only the nation does: their own measures, finer scores,
 // headline numbers, rankings, and (for a president) wars.
+import { answerWorks } from './works';
 import { describe, expect, it } from 'vitest';
 import { leverDef, leversOf, measuresOf, NATION_ALL, STATE_ALL } from '../world/levers';
 import { creditFactor, creditGrade, macroRanks, macrosFor } from '../world/macro';
@@ -31,6 +32,7 @@ function days(s: GameState, n: number, crisis = 0): GameState {
     else if (p.kind === 'offer') s = answerOffer(s, false);
     else if (p.kind === 'sign') s = signOrVeto(s, false);
     else if (p.kind === 'crisis') s = answerCrisis(s, crisis);
+    else if (p.kind === 'works') s = answerWorks(s, 0);
     else if (p.kind === 'opening') s = answerOpening(s, false);
     else if (p.kind === 'debate') s = chooseDebate(s, 1);
     else if (p.kind === 'night') s = nightAdvance(s);

@@ -1,3 +1,4 @@
+import { answerWorks } from './works';
 import { answerCrisis } from './wars';
 import { answerOffer } from './lobby';
 import { describe, expect, it } from 'vitest';
@@ -37,6 +38,7 @@ export function step(s: GameState, play?: Play, opts: { runForMayor?: boolean; s
   if (p?.kind === 'night') return nightAdvance(s);
   if (p?.kind === 'offer') return answerOffer(s, false);
   if (p?.kind === 'crisis') return answerCrisis(s, 1);
+  if (p?.kind === 'works') return answerWorks(s, 0);
   if (s.career.elect) return takeOffice(s);
   const acted = play?.(s);
   if (acted && acted !== s) return acted;
@@ -107,9 +109,14 @@ describe('the housing loop', () => {
   });
 
   it('slashing the property tax by decree empties the reserve', () => {
-    // A judge may strike the decree down; this mayor signs it again each time.
-    const again = (st: GameState) => (st.city.settings.propertyTax !== 0 && !changeError(st, 'propertyTax', 0) ? decree(st, 'propertyTax', 0) : undefined);
-    const s = run(decree(mayorOf('port-sterling'), 'propertyTax', 0), (st) => st.inbox.some((m) => m.title === 'Fiscal emergency') || st.day > 900, again);
+    // Courts and the council may undo it; the test holds the rate at zero to watch the money alone.
+    const hold = (st: GameState) => {
+      if (st.city.settings.propertyTax === 0 || st.pending) return undefined;
+      const t = structuredClone(st);
+      t.city.settings.propertyTax = 0;
+      return t;
+    };
+    const s = run(decree(mayorOf('port-sterling'), 'propertyTax', 0), (st) => st.inbox.some((m) => m.title === 'Fiscal emergency') || st.day > 900, hold);
     expect(s.inbox.some((m) => m.title === 'Fiscal emergency')).toBe(true);
   });
 });

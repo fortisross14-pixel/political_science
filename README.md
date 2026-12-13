@@ -37,6 +37,11 @@ megaprojects, and are ranked against the other 50. The nation has growth, unempl
 inflation, the trade balance and military strength, about 55 measures of its own, and wars
 that only a president runs. Skills run from 1 to 20 against a par that rises with the office.
 
+**Initiatives are planned, not switched:** district by district, at a level of scope, with a
+choice of who delivers them, how well and how fast. Works are paid for while they last and can
+run into trouble. Everything you propose, pass and deliver builds a grade (A+ to F) and a
+progressive-to-conservative stance in each area, which voters who care about that area notice.
+
 Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
 
 ## Development

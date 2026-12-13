@@ -1,4 +1,7 @@
 // You: who you are, what you are good at, what that buys you, and how to get better.
+import { gradeOf } from '../../engine/card';
+import { areasOf } from '../../world/levers';
+import { StanceBar } from '../AreaWindow';
 import { formatDay } from '../../engine/calendar';
 import { fundsScale, placeOf } from '../../engine/core';
 import { enroll, trainingError } from '../../engine/sim';
@@ -65,6 +68,36 @@ export function YouView({ state, update }: { state: GameState; update: Update })
           You get better by doing the work and by taking courses, slowly once you are past 14. Your {STRENGTHS} best skills are your strengths and can reach 20; the rest learn at half speed, and no
           course takes them past {COURSE_CAP}. What you lack, your staff can add (in blue).
         </p>
+      </section>
+
+      <section className="panel record-table">
+        <div className="eyebrow">Your record, area by area</div>
+        <h2>What you are known for</h2>
+        <p className="muted small">
+          It starts blank. Proposing something moves it a little; getting it passed, and delivered on time and as promised, moves it a lot. Failures and broken promises pull it down. Where you stand comes from
+          the side your measures take. Voters who care about an area and lean your way like you more for it, and the record follows you to every office you run for.
+        </p>
+        <table className="tbl">
+          <thead><tr><th>Area</th><th>Grade</th><th>Progressive ← → Conservative</th><th>Where you stand</th><th>So far</th></tr></thead>
+          <tbody>
+            {areasOf(place).map((a) => {
+              const g = gradeOf(state, a.id);
+              const c = g.card;
+              return (
+                <tr key={a.id}>
+                  <td><strong>{a.name}</strong></td>
+                  <td><b className={`rec-grade ${g.score === undefined ? 'na' : g.score >= 72 ? 'good' : g.score < 48 ? 'bad' : ''}`}>{g.letter}</b></td>
+                  <td><StanceBar lean={g.lean} blank={g.score === undefined} /></td>
+                  <td className={g.score === undefined ? 'muted small' : 'small'}>{g.stance}</td>
+                  <td className="muted small">
+                    {c ? [c.passed ? `${c.passed} passed` : '', c.delivered ? `${c.delivered} delivered${c.late ? ` (${c.late} late)` : ''}` : '', c.failed ? `${c.failed} failed` : '', !c.passed && !c.delivered && !c.failed ? 'votes and proposals only' : ''].filter(Boolean).join(' · ') : 'nothing yet'}
+                    {Math.abs(g.results) >= 1 ? ` · the area itself ${g.results > 0 ? 'up' : 'down'} ${Math.abs(g.results).toFixed(0)} on your watch` : ''}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </section>
 
       <div className="two">

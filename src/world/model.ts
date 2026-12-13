@@ -3,9 +3,9 @@
 import { GROUP_IDS, GROUPS, INDICATOR_IDS } from './groups';
 import { metricsFor, type View } from './areas';
 import { creditFactor, initMacro, macroMood, tickMacro, type MoneyShares } from './macro';
-import { districtOffsets, leverDef, leversOf, needFactor, primaryInd, sitePlan, zonesOf } from './levers';
+import { districtOffsets, levelCost, levelEffect, leverDef, leversOf, modesOf, needFactor, primaryInd, QUALITY, sitePlan, stepKey, zonesOf } from './levers';
 import { stateDef } from './places';
-import type { City, Drivers, FundId, GroupId, IndicatorId, Lever, PlaceDef } from './types';
+import type { City, Drivers, FundId, GroupId, IndicatorId, Lever, PlaceDef, PlanSpec } from './types';
 
 export const FUND_IDS: FundId[] = ['police', 'fire', 'health', 'social', 'housing', 'schools', 'culture', 'parks', 'roads', 'transit', 'econ'];
 /** Relative yearly cost per resident of each service at "Standard". */
@@ -62,25 +62,37 @@ const blank = (): Drivers => ({
 });
 
 /** Adds (or, with sign -1, takes away) what one option of one measure feeds into the model. */
-function contribute(d: Drivers, o: Lever['options'][number], q: number, sign: number) {
-  // A measure written by someone who knows the field does more good and less harm.
-  const tune = (v: number) => sign * (q ? (v > 0 ? v * (1 + q) : v * (1 - q)) : v);
+function contribute(d: Drivers, o: Lever['options'][number], q: number, sign: number, e = 1, c = 1) {
+  // A measure written by someone who knows the field does more good and less harm; `e` and `c` are
+  // how well it was built and what that costs to run.
+  const tune = (v: number) => sign * e * (q ? (v > 0 ? v * (1 + q) : v * (1 - q)) : v);
   if (o.m) for (const k in o.m) d.m[k] = (d.m[k] ?? 0) + tune(o.m[k]!);
   if (o.stake) for (const k in o.stake) d.stake[k] = (d.stake[k] ?? 0) + sign * o.stake[k]!;
-  if (o.set) for (const [k, v] of Object.entries(o.set)) d[k as keyof typeof o.set] += sign * v;
+  if (o.set) for (const [k, v] of Object.entries(o.set)) d[k as keyof typeof o.set] += sign * e * v;
   if (o.ind) for (const [k, v] of Object.entries(o.ind)) d.ind[k as IndicatorId] += tune(v);
-  d.cost += sign * (o.cost ?? 0);
-  d.rev += sign * (o.rev ?? 0);
+  d.cost += sign * c * (o.cost ?? 0);
+  d.rev += sign * c * (o.rev ?? 0);
   if (o.appeal)
     for (const [k, v] of Object.entries(o.appeal)) {
-      if (k === 'owners') for (const g of GROUP_IDS) d.appeal[g] += sign * v * GROUPS[g].owner;
-      else if (k === 'renters') for (const g of GROUP_IDS) d.appeal[g] += sign * v * (1 - GROUPS[g].owner);
-      else d.appeal[k as GroupId] += sign * v;
+      if (k === 'owners') for (const g of GROUP_IDS) d.appeal[g] += sign * e * v * GROUPS[g].owner;
+      else if (k === 'renters') for (const g of GROUP_IDS) d.appeal[g] += sign * e * v * (1 - GROUPS[g].owner);
+      else d.appeal[k as GroupId] += sign * e * v;
     }
 }
 
+type Terms = City['terms'];
+/** How far a district can use something that depends on another initiative there: a third of it with nothing in place, all of it at the level it needs. */
+export const reach = (have: number, need: number) => 0.35 + 0.65 * Math.min(1, have / need);
+/** What a district's version of a measure is worth, given how it was built and what it leans on. */
+function termsOf(l: Lever, settings: Record<string, number>, terms: Terms): [number, number] {
+  const t = terms?.[l.id];
+  let e = t?.e ?? 1;
+  if (l.needKey) e *= reach(settings[l.needKey] ?? 0, l.needs!.level);
+  return [e, t?.c ?? 1];
+}
+
 /** Everything the current settings feed into the model. */
-export function drivers(settings: Record<string, number>, craft?: Record<string, number>): Drivers {
+export function drivers(settings: Record<string, number>, craft?: Record<string, number>, terms?: Terms): Drivers {
   const d = blank();
   for (const id in settings) {
     const l = leverDef(id);
@@ -88,7 +100,10 @@ export function drivers(settings: Record<string, number>, craft?: Record<string,
     // A district's own program adds nothing once the whole place has it.
     if (l.base && l.kind === 'program' && (settings[l.base] ?? 0) > 0) continue;
     if (l.fund && o.fund !== undefined) d.fund[l.fund] = o.fund;
-    contribute(d, o, craft?.[id] ?? 0, 1);
+    if (l.base || terms?.[id]) {
+      const [e, c] = termsOf(l, settings, terms);
+      contribute(d, o, craft?.[id] ?? 0, 1, e, c);
+    } else contribute(d, o, craft?.[id] ?? 0, 1);
   }
   return d;
 }
@@ -100,7 +115,7 @@ const memo = new WeakMap<object, Drivers>();
  */
 export function driversOf(city: City): Drivers {
   let drv = memo.get(city.settings);
-  if (!drv) memo.set(city.settings, (drv = drivers(city.settings, city.craft)));
+  if (!drv) memo.set(city.settings, (drv = drivers(city.settings, city.craft, city.terms)));
   return drv;
 }
 /** Say that a place's settings changed in place. */
@@ -119,13 +134,15 @@ export function carry(from: City, to: City) {
 /** The drivers after one measure moves, worked out from the ones before. */
 function driversWith(city: City, d0: Drivers, leverId: string, to: number, craft: number): Drivers {
   const l = leverDef(leverId);
-  if (!(leverId in city.settings)) return drivers({ ...city.settings, [leverId]: to }, { ...city.craft, [leverId]: craft });
+  // A plan, or a setting others lean on: work it out whole.
+  if (!(leverId in city.settings) || l.feeds) return drivers({ ...city.settings, [leverId]: to }, { ...city.craft, [leverId]: craft }, city.terms);
+  const [e, c] = l.base || city.terms?.[leverId] ? termsOf(l, city.settings, city.terms) : [1, 1];
   if (l.base && l.kind === 'program' && (city.settings[l.base] ?? 0) > 0) return d0;
   const d: Drivers = { ...d0, fund: { ...d0.fund }, ind: { ...d0.ind }, appeal: { ...d0.appeal }, m: { ...d0.m }, stake: { ...d0.stake } };
   const cur = city.settings[leverId]!;
-  contribute(d, l.options[cur]!, city.craft?.[leverId] ?? 0, -1);
+  contribute(d, l.options[cur]!, city.craft?.[leverId] ?? 0, -1, e, c);
   const o = l.options[to]!;
-  contribute(d, o, craft, 1);
+  contribute(d, o, craft, 1, e, c);
   if (l.fund && o.fund !== undefined) d.fund[l.fund] = o.fund;
   if (l.zoned && l.kind === 'program' && cur > 0 !== to > 0) {
     // The districts' own versions stop counting once the whole place has it, and count again when it ends.
@@ -210,7 +227,7 @@ export const capitalOf = (_place: PlaceDef, l: Lever): number => l.capital ?? 0;
 
 export interface Finances {
   property: number; income: number; sales: number; business: number; other: number; aid: number; revenue: number; interest: number;
-  depts: Record<FundId, number>; policies: number; fixed: number; debt: number; spending: number; balance: number;
+  depts: Record<FundId, number>; policies: number; works: number; fixed: number; debt: number; spending: number; balance: number;
 }
 
 /** Yearly money, in $ thousands. */
@@ -231,10 +248,12 @@ export function finances(place: PlaceDef, city: City, drv: Drivers): Finances {
     deptTotal += depts[f];
   }
   const policies = (pop * drv.cost) / 1000;
+  // Things being built are paid for out of the budget while the work lasts.
+  const works = (city.works ?? []).reduce((a, w) => a + (w.rate ?? 0), 0);
   // Only the nation runs on borrowed money year after year; it pays interest on what it owes.
   const interest = place.level === 'nation' ? Math.max(0, -city.reserve) * 0.035 : 0;
-  const spending = deptTotal + policies + city.fixed + city.debt + interest;
-  return { property, income, sales, business, other, aid, revenue, interest, depts, policies, fixed: city.fixed, debt: city.debt, spending, balance: revenue - spending };
+  const spending = deptTotal + policies + city.fixed + city.debt + interest + works;
+  return { property, income, sales, business, other, aid, revenue, interest, depts, policies, works, fixed: city.fixed, debt: city.debt, spending, balance: revenue - spending };
 }
 
 /** Where a group stands on the two axes in this place. */
@@ -308,7 +327,7 @@ export function newCity(place: PlaceDef): City {
   for (const i of INDICATOR_IDS) city.off[i] = place.ind[i] - raw[i] - drv.ind[i];
   for (const g of GROUP_IDS) city.raw0[g] = rawMood(place, city, drv, g);
   city.met = metricTargets(place, city, drv);
-  const L = localTargets(place, city.settings);
+  const L = localTargets(place, city.settings, city.terms);
   for (const x of place.districts) {
     city.loc[x.id] = L.ind[x.id]!;
     city.locMood[x.id] = L.mood[x.id]!;
@@ -350,7 +369,7 @@ export function placeQuirk(place: PlaceDef, metricId: string): number {
  * What targeting does district by district: each district's lift or drag on the indicators
  * next to the place's average, and how it feels about what landed on its doorstep.
  */
-export function localTargets(place: PlaceDef, settings: Record<string, number>) {
+export function localTargets(place: PlaceDef, settings: Record<string, number>, terms?: Terms) {
   const ind: Record<string, Record<IndicatorId, number>> = {};
   const mood: Record<string, number> = {};
   for (const d of place.districts) {
@@ -375,7 +394,7 @@ export function localTargets(place: PlaceDef, settings: Record<string, number>) 
       const d = place.districts.find((k) => k.id === z.districtId)!;
       const level = settings[z.id] ?? z.def;
       const nf = needFactor(place, d.id, pi);
-      const v = plan ? clamp(((level - z.def) * plan.share * nf) / (d.weight / W), -1.5, 1.5) : level * nf;
+      const v = (plan ? clamp(((level - z.def) * plan.share * nf) / (d.weight / W), -1.5, 1.5) : levelEffect(level, z.options.length - 1) * nf) * termsOf(z, settings, terms)[0];
       x[d.id] = v;
       mean += (d.weight / W) * v;
       if (v) any = true;
@@ -388,6 +407,49 @@ export function localTargets(place: PlaceDef, settings: Record<string, number>) 
     }
   }
   return { ind, mood };
+}
+
+/** Put a finished plan in force: each district reaches its new level, built to the plan's terms. */
+export function applyPlan(place: PlaceDef, city: City, spec: PlanSpec, e = 1) {
+  const base = leverDef(spec.base);
+  const q = QUALITY[spec.quality] ?? QUALITY[1]!;
+  const mode = modesOf(base)[spec.mode] ?? modesOf(base)[0]!;
+  for (const s of spec.steps) {
+    const key = stepKey(spec, place, s.d);
+    const l = leverDef(key);
+    const now = city.settings[key] ?? l.def;
+    const to = clamp(now + (s.to - s.from), 0, l.options.length - 1);
+    if (to > now) {
+      // What was already there keeps its terms; the whole is the blend by size.
+      const old = city.terms?.[key] ?? { e: 1, c: 1 };
+      const share = l.kind === 'initiative' ? (k: number) => levelCost(k, l.options.length - 1) : (k: number) => k;
+      const was = share(now);
+      const add = share(to) - was;
+      (city.terms ??= {})[key] = { e: (old.e * was + q.e * mode.effect * e * add) / (was + add), c: (old.c * was + q.c * mode.cost * add) / (was + add) };
+    }
+    if (to === 0 && city.terms) delete city.terms[key];
+    city.settings[key] = to;
+  }
+  touch(city);
+}
+
+/**
+ * A place saved before initiatives had levels: a program that ran "everywhere" or "in this
+ * district" becomes the full level there, and the citywide switch goes away.
+ */
+export function upgradeInitiatives(place: PlaceDef, city: City) {
+  if (place.level === 'nation') return;
+  let changed = false;
+  for (const l of leversOf(place)) {
+    if (l.kind !== 'initiative' || !l.base) continue;
+    const top = l.options.length - 1;
+    const everywhere = (city.settings[l.base] ?? 0) > 0;
+    if (!(l.id in city.settings)) { city.settings[l.id] = everywhere ? top : 0; changed = true; }
+    else if (everywhere && city.settings[l.id]! < top) { city.settings[l.id] = top; changed = true; }
+    else if (l.base in city.settings && city.settings[l.id] === 1 && top > 1) { city.settings[l.id] = top; changed = true; }
+  }
+  for (const l of leversOf(place)) if (l.base && leverDef(l.base).kind === 'initiative' && l.base in city.settings) { delete city.settings[l.base]; changed = true; }
+  if (changed) touch(city);
 }
 
 /** An indicator as one district lives it. */
@@ -445,7 +507,7 @@ export function tickCity(place: PlaceDef, city: City, noise: () => number, extra
   const M = metricTargets(place, city, drv);
   for (const k of Object.keys(M)) city.met[k] = (city.met[k] ?? M[k]!) + (M[k]! - (city.met[k] ?? M[k]!)) * 0.012;
   if (place.level !== 'nation') {
-    const L = localTargets(place, city.settings);
+    const L = localTargets(place, city.settings, city.terms);
     for (const d of place.districts) {
       const cur = (city.loc[d.id] ??= zeros(INDICATOR_IDS));
       for (const i of INDICATOR_IDS) cur[i] += (L.ind[d.id]![i] - cur[i]) * 0.01;
@@ -469,8 +531,10 @@ export function districtShares(place: PlaceDef, city: City, districtId: string):
 }
 
 export interface Outlook {
-  /** One-time cost to build, $ thousands, paid with bonds. */
+  /** One-time cost to build, $ thousands: paid with bonds, or (for a plan) out of the budget while it is built. */
   capital: number;
+  /** A plan: what the works take out of the budget each year until they are done, $ thousands. */
+  rate: number;
   /** Months before it does anything. */
   months: number;
   /** Shifts to the finer scores. */
@@ -500,10 +564,13 @@ export function outlook(place: PlaceDef, city: City, leverId: string, to: number
   const dM: Record<string, number> = {};
   for (const k of new Set([...Object.keys(d0.m), ...Object.keys(d1.m)])) if ((d1.m[k] ?? 0) !== (d0.m[k] ?? 0)) dM[k] = (d1.m[k] ?? 0) - (d0.m[k] ?? 0);
   const capital = to > from ? (capitalOf(place, lever) * (to - from) * city.pop) / 1000 : 0;
+  const months = to > from ? (lever.months ?? 0) : 0;
+  // A plan is paid for while it is built; anything else that is built is borrowed for.
+  const payg = !!lever.plan;
   return {
-    capital, months: to > from ? (lever.months ?? 0) : 0, dM,
+    capital, months, dM, rate: payg && months ? capital / (months / 12) : 0,
     dT,
-    dBalance: finances(place, next, d1).balance - finances(place, city, d0).balance - capital * bondRate(place, city),
+    dBalance: finances(place, next, d1).balance - finances(place, city, d0).balance - (payg ? 0 : capital * bondRate(place, city)),
     dBuild: h1.build - h0.build,
     dDemand: h1.demandGrowth - h0.demandGrowth,
     dRent: rentIndex(next, d1) - rentIndex(city, d0),

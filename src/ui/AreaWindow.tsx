@@ -2,21 +2,22 @@
 // district by district, and every measure you can take in it.
 import { useEffect, useMemo, useState } from 'react';
 import { formatDay, nextMeeting } from '../engine/calendar';
+import { gradeOf } from '../engine/card';
 import { electorate, placeOf } from '../engine/core';
 import { areaCare, areaDistricts, areaLobbies, areaMood, areaSeries, areaTrend } from '../engine/insight';
 import { lobbyName, relWord, wantsOf } from '../engine/lobby';
 import { actionError, changeError, decree, decreePreview, propose, requestWho, scheduleAction, sponsorName, TUNING } from '../engine/sim';
 import { billBonus, craftOf, knowledgeFor, skillName } from '../engine/skills';
 import type { GameState } from '../engine/types';
-import { isMetric, metricDef, metricsOf } from '../world/areas';
+import { isMetric, metricDef, metricsOf, type MetricDef } from '../world/areas';
 import { macroOfKey } from '../world/macro';
 import { GROUP_IDS, GROUPS, INDICATOR_IDS, INDICATORS } from '../world/groups';
-import { areasOf, leverDef, measuresOf, needFactor, primaryInd, sitePlan, unavailable, zoneId, zonesOf } from '../world/levers';
-import { driversOf, finances, fundNames, lockOf, outlook } from '../world/model';
+import { areasOf, isPlan, leverDef, measuresOf, modesOf, needFactor, PACE, parsePlan, planId, primaryInd, QUALITY, sitePlan, unavailable, zoneId, zonesOf } from '../world/levers';
+import { driversOf, finances, fundNames, lockOf, outlook, reach } from '../world/model';
 import { bodyName, cap, isState, stateDef, theBody, unitName } from '../world/places';
 import { councilForecast, support } from '../world/politics';
 import { standing, type Place } from '../world/rivals';
-import type { AreaId, Lever } from '../world/types';
+import type { AreaId, Lever, PlanSpec } from '../world/types';
 import { play } from './audio';
 import { Bar, money, pct, signed, WhipBar } from './bits';
 import type { Update } from './Game';
@@ -24,20 +25,22 @@ import { TrendChart } from './TrendChart';
 
 type Sel = { leverId: string; to: number };
 
-const CATS = ['Budget', 'Tax rates', 'Rules', 'Contracts', 'Programs', 'Facilities', 'Building projects'] as const;
+const CATS = ['Budget', 'Tax rates', 'Rules', 'Contracts', 'Programs', 'Initiatives', 'Facilities', 'Building projects'] as const;
 type Cat = (typeof CATS)[number];
 const CAT_LINE: Record<Cat, string> = {
   Budget: 'What the department gets each year.',
   'Tax rates': 'Who pays, and how much.',
   Rules: 'Laws and edicts: what is allowed, and how the place is run.',
   Contracts: 'What you pay the people who do the work.',
-  Programs: 'Switched on or off. Many can run everywhere, or only where they are needed.',
+  Programs: 'Switched on or off for the whole place.',
+  Initiatives: 'Planned district by district: how far it goes, who delivers it, how well and how fast.',
   Facilities: 'Counted place by place. Each one is built, then staffed every year.',
-  'Building projects': 'Built once with borrowed money, and paid off for years.',
+  'Building projects': 'Built once. Plan the quality and the pace; it is paid for while the work lasts.',
 };
 
 function category(l: Lever): Cat {
   if (l.fund) return 'Budget';
+  if (l.kind === 'initiative') return 'Initiatives';
   if (l.kind === 'facility') return 'Facilities';
   if (l.kind === 'project') return 'Building projects';
   if (l.kind === 'program') return 'Programs';
@@ -53,7 +56,21 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
   const city = state.city;
   const [sel, setSel] = useState<Sel | undefined>(first);
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  useEffect(() => setSel(first), [area, first?.leverId, first?.to]);
+  // Which part of the area is open in detail, and which measure is being planned.
+  const [sub, setSub] = useState<string>();
+  const [planFor, setPlanFor] = useState<string>();
+  useEffect(() => {
+    setSel(first);
+    setPlanFor(undefined);
+    if (!first) return setSub(undefined);
+    const fl = leverDef(first.leverId);
+    const base = fl.plan ? leverDef(fl.plan.base) : fl.base ? leverDef(fl.base) : fl;
+    setSub(subOf(base, metricsOf(area, place.level ?? 'local')));
+    if (plannable(base) && place.level !== 'nation' || base.kind === 'project') {
+      setSel(undefined);
+      setPlanFor(base.id);
+    }
+  }, [area, first?.leverId, first?.to]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !state.pending && onClose();
     window.addEventListener('keydown', onKey);
@@ -78,8 +95,19 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
   const valid = sel && selLever && (city.settings[sel.leverId] ?? selLever.def) !== sel.to;
   const pick = (leverId: string, to: number) => {
     play('click');
+    setPlanFor(undefined);
     setSel((city.settings[leverId] ?? leverDef(leverId).def) === to ? undefined : { leverId, to });
   };
+  const plan = (baseId: string) => {
+    play('click');
+    setSel(undefined);
+    setPlanFor(baseId);
+  };
+  const subs: { id: string; name: string; line: string; metric?: MetricDef }[] = metrics.map((k) => ({ id: k.id, name: k.name, line: k.line, metric: k }));
+  if (levers.some((l) => subOf(l, metrics) === 'general')) subs.push({ id: 'general', name: metrics.length ? 'Money, rules and contracts' : a.name, line: 'What cuts across the whole area: its budget, its laws, its contracts.' });
+  const curSub = subs.find((x) => x.id === sub);
+  const shown = curSub ? levers.filter((l) => subOf(l, metrics) === curSub.id) : [];
+  const record = gradeOf(state, area);
   const table = st?.table[area];
 
   return (
@@ -94,7 +122,7 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
           <button className="btn ghost" onClick={onClose} title="Close (Esc)">Close</button>
         </header>
 
-        <div className="area-body">
+        <div className={`area-body${planFor ? ' planning' : ''}`}>
           <aside className="area-insight">
             <div className="eyebrow">{a.name}</div>
             <div className="area-score">
@@ -105,6 +133,12 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
               </div>
             </div>
             <p className="muted small">{a.line}</p>
+            <div className="record-line" title="Your own record in this area: what you proposed, got passed and delivered, and which way it leans. It follows you from office to office.">
+              <span className="muted small">Your record here</span>
+              <b className={`rec-grade ${record.score === undefined ? 'na' : record.score >= 72 ? 'good' : record.score < 48 ? 'bad' : ''}`}>{record.letter}</b>
+              <StanceBar lean={record.lean} blank={record.score === undefined} />
+              <span className="small">{record.stance}</span>
+            </div>
             <TrendChart points={series} label={a.name} />
 
             {metrics.length > 0 && (
@@ -181,24 +215,74 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
           </aside>
 
           <section className="area-measures">
-            {CATS.map((cat) => {
-              const list = levers.filter((l) => category(l) === cat);
-              if (!list.length) return null;
-              return (
-                <div key={cat} className="measure-group">
-                  <h3>{cat} <span className="muted small">{CAT_LINE[cat]}</span></h3>
-                  {list.map((l) => (
-                    <Measure key={l.id} state={state} lever={l} sel={sel} onPick={pick} cost={l.fund ? fin.depts[l.fund] : undefined}
-                      open={!!open[l.id] || (!!sel && leverDef(sel.leverId).base === l.id)} toggle={() => setOpen({ ...open, [l.id]: !open[l.id] })} />
-                  ))}
+            {!curSub ? (
+              <>
+                <div className="systems-head">
+                  <h3>{a.name} at a glance</h3>
+                  <p className="muted small">Each part with where it stands. Open one to see everything you can do about it.</p>
                 </div>
-              );
-            })}
-            {!levers.length && <p className="muted">Nothing here is yours to change at this level.</p>}
+                <div className="systems">
+                  {subs.map((x) => {
+                    const mine = levers.filter((l) => subOf(l, metrics) === x.id);
+                    const v = x.metric ? city.met?.[x.metric.id] : undefined;
+                    const r = x.metric ? st?.metric[x.metric.id] : undefined;
+                    const inPlace = mine.filter((l) => activeIn(place, city, l) > 0);
+                    const building = (city.works ?? []).filter((w) => mine.some((l) => baseOf(w.leverId) === l.id)).length;
+                    const before = state.proposals.filter((p) => (p.status === 'pending' || p.status === 'desk') && mine.some((l) => baseOf(p.leverId) === l.id)).length;
+                    return (
+                      <div key={x.id} className="system-card">
+                        <div className="system-top">
+                          <div>
+                            <strong>{x.name}</strong>
+                            <div className="muted small">{x.line}</div>
+                          </div>
+                          {v !== undefined && <span className={`ind-value ${scoreTone(v)}`}>{v.toFixed(0)}</span>}
+                        </div>
+                        {v !== undefined && <div className="meter"><i style={{ width: `${v}%` }} /></div>}
+                        <div className="small system-facts">
+                          {r && <span><b>{rankLabel(r)}</b> {where}</span>}
+                          <span>{inPlace.length ? `${inPlace.length} of ${mine.length} measures in use` : `${mine.length} measure${mine.length === 1 ? '' : 's'}, none in use`}</span>
+                          {building > 0 && <span className="gold-text">{building} being built</span>}
+                          {before > 0 && <span className="gold-text">{before} before {theBody(place)}</span>}
+                        </div>
+                        {inPlace.length > 0 && <div className="small muted system-list">{inPlace.slice(0, 4).map((l) => l.name).join(' · ')}{inPlace.length > 4 ? ` · and ${inPlace.length - 4} more` : ''}</div>}
+                        <button className="btn small" disabled={!mine.length} onClick={() => { play('click'); setSub(x.id); }}>See details</button>
+                      </div>
+                    );
+                  })}
+                </div>
+                {!levers.length && <p className="muted">Nothing here is yours to change at this level.</p>}
+              </>
+            ) : (
+              <>
+                <div className="sub-head">
+                  <button className="link" onClick={() => { setSub(undefined); setPlanFor(undefined); setSel(undefined); }}>‹ All of {a.name.toLowerCase()}</button>
+                  <h3>{curSub.name}</h3>
+                  {curSub.metric && <span className={`ind-value ${scoreTone(city.met?.[curSub.metric.id] ?? 0)}`}>{(city.met?.[curSub.metric.id] ?? 0).toFixed(0)}</span>}
+                </div>
+                {CATS.map((cat) => {
+                  const list = shown.filter((l) => category(l) === cat);
+                  if (!list.length) return null;
+                  return (
+                    <div key={cat} className="measure-group">
+                      <h3>{cat} <span className="muted small">{CAT_LINE[cat]}</span></h3>
+                      {list.map((l) => (plannable(l) && place.level !== 'nation') || l.kind === 'project' ? (
+                        <PlanRow key={l.id} state={state} lever={l} active={planFor === l.id} onPlan={() => plan(l.id)} />
+                      ) : (
+                        <Measure key={l.id} state={state} lever={l} sel={sel} onPick={pick} cost={l.fund ? fin.depts[l.fund] : undefined}
+                          open={!!open[l.id] || (!!sel && leverDef(sel.leverId).base === l.id)} toggle={() => setOpen({ ...open, [l.id]: !open[l.id] })} />
+                      ))}
+                    </div>
+                  );
+                })}
+              </>
+            )}
           </section>
 
           <aside className="area-detail">
-            {valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} /> : <Hint state={state} area={area} jump={(leverId, to) => setSel({ leverId, to })} />}
+            {planFor ? <Planner key={planFor} state={state} update={update} base={leverDef(planFor)} done={() => setPlanFor(undefined)} />
+              : valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} />
+              : <Hint state={state} area={area} jump={(leverId, to) => { const l = leverDef(leverId); const b = l.base ? leverDef(l.base) : l; setSub(subOf(b, metrics)); if ((plannable(b) && place.level !== 'nation') || b.kind === 'project') plan(b.id); else setSel({ leverId, to }); }} />}
           </aside>
         </div>
       </div>
@@ -216,10 +300,10 @@ function Hint({ state, area, jump }: { state: GameState; area: AreaId; jump: (le
   return (
     <>
       <div className="eyebrow">How to use this</div>
-      <p className="muted small">The filled oval is what is in force. Pick another to see who supports it, what it should do and what it costs. Putting it forward earns a little credit with those who want it; getting it passed earns a lot.</p>
+      <p className="muted small">Open a part of the area with “See details”. Initiatives, facilities and building projects are planned: where, how much, how well and how fast. For the rest, the filled oval is what is in force. Pick another to see who supports it, what it should do and what it costs. Putting it forward earns a little credit with those who want it; getting it passed earns a lot.</p>
       {pend.length > 0 && <h3>Before {theBody(place)}</h3>}
       {pend.map((p) => (
-        <div key={p.uid} className="small hint-row"><strong>{leverDef(p.leverId).name}</strong>: “{leverDef(p.leverId).options[p.to]!.label}”, from {sponsorName(state, p.sponsor)}. Vote {formatDay(p.voteDay, false)}.</div>
+        <div key={p.uid} className="small hint-row"><strong>{leverDef(p.leverId).name}</strong>{isPlan(p.leverId) ? '' : `: “${leverDef(p.leverId).options[p.to]!.label}”`}, from {sponsorName(state, p.sponsor)}. Vote {formatDay(p.voteDay, false)}.</div>
       ))}
       {works.length > 0 && <h3>Being built</h3>}
       {works.map((w) => <div key={w.leverId} className="small hint-row"><strong>{leverDef(w.leverId).name}</strong> opens {formatDay(w.done, false)}.</div>)}
@@ -354,7 +438,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
     } else if (isMetric(k) && Math.abs(v) >= 0.5) chips.push({ text: `${metricDef(k).name} ${signed(v, 0)}`, good: v > 0 });
   }
   if (Math.abs(out.dBalance) >= 1) chips.push({ text: `Budget ${money(out.dBalance)} a year`, good: out.dBalance > 0 });
-  if (out.capital > 0) chips.push({ text: `${money(out.capital)} to build, borrowed`, good: false });
+  if (out.capital > 0) chips.push({ text: out.rate > 0 ? `${money(out.capital)} to set up: ${money(out.rate / 12)} a month for ${out.months} months` : `${money(out.capital)} to build, borrowed`, good: false });
   if (out.months > 0) chips.push({ text: `Opens in about ${out.months} months`, good: true });
   if (Math.abs(out.dBuild) >= 0.0005) chips.push({ text: `Home building ${signed(out.dBuild * 100, 1)}% a year`, good: out.dBuild > 0 });
   if (Math.abs(out.dDemand) >= 0.0005) chips.push({ text: `Housing demand ${signed(out.dDemand * 100, 1)}% a year`, good: false });
@@ -372,8 +456,8 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
 
   return (
     <>
-      <div className="eyebrow">{lever.fund ? fundNames(place)[lever.fund] : lever.base ? leverDef(lever.base).name : lever.name}{district && !facility ? ` · ${district.name} only` : ''}</div>
-      <h2 className="change-title">{facility ? title : <><span className="muted">{a.label}</span> → {b.label}</>}</h2>
+      <div className="eyebrow">{lever.plan ? `${leverDef(lever.plan.base).name} · your plan` : lever.fund ? fundNames(place)[lever.fund] : lever.base ? leverDef(lever.base).name : lever.name}{district && !facility ? ` · ${district.name} only` : ''}</div>
+      <h2 className="change-title">{lever.plan ? cap(lever.name.slice(lever.name.indexOf(': ') + 2)) : facility ? title : <><span className="muted">{a.label}</span> → {b.label}</>}</h2>
       {(b.note || lever.hint) && <p className="muted small">{b.note ? `${b.note.replace(/\.$/, '')}. ` : ''}{lever.hint ?? ''}</p>}
 
       <h3>Outlook</h3>
@@ -443,4 +527,201 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
   );
 }
 
-export { zoneId };
+// ---------- the parts of an area, and planning ----------
+
+/** Measures that are planned (where, how much, how well, how fast) and not switched. */
+const plannable = (l: Lever) => l.kind === 'initiative' || l.kind === 'facility';
+const baseOf = (id: string) => (isPlan(id) ? parsePlan(id).base : (leverDef(id).base ?? id));
+
+/** Which part of its area a measure mostly belongs to: the finer score it moves most. */
+function subOf(l: Lever, metrics: MetricDef[]): string {
+  let best = 'general';
+  let size = 0;
+  for (const o of l.options) {
+    for (const [k, v] of Object.entries(o.m ?? {})) {
+      if (Math.abs(v) > size && metrics.some((x) => x.id === k)) {
+        best = k;
+        size = Math.abs(v);
+      }
+    }
+  }
+  return best;
+}
+
+/** How much of a measure is in use: districts reached, sites open, or simply on. */
+function activeIn(place: ReturnType<typeof placeOf>, city: GameState['city'], l: Lever): number {
+  if (plannable(l) && place.level !== 'nation') return zonesOf(place, l.id).filter((z) => (city.settings[z.id] ?? z.def) > (l.kind === 'facility' ? -1 : 0)).length;
+  return (city.settings[l.id] ?? l.def) !== l.def || (l.kind === 'project' && (city.settings[l.id] ?? 0) > 0) ? 1 : 0;
+}
+
+/** Where you stand, from progressive on the left to conservative on the right. */
+export function StanceBar({ lean, blank }: { lean: number; blank?: boolean }) {
+  return (
+    <span className={`stance${blank ? ' blank' : ''}`} role="img" aria-label={blank ? 'No record yet' : `${Math.round(Math.abs(lean) * 100)}% toward ${lean < 0 ? 'progressive' : 'conservative'}`}>
+      <i style={{ left: `${50 + 50 * lean}%` }} />
+    </span>
+  );
+}
+
+/** A planned measure in the list: where it stands, and the way in to planning it. */
+function PlanRow({ state, lever, active, onPlan }: { state: GameState; lever: Lever; active: boolean; onPlan: () => void }) {
+  const place = placeOf(state);
+  const city = state.city;
+  const why = unavailable(place, lever);
+  const project = lever.kind === 'project';
+  const zones = project ? [] : zonesOf(place, lever.id);
+  const work = (city.works ?? []).find((w) => baseOf(w.leverId) === lever.id);
+  const pend = state.proposals.find((p) => (p.status === 'pending' || p.status === 'desk') && baseOf(p.leverId) === lever.id);
+  const asks = state.politics.requests.filter((r) => baseOf(r.leverId) === lever.id).length;
+  const levels = zones.map((z) => city.settings[z.id] ?? z.def);
+  const reached = levels.filter((x) => x > 0).length;
+  const top = zones[0] ? zones[0].options.length - 1 : 1;
+  const sites = lever.kind === 'facility' ? sitePlan(place, lever) : undefined;
+  const built = project && (city.settings[lever.id] ?? 0) > 0;
+  let status: string;
+  if (project) status = built ? 'Built and running' : 'Not built';
+  else if (sites) status = `${levels.reduce((a, b) => a + b, 0) * sites.unit} open`;
+  else if (!reached) status = 'Not started';
+  else {
+    const most = Math.max(...levels);
+    status = `${reached === zones.length ? `Every ${unitName(place)}` : `${reached} of ${zones.length} ${unitName(place)}s`} · up to “${zones[0]!.options[most]!.label.toLowerCase()}”`;
+  }
+  return (
+    <div className={`lever measure plan-row ${active ? 'active' : ''} ${why ? 'off' : ''}`}>
+      <div className="lever-top">
+        <div>
+          <strong>{lever.name}</strong>
+          <span className="muted small"> {lever.line}</span>
+        </div>
+        <span className="lever-cost">{status}</span>
+      </div>
+      {why && <div className="small muted">{why}.</div>}
+      {!why && !project && !sites && (
+        <div className="reach" aria-hidden="true">
+          {zones.map((z, i) => (
+            <span key={z.id} className="reach-cell" title={`${place.districts.find((d) => d.id === z.districtId)?.name}: ${z.options[levels[i]!]!.label}`}>
+              {Array.from({ length: top }, (_, k) => <i key={k} className={k < levels[i]! ? 'on' : ''} />)}
+            </span>
+          ))}
+        </div>
+      )}
+      {!why && (
+        <div className="plan-row-foot">
+          <button className="btn small" disabled={!!work || built} onClick={onPlan} title={work ? 'Wait until the work under way is finished' : undefined}>
+            {project ? (built ? 'Built' : 'Plan it') : reached || sites ? 'Expand or change' : 'Plan it'}
+          </button>
+          {work && <span className="small gold-text">Being built · done around {formatDay(work.done, false)}</span>}
+          {pend && <span className="small gold-text">Before {theBody(place)} · vote {formatDay(pend.voteDay, false)}</span>}
+          {asks > 0 && <span className="tag gold">{asks} request{asks > 1 ? 's' : ''}</span>}
+          {lever.needs && <span className="small muted">Needs {leverDef(lever.needs.base).name.toLowerCase()} first</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Put a plan together: where and how far, who delivers it, how well, how fast. What it would do is shown underneath. */
+function Planner({ state, update, base, done }: { state: GameState; update: Update; base: Lever; done: () => void }) {
+  const place = placeOf(state);
+  const city = state.city;
+  const project = base.kind === 'project';
+  const zones = project ? [] : zonesOf(place, base.id);
+  const now = (d: string) => (d === '*' ? (city.settings[base.id] ?? 0) : (city.settings[zoneId(base.id, place, d)] ?? leverDef(zoneId(base.id, place, d)).def));
+  const [levels, setLevels] = useState<Record<string, number>>(() => (project ? { '*': 1 } : Object.fromEntries(zones.map((z) => [z.districtId!, now(z.districtId!)]))));
+  const [mode, setMode] = useState(0);
+  const [quality, setQuality] = useState(1);
+  const [pace, setPace] = useState(1);
+  const modes = modesOf(base);
+  const pi = primaryInd(base);
+  const sites = base.kind === 'facility' ? sitePlan(place, base) : undefined;
+  const top = zones[0] ? zones[0].options.length - 1 : 1;
+  const set = (d: string, v: number) => { play('click'); setLevels({ ...levels, [d]: v }); };
+  // How far each district can use it, when it leans on something else being there.
+  const eff = (d: string) => (base.needs && d !== '*' ? reach(city.settings[zoneId(base.needs.base, place, d)] ?? 0, base.needs.level) : 1);
+  const steps: PlanSpec['steps'] = Object.entries(levels).filter(([d, v]) => v !== now(d)).map(([d, v]) => ({ d, from: now(d), to: v, eff: v > now(d) && eff(d) < 0.995 ? Math.round(eff(d) * 100) / 100 : undefined }));
+  const spec: PlanSpec = { base: base.id, placeId: place.id, steps, mode, quality, pace };
+  const id = steps.length ? planId(spec) : undefined;
+  const thin = base.needs ? Object.entries(levels).filter(([d, v]) => v > now(d) && eff(d) < 0.995).map(([d]) => place.districts.find((x) => x.id === d)?.name ?? d) : [];
+  const allTo = project ? 0 : Math.max(...Object.values(levels));
+  const grows = steps.some((x) => x.to > x.from);
+
+  return (
+    <div className="planner">
+      <div className="eyebrow">Plan · {base.name}</div>
+      <p className="muted small">{base.line} {base.hint ?? ''}</p>
+
+      {!project && (
+        <>
+          <h3>Where, and how far</h3>
+          {!sites && (
+            <div className="plan-all">
+              <span className="small">Set every {unitName(place)} to</span>
+              <input type="range" min={0} max={top} step={1} value={allTo} aria-label={`Every ${unitName(place)}`} onChange={(e) => { play('click'); setLevels(Object.fromEntries(zones.map((z) => [z.districtId!, Number(e.target.value)]))); }} />
+            </div>
+          )}
+          {zones.map((z) => {
+            const d = place.districts.find((x) => x.id === z.districtId)!;
+            const v = levels[d.id] ?? 0;
+            const was = now(d.id);
+            const need = needFactor(place, d.id, pi);
+            return (
+              <div key={z.id} className={`plan-zone ${v !== was ? 'changed' : ''}`}>
+                <span className="zone-name">{d.name}{need >= 1.15 && <span className="tag bad" title="Worst off here: it does the most good">high need</span>}</span>
+                {sites ? (
+                  <span className="zone-count">
+                    <button className="btn small" disabled={v <= 0} onClick={() => set(d.id, v - 1)} aria-label={`One fewer in ${d.name}`}>−</button>
+                    <b>{v * sites.unit}</b>
+                    <button className="btn small" disabled={v >= z.options.length - 1} onClick={() => set(d.id, v + 1)} aria-label={`One more in ${d.name}`}>+</button>
+                  </span>
+                ) : (
+                  <input type="range" min={0} max={top} step={1} value={v} aria-label={d.name} onChange={(e) => set(d.id, Number(e.target.value))} />
+                )}
+                <span className={`small plan-level ${v > was ? 'good-text' : v < was ? 'bad-text' : 'muted'}`}>
+                  {sites ? (v === was ? 'as now' : `${v > was ? '+' : '−'}${Math.abs(v - was) * sites.unit}`) : z.options[v]!.label}
+                  {!sites && v !== was && <span className="muted"> (now: {z.options[was]!.label.toLowerCase()})</span>}
+                </span>
+              </div>
+            );
+          })}
+          {!sites && <p className="muted small">From “{zones[0]?.options[1]?.label.toLowerCase()}” to “{zones[0]?.options[top]?.label.toLowerCase()}”. The first step does the most for the money; you can come back and extend it next year.</p>}
+        </>
+      )}
+
+      {thin.length > 0 && base.needs && (
+        <p className="small bad-text">
+          {base.needs.why}. In {thin.join(', ')} there is not enough of {leverDef(base.needs.base).name.toLowerCase()} yet (it needs “{zones[0] ? leverDef(zoneId(base.needs.base, place, zones[0].districtId!)).options[base.needs.level]?.label.toLowerCase() : ''}”): it would open at about {Math.round(Math.min(...Object.keys(levels).filter((d) => levels[d]! > now(d)).map(eff)) * 100)}% of what it could, and may flop.
+        </p>
+      )}
+
+      {grows && modes.length > 1 && (
+        <>
+          <h3>Who delivers it</h3>
+          <div className="plan-opts">
+            {modes.map((m, i) => (
+              <button key={m.name} className={`choice ${mode === i ? 'on' : ''}`} onClick={() => { play('click'); setMode(i); }}>
+                <strong>{m.name}</strong>
+                <span className="muted small">{m.note}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {grows && (
+        <>
+          <h3>How well, and how fast</h3>
+          <div className="plan-seg" role="group" aria-label="Quality">
+            {QUALITY.map((q, i) => <button key={q.name} className={`opt mini ${quality === i ? 'cur' : ''}`} title={q.note} onClick={() => { play('click'); setQuality(i); }}>{q.name}</button>)}
+          </div>
+          <p className="muted small">{QUALITY[quality]!.note}</p>
+          <div className="plan-seg" role="group" aria-label="Pace">
+            {PACE.map((p, i) => <button key={p.name} className={`opt mini ${pace === i ? 'cur' : ''}`} title={p.note} onClick={() => { play('click'); setPace(i); }}>{p.name}</button>)}
+          </div>
+          {PACE[pace]!.note && <p className="muted small">{PACE[pace]!.note}</p>}
+        </>
+      )}
+
+      {id ? <Detail state={state} update={update} lever={leverDef(id)} to={1} done={done} /> : <p className="muted small plan-empty">Move a {project ? 'setting' : unitName(place)} to see what it would cost, what it would do and who would back it.</p>}
+    </div>
+  );
+}

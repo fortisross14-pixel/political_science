@@ -64,7 +64,9 @@ export function approvalOf(state: GameState, sh: Record<GroupId, number>): numbe
   let a = 0;
   // Your staff's own standing with a group counts on top of what that group makes of your record.
   const ties = state.staff?.hired.length ? staffTies(state) : undefined;
-  for (const g of GROUP_IDS) a += sh[g] * (state.politics.approval[g] + (ties?.[g] ?? 0));
+  // So does your record in the areas a group cares about.
+  const card = state.cardMood;
+  for (const g of GROUP_IDS) a += sh[g] * (state.politics.approval[g] + (ties?.[g] ?? 0) + (card?.[g] ?? 0));
   return a;
 }
 

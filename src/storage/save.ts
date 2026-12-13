@@ -1,3 +1,5 @@
+import { upgradeInitiatives } from '../world/model';
+import { placeDef } from '../world/places';
 import { actionDef } from '../data/actions';
 import { slotOf } from '../engine/calendar';
 import { syncApproval } from '../engine/core';
@@ -183,6 +185,8 @@ export function migrate(s: GameState): GameState {
   try {
     const fresh = newGame({ name: s.player.name, party: s.player.party, placeId: s.placeId, districtId: s.player.districtId, seat: s.seat, seed: s.seed });
     const rec = (v: unknown) => v as Record<string, unknown>;
+    // Programs that ran by district are now initiatives with levels.
+    upgradeInitiatives(placeDef(s.placeId), s.city);
     mend(rec(s.city), rec(fresh.city));
     mend(rec(s.stats), rec(fresh.stats));
     mend(rec(s.opinion), rec(fresh.opinion));
