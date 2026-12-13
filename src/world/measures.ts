@@ -16,24 +16,24 @@ type Extra = Partial<Lever> & { pos?: Pos };
 /** The "no" side of a program sits mildly on the other side of the argument. */
 const off = (pos?: Pos): Option => ({ label: 'No', econ: pos?.econ !== undefined ? -0.5 * pos.econ : undefined, soc: pos?.soc !== undefined ? -0.5 * pos.soc : undefined });
 
-const prog = (id: string, area: AreaId, name: string, line: string, on: Fx, x: Extra = {}): Lever => {
+export const prog = (id: string, area: AreaId, name: string, line: string, on: Fx, x: Extra = {}): Lever => {
   const { pos, ...rest } = x;
   return { id, area, name, line, kind: 'program', options: [off(pos), { ...on, label: on.label ?? 'Yes', econ: pos?.econ, soc: pos?.soc }], def: 0, ...rest };
 };
 /** A program that can also run in chosen districts only. */
-const zoned = (id: string, area: AreaId, name: string, line: string, on: Fx, x: Extra = {}): Lever => prog(id, area, name, line, on, { ...x, zoned: true });
-const project = (id: string, area: AreaId, name: string, line: string, built: Fx, x: Extra & { capital: number; months: number }): Lever => {
+export const zoned = (id: string, area: AreaId, name: string, line: string, on: Fx, x: Extra = {}): Lever => prog(id, area, name, line, on, { ...x, zoned: true });
+export const project = (id: string, area: AreaId, name: string, line: string, built: Fx, x: Extra & { capital: number; months: number }): Lever => {
   const { pos, ...rest } = x;
   return { id, area, name, line, kind: 'project', options: [{ label: 'Not built' }, { ...built, label: 'Built', econ: pos?.econ, soc: pos?.soc }], def: 0, ...rest };
 };
 /** Sites counted district by district. Option 1 describes one site at full reach. */
-const facility = (id: string, area: AreaId, name: string, line: string, site: Fx, x: Partial<Lever> & { per: number; capital: number; months: number }): Lever =>
+export const facility = (id: string, area: AreaId, name: string, line: string, site: Fx, x: Partial<Lever> & { per: number; capital: number; months: number }): Lever =>
   ({ id, area, name, line, kind: 'facility', zoned: true, options: [{ label: 'None' }, { ...site, label: 'One site' }], def: 0, ...x });
-const choice = (id: string, area: AreaId, name: string, line: string, options: Option[], def: number, x: Partial<Lever> = {}): Lever =>
+export const choice = (id: string, area: AreaId, name: string, line: string, options: Option[], def: number, x: Partial<Lever> = {}): Lever =>
   ({ id, area, name, line, kind: 'choice', options, def, ...x });
 
 /** A labor contract: hold the line, the going rate, or a generous deal. */
-const contract = (id: string, area: AreaId, name: string, line: string, lobby: string, low: Fx, high: Fx, hint: string): Lever =>
+export const contract = (id: string, area: AreaId, name: string, line: string, lobby: string, low: Fx, high: Fx, hint: string): Lever =>
   choice(id, area, name, line, [
     { label: 'Hold the line', note: 'No raise this round. The union will remember.', econ: 0.6, ...low, stake: { [lobby]: -5, ...low.stake } },
     { label: 'The going rate', econ: 0 },

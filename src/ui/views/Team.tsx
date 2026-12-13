@@ -188,7 +188,7 @@ function Contacts({ state, update }: { state: GameState; update: Update }) {
                 <tr key={c.id}>
                   <td><strong>{c.name}</strong></td>
                   <td className="muted small">{c.from}</td>
-                  <td>{skillName(c.skill)} <b>{c.level}</b><span className="muted small">/10</span> <span className="muted small">(yours: {Math.round(ownSkill(state, c.skill) * 10) / 10})</span></td>
+                  <td>{skillName(c.skill)} <b>{c.level}</b><span className="muted small">/20</span> <span className="muted small">(yours: {Math.floor(ownSkill(state, c.skill))})</span></td>
                   <td className={c.rel >= CONTACT_REL ? 'good' : 'muted'}>{c.rel >= 40 ? 'Close' : c.rel >= CONTACT_REL ? 'On good terms' : c.rel > -15 ? 'Barely knew each other' : 'Bad blood'}</td>
                   <td>
                     <select value={role} onChange={(e) => setPick({ ...pick, [c.id]: e.target.value as RoleId })}>

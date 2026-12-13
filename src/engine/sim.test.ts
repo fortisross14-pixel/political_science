@@ -1,3 +1,4 @@
+import { answerCrisis } from './wars';
 import { answerOffer } from './lobby';
 import { describe, expect, it } from 'vitest';
 import { nationPlace, PLACES, placeDef, statePlace, STATES } from '../world/places';
@@ -35,6 +36,7 @@ export function step(s: GameState, play?: Play, opts: { runForMayor?: boolean; s
   if (p?.kind === 'debate') return chooseDebate(s, 1);
   if (p?.kind === 'night') return nightAdvance(s);
   if (p?.kind === 'offer') return answerOffer(s, false);
+  if (p?.kind === 'crisis') return answerCrisis(s, 1);
   if (s.career.elect) return takeOffice(s);
   const acted = play?.(s);
   if (acted && acted !== s) return acted;

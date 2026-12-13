@@ -619,14 +619,21 @@ Built after the first full play-through. The layout changed with it.
 
 - Character: name, age (the law's minimums apply: 30 for governor or U.S. senator, 35 for
   president), gender, party, one of ten backgrounds.
-- Eight skills from 1 to 10 (5 is ordinary): charisma, oratory, attractiveness, intelligence,
-  negotiation, legal, social and economic knowledge. The background sets them; spare points
-  finish them.
+- Eight skills from 1 to 20: charisma, oratory, attractiveness, intelligence, negotiation,
+  legal, social and economic knowledge. You start at 3, the background adds up to 6 to its
+  main strength, and 8 spare points finish the sheet: at most two skills above 10, none above 13.
+- **Par rises with the office:** 6 for a council member, 9 for a mayor or state senator, 12 for
+  a governor or U.S. senator, 15 for a president. Every effect is measured from par, so skills
+  that were fine in a town hall are a handicap in the White House.
+- **Growth:** your three best skills are your strengths and can reach 20; the rest learn at
+  half speed and no course takes them past 10. You learn by doing (each activity, each bill in
+  its area) and from courses: +2 a course below 10, +1 from 10, +0.5 from 14, +0.25 from 17.
+  What you lack, advisors add.
 - What they do: bigger lobby deals (intelligence, negotiation); voters warm faster (charisma,
   negotiation); your bills start likelier (knowledge of the area, oratory); fundraisers raise
   more (charisma, oratory); lobbying lands harder (charisma, attractiveness); measures you
   write do more good and less harm (intelligence, knowledge of the area).
-- Courses take a part of every weekday for two to four weeks, cost money, and raise a skill.
+- Courses take a part of every weekday for two to four weeks and cost money.
 
 ### My team
 
@@ -635,7 +642,10 @@ Built after the first full play-through. The layout changed with it.
   week; you see a star range, the salary asked and any group of voters the person is trusted by.
 - Several people can hold the same job. The second adds about 60% of the first, the third
   about a third.
-- Salaries are paid from the war chest on the 1st. Someone you cannot pay leaves.
+- Salaries (about $400, $900 or $2,000 a month in a town; 30 times that in a state, 600 times
+  in Washington) are paid from the war chest on the 1st. A first missed month is forgiven;
+  after a second the person leaves.
+- An advisor adds about 2, 3 or 5 to 6 points to a skill, by seniority and stars.
 - Jobs: chief of staff (lifts everyone else), campaign manager, finance director, legislative
   director, press secretary; legal, economic, social and policy advisors; personal assistant,
   community liaison, speechwriter; personal trainer and stylist, speech coach (three-month
@@ -651,5 +661,57 @@ Built after the first full play-through. The layout changed with it.
 ### Not yet
 
 - Voters are grouped by the six groups, not by gender, so a hire's pull is with one of those groups.
-- Skills are on a 1 to 10 scale.
 - Colleagues can be hired only after you leave the office you shared.
+
+## 18. What each level alone does (December 2026)
+
+The three levels now differ in systems, not only in scale. Nothing below is shared between them.
+
+### A town or city
+
+Districts, neighborhood facilities, local programs, the housing loop, and ranking against the
+other towns of the state (section 17). No headline numbers.
+
+### A state
+
+- **Headline numbers** (`src/world/macro.ts`), each trailing a target set by the state as it
+  stands, the measures in force and the business cycle: job growth, unemployment, people
+  moving in from other states, the poverty rate, the uninsured, people in prison, the pension
+  fund, and the credit rating.
+- **The pension fund** is a stock: it runs down unless the yearly payment is made, and can be
+  caught up at a price. **The credit rating** follows reserves, the yearly balance, debt and the
+  pension fund, and sets what the state pays to borrow for everything it builds.
+- **About 55 state measures** on top of the 32 dials: programs that can be aimed at regions
+  (state police surge, bridge repairs, aid for struggling school districts, addiction
+  treatment), institutions counted region by region (prisons, regional hospitals, university
+  campuses, community colleges), megaprojects (interstate widening, high-speed rail, a port, a
+  megasite, wind and solar, a nuclear plant), contracts (troopers, state employees, teachers),
+  and laws (bail, paid leave, non-competes, redistricting, a carbon price).
+- **Finer scores of its own** (33, such as rural hospitals, prisons and re-entry, public
+  universities, bridges, the rural economy, health of town budgets) and a **ranking against the
+  other 50** on every area and every headline number. The other states are sketched from
+  what kind of state each is and how it votes.
+- **Its own stories:** a national recession reaching the state, a rating-agency warning, the
+  pension fund running dry.
+
+### The nation
+
+- **Headline numbers:** economic growth, unemployment, inflation, the trade balance, military
+  strength (with the debt and world standing as before). Growth, jobs and prices answer to the
+  business cycle and to what you do; they move approval directly.
+- **About 55 national measures:** trade agreements, Buy American, export financing, a carbon
+  border tax; a shipbuilding program, missile defense, forces overseas, cyber command, foreign
+  aid, veterans' care; drug prices, Social Security's shortfall, a jobs guarantee, paid leave;
+  the central bank (growth and jobs now against prices later); chips, antitrust, farm supports;
+  a research moonshot, the Moon; rebuilding the interstates, national high-speed rail, the
+  grid, the ports; clean power, a carbon tax; and more.
+- **War and peace** (`src/engine/wars.ts`), for the president alone. A crisis abroad offers
+  five answers: stay out, arms and advisers, air and naval strikes, ask Congress for ground
+  troops, or send them on your own authority. A war then runs month by month on military
+  strength, the level of commitment and public support, costing money and lives, until it is
+  won, settled, abandoned or lost. You can escalate, draw down, seek a settlement, ask Congress
+  to authorize it, or withdraw. Crises come sooner when the country looks weak.
+- **Judged over time.** The numbers are counted from the day of the oath, recorded every
+  1 January, and shown year by year on the Legacy page. They are a fifth of the historians'
+  score, and the wars move it directly.
+- The nation is not ranked against anyone; it is measured against itself.

@@ -8,7 +8,8 @@ import { lobbyName, relWord, wantsOf } from '../engine/lobby';
 import { actionError, changeError, decree, decreePreview, propose, requestWho, scheduleAction, sponsorName, TUNING } from '../engine/sim';
 import { billBonus, craftOf, knowledgeFor, skillName } from '../engine/skills';
 import type { GameState } from '../engine/types';
-import { metricDef, metricsOf } from '../world/areas';
+import { isMetric, metricDef, metricsOf } from '../world/areas';
+import { macroOfKey } from '../world/macro';
 import { GROUP_IDS, GROUPS, INDICATOR_IDS, INDICATORS } from '../world/groups';
 import { areasOf, leverDef, measuresOf, needFactor, primaryInd, sitePlan, unavailable, zoneId, zonesOf } from '../world/levers';
 import { driversOf, finances, fundNames, lockOf, outlook } from '../world/model';
@@ -31,7 +32,7 @@ const CAT_LINE: Record<Cat, string> = {
   Rules: 'Laws and edicts: what is allowed, and how the place is run.',
   Contracts: 'What you pay the people who do the work.',
   Programs: 'Switched on or off. Many can run everywhere, or only where they are needed.',
-  Facilities: 'Counted district by district. Each one is built, then staffed every year.',
+  Facilities: 'Counted place by place. Each one is built, then staffed every year.',
   'Building projects': 'Built once with borrowed money, and paid off for years.',
 };
 
@@ -69,7 +70,7 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
   const sh = electorate(state);
   const lobbies = areaLobbies(state, area);
   const districts = areaDistricts(place, state, area);
-  const metrics = place.level ? [] : metricsOf(area);
+  const metrics = metricsOf(area, place.level ?? 'local');
   const fin = finances(place, city, driversOf(city));
   const levers = measuresOf(place).filter((l) => l.area === area);
   const where = place.level === 'state' ? 'among the states' : place.level ? '' : `in ${stateDef(place.state).name}`;
@@ -250,7 +251,7 @@ function Measure({ state, lever, sel, onPick, cost, open, toggle }: { state: Gam
   const work = (id: string) => city.works?.find((w) => w.leverId === id);
   const pendingOf = (id: string) => state.proposals.find((p) => p.leverId === id && (p.status === 'pending' || p.status === 'desk'));
   const asksOf = (id: string) => state.politics.requests.filter((r) => r.leverId === id);
-  const zones = lever.zoned && !place.level ? zonesOf(place, lever.id) : [];
+  const zones = lever.zoned && place.level !== 'nation' ? zonesOf(place, lever.id) : [];
   const facility = lever.kind === 'facility';
   const cur = city.settings[lever.id] ?? lever.def;
   const pend = pendingOf(lever.id);
@@ -345,7 +346,13 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
   const out = outlook(place, city, lever.id, to, craft);
   const chips: { text: string; good: boolean }[] = [];
   for (const i of INDICATOR_IDS) if (Math.abs(out.dT[i]) >= 0.4) chips.push({ text: `${INDICATORS[i].name} ${signed(out.dT[i], Math.abs(out.dT[i]) < 2 ? 1 : 0)}`, good: out.dT[i] > 0 });
-  for (const [k, v] of Object.entries(out.dM)) if (Math.abs(v) >= 0.5) chips.push({ text: `${metricDef(k).name} ${signed(v, 0)}`, good: v > 0 });
+  for (const [k, v] of Object.entries(out.dM)) {
+    // A headline number (growth, unemployment...) or one of the area's finer scores.
+    const macro = macroOfKey(place.level ?? 'local', k);
+    if (macro) {
+      if (Math.abs(v) >= 0.05) chips.push({ text: `${macro.name} ${signed(v, Math.abs(v) < 3 ? 1 : 0)}${macro.id === 'pension' ? ' a year' : ''}`, good: macro.better === 'up' ? v > 0 : v < 0 });
+    } else if (isMetric(k) && Math.abs(v) >= 0.5) chips.push({ text: `${metricDef(k).name} ${signed(v, 0)}`, good: v > 0 });
+  }
   if (Math.abs(out.dBalance) >= 1) chips.push({ text: `Budget ${money(out.dBalance)} a year`, good: out.dBalance > 0 });
   if (out.capital > 0) chips.push({ text: `${money(out.capital)} to build, borrowed`, good: false });
   if (out.months > 0) chips.push({ text: `Opens in about ${out.months} months`, good: true });

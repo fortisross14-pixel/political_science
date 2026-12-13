@@ -2,6 +2,7 @@ import { actionDef } from '../data/actions';
 import { slotOf } from '../engine/calendar';
 import { syncApproval } from '../engine/core';
 import { newGame } from '../engine/sim';
+import { flatSkills, markScale, onOldScale, parOf, SKILL_IDS, SKILL_MAX } from '../engine/skills';
 import type { GameState } from '../engine/types';
 
 /** The single save of earlier versions; it is moved into a slot the first time the game opens. */
@@ -171,6 +172,13 @@ export function migrate(s: GameState): GameState {
   s.trail ??= [];
   s.staff ??= { hired: [], openings: [] };
   s.nextLobby ??= s.day + 20;
+  // Saved while skills ran from 1 to 10: everything doubles, once. A career from before skills gets an ordinary sheet for its office.
+  if (onOldScale(s.player)) {
+    if (s.player.skills) for (const k of SKILL_IDS) s.player.skills[k] = Math.min(SKILL_MAX, (s.player.skills[k] ?? 5) * 2);
+    else s.player.skills = flatSkills(parOf(s));
+    for (const c of s.contacts ?? []) c.level = Math.min(SKILL_MAX, c.level * 2);
+    markScale(s.player);
+  }
   // Anything else a later version added, and any number that went bad along the way.
   try {
     const fresh = newGame({ name: s.player.name, party: s.player.party, placeId: s.placeId, districtId: s.player.districtId, seat: s.seat, seed: s.seed });

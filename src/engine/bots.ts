@@ -1,5 +1,6 @@
 // Bots that play the game, for the balance tests. The game itself never imports this.
 import { answerOffer } from './lobby';
+import { answerCrisis } from './wars';
 import { eventDef } from '../data/events';
 import { leversOf } from '../world/levers';
 import { drivers, finances, outlook } from '../world/model';
@@ -8,7 +9,10 @@ import { chamber, councilForecast, possibleMoves, support } from '../world/polit
 import type { IndicatorId } from '../world/types';
 import { answerOpening, chooseDebate, decided, districtIntention, evOf, nightAdvance } from './campaign';
 import { officeScore } from './legacy';
-import { actionError, castVotes, chooseEventOption, continueSim, decree, dismissNotice, districtView, propose, scheduleAction, signOrVeto, takeOffice } from './sim';
+import { actionError, castVotes, changeError, chooseEventOption, continueSim, decree, dismissNotice, districtView, enroll, propose, scheduleAction, signOrVeto, takeOffice, trainingError } from './sim';
+import { courseGain, ownSkill, parOf, TRAININGS, type Skills } from './skills';
+import { BANDS, qualityRange, rankOf, staffCap, staffOf, type Band, type RoleId } from './staff';
+import { closeJob, hire, hireError, openError, openJob, payroll, salaryUnits } from './staffing';
 import { busy } from './schedule';
 import { appoint, competenceRange, postsOf } from './team';
 import type { GameState, Vote } from './types';
@@ -23,6 +27,8 @@ export interface Bot {
   /** Run for the next office when the race opens. */
   run?: boolean;
   play?: Play;
+  /** Whether to take an interest group's offer; without it every offer is declined. */
+  offers?: (s: GameState) => boolean;
 }
 
 /** The middle option, unless it trades a vote or costs real integrity; then the last one that does neither. */
@@ -56,7 +62,8 @@ export function botStep(s: GameState, bot: Bot): GameState {
   if (p?.kind === 'opening') return answerOpening(s, !!bot.run);
   if (p?.kind === 'debate') return chooseDebate(s, 1);
   if (p?.kind === 'night') return nightAdvance(s);
-  if (p?.kind === 'offer') return answerOffer(s, false);
+  if (p?.kind === 'offer') return answerOffer(s, bot.offers?.(s) ?? false);
+  if (p?.kind === 'crisis') return answerCrisis(s, 1);
   if (s.career.elect) return takeOffice(s);
   const acted = bot.play?.(s);
   if (acted && acted !== s) return acted;
@@ -217,6 +224,85 @@ export const homePlay: Play = (s) => {
   if (s.stats.energy < 40) return scheduleAction(s, 'rest');
   return s.day % 6 === 0 ? scheduleAction(s, s.day % 12 === 0 ? 'canvass' : 'office-hours') : undefined;
 };
+
+// ---------- the personal side: courses, staff, donors and interest groups ----------
+
+/** A typical character sheet: strong in two things, weak in the rest. */
+export const TYPICAL: Skills = { charisma: 11, oratory: 7, looks: 4, intelligence: 6, negotiation: 7, legal: 4, social: 5, economic: 12 };
+
+/** Would the change an interest group wants pass (or the one it wants stopped fail) if you did the obvious thing? */
+function deliverable(s: GameState): boolean {
+  const p = s.pending;
+  if (p?.kind !== 'offer') return false;
+  const o = (s.offers ?? []).find((x) => x.id === p.offerId);
+  if (!o) return false;
+  const { majority } = chamber(s);
+  if (o.block) {
+    const pr = s.proposals.find((x) => x.leverId === o.leverId && x.status === 'pending');
+    return !!pr && councilForecast(s, pr).expectedYes < majority - 0.5;
+  }
+  // The offer itself is the decision on screen; ask as if it had been answered.
+  if (changeError({ ...s, pending: undefined }, o.leverId, o.to)) return false;
+  const yes = councilForecast(s, { leverId: o.leverId, to: o.to, sponsor: 'player' }).expectedYes;
+  return yes >= majority + (s.seat === 'mayor' ? 0 : 0.3);
+}
+
+/** The jobs worth having, most useful first, for the office you hold. */
+const WANTED: RoleId[] = ['assistant', 'economic', 'legislative', 'liaison', 'social', 'legal', 'press', 'chief', 'finance', 'policy'];
+const midStars = (c: Parameters<typeof qualityRange>[0]) => (qualityRange(c)[0] + qualityRange(c)[1]) / 2;
+
+/**
+ * What an organised player does besides governing: keeps promises made to interest groups, hires
+ * when the war chest can carry it for half a year, takes a course when there is money and no race,
+ * and holds a fundraiser now and then.
+ */
+export const personalPlay: Play = (s) => {
+  const st = staffOf(s);
+  // Résumés in: hire the best-looking one you can pay, or drop the posting.
+  for (const o of st.openings) {
+    if (!o.candidates.length) continue;
+    const best = [...o.candidates].filter((c) => !hireError(s, o.id, c.id)).sort((a, b) => midStars(b) - midStars(a) || a.salary - b.salary)[0];
+    return best ? hire(s, o.id, best.id) : closeJob(s, o.id);
+  }
+  // Promises to keep.
+  for (const o of s.offers ?? []) {
+    if (!o.accepted || o.block || s.city.settings[o.leverId] === o.to) continue;
+    if (s.proposals.some((p) => p.leverId === o.leverId && (p.status === 'pending' || p.status === 'desk'))) continue;
+    if (s.schedule.some((a) => a.leverId === o.leverId)) continue;
+    if (changeError(s, o.leverId, o.to)) continue;
+    const next = s.seat === 'mayor' ? propose(s, o.leverId, o.to) : scheduleAction(s, 'sponsor', { leverId: o.leverId, to: o.to });
+    if (next !== s) return next;
+  }
+  // Never miss payroll: when the war chest is down to two months of it, call the donors, race or no race.
+  if (payroll(s) > 0 && s.stats.funds < 2 * payroll(s) && !busy(s) && !actionError(s, 'fundraiser')) return scheduleAction(s, 'fundraiser');
+  // A new position, when a year of the whole payroll is in the bank and no campaign is about to need the money.
+  const cost = (band: Band) => salaryUnits(s, { salary: BANDS[band]!.salary });
+  if (!s.race && !st.openings.length && st.hired.length < Math.min(staffCap(s), 1 + 2 * rankOf(s)) && s.day % 7 === 3) {
+    const role = WANTED.find((r) => !st.hired.some((h) => h.role === r) && !openError(s, r));
+    if (role) {
+      const band: Band = s.stats.funds > 24 * (payroll(s) + cost(1)) && rankOf(s) >= 1 ? 1 : 0;
+      if (s.stats.funds > 12 * (payroll(s) + cost(band))) return openJob(s, role, band);
+    }
+  }
+  // A course in what the office finds you weakest at, outside campaign season.
+  if (!s.training && !s.race && s.day % 7 === 5 && s.player.skills) {
+    const pick = [...TRAININGS].sort((a, b) => ownSkill(s, a.skill) - ownSkill(s, b.skill)).find((t) => ownSkill(s, t.skill) < parOf(s) + 4 && courseGain(s, t.skill) > 0 && !trainingError(s, t.id) && s.stats.funds > 3 * (payroll(s) + 1) + t.cost);
+    if (pick) return enroll(s, pick.id);
+  }
+  // Donors, every few weeks.
+  if (!s.race && !busy(s) && s.stats.energy > 55 && s.day % 14 === 9 && !actionError(s, 'fundraiser')) return scheduleAction(s, 'fundraiser');
+  return undefined;
+};
+
+/** A bot that also runs its own shop: the personal layer first, then whatever it did before. */
+export const withPersonal = (bot: Bot): Bot => ({
+  ...bot,
+  offers: deliverable,
+  play: (s) => {
+    const mine = personalPlay(s);
+    return mine && mine !== s ? mine : bot.play?.(s);
+  },
+});
 
 export const BOTS = {
   idle: { ev: mid, sign: 'popular', votes: 'district' } as Bot,

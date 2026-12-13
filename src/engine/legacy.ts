@@ -4,6 +4,8 @@ import { clamp, debtRatio, driversOf, finances } from '../world/model';
 import { bodyName, isNation, theBody } from '../world/places';
 import { districtName } from './campaign';
 import { placeOf } from './core';
+import { numbersScore } from './numbers';
+import { warLegacy } from './wars';
 import type { GameState, OfficeRecord } from './types';
 
 const grade = (s: number) => (s >= 74 ? 'A' : s >= 60 ? 'B' : s >= 50 ? 'C' : s >= 38 ? 'D' : 'F');
@@ -12,7 +14,10 @@ const grade = (s: number) => (s >= 74 ? 'A' : s >= 60 ? 'B' : s >= 50 ? 'C' : s 
 export function setBaseline(state: GameState) {
   const place = placeOf(state);
   const f = finances(place, state.city, driversOf(state.city));
-  state.career.base = { day: state.day, ind: { ...state.city.ind }, price: state.city.price, reserve: state.city.reserve / f.revenue, debt: debtRatio(state.city) };
+  state.career.base = { day: state.day, ind: { ...state.city.ind }, price: state.city.price, reserve: state.city.reserve / f.revenue, debt: debtRatio(state.city), macro: state.city.macro ? { ...state.city.macro } : undefined };
+  state.career.years = [];
+  // People judge the numbers from the day you were sworn in.
+  if (state.city.macro) state.city.macro0 = { ...state.city.macro };
 }
 
 export interface Score {
@@ -61,7 +66,20 @@ export function officeScore(state: GameState): Score {
   parts.push({ label: 'Integrity', value: state.stats.integrity, line: `${state.stats.integrity.toFixed(0)} of 100` });
   const consent = clamp(100 - pol.anger - pol.decrees * 5 - (pol.censured ? 10 : 0), 0, 100);
   parts.push({ label: `Work with ${theBody(place)}`, value: consent, line: pol.decrees ? `${pol.decrees} decree${pol.decrees > 1 ? 's' : ''}` : 'Never went around them' });
-  const score = 0.3 * services + 0.25 * approval + 0.15 * money + 0.1 * housing + 0.1 * state.stats.integrity + 0.1 * consent;
+  let score = 0.3 * services + 0.25 * approval + 0.15 * money + 0.1 * housing + 0.1 * state.stats.integrity + 0.1 * consent;
+  // A governor or a president is also judged on the numbers only that office moves.
+  const numbers = numbersScore(state);
+  if (numbers) {
+    parts.splice(1, 0, { label: isNation(place) ? 'The nation’s numbers' : 'The state’s numbers', value: numbers.score, line: numbers.line });
+    score = 0.8 * score + 0.2 * numbers.score;
+  }
+  if (isNation(place) && state.world && state.world.wars.length + state.world.past.length + state.world.avoided > 0) {
+    const w = warLegacy(state.world);
+    const won = state.world.past.filter((p) => p.outcome === 'won').length;
+    const lost = state.world.past.filter((p) => p.outcome === 'lost').length;
+    parts.push({ label: 'War and peace', value: clamp(50 + 5 * w, 0, 100), line: state.world.wars.length + state.world.past.length === 0 ? 'You kept the country out of war' : `${won} won, ${lost} lost, ${state.world.wars.length} still being fought` });
+    score = clamp(score + 0.6 * w, 0, 100);
+  }
   return { score, grade: grade(score), parts };
 }
 

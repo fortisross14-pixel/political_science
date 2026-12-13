@@ -7,11 +7,13 @@ import { memberChance } from '../world/politics';
 import { slotOf } from './calendar';
 import { districtApproval } from './core';
 import { answerOpening } from './campaign';
+import { answerCrisis } from './wars';
 import { answerOffer, approach, lobbyState } from './lobby';
 import { makeRng } from './rng';
 import { slotBlock } from './schedule';
-import { changeError, chooseEventOption, decree, dismissNotice, enroll, newGame, signOrVeto, stepDay, castVotes } from './sim';
-import { billBonus, craftOf, fundraiseMult, neutralSkills, ownSkill, skill, trainingDef } from './skills';
+import { changeError, chooseEventOption, decree, dismissNotice, enroll, newGame, scheduleAction, signOrVeto, stepDay, castVotes } from './sim';
+import { migrate } from '../storage/save';
+import { appealMult, billBonus, craftOf, edge, flatSkills, fundraiseMult, onOldScale, ownSkill, PAR, parOf, practice, skill, START_MAX, startError, startSkills, trainingDef, trainingGain } from './skills';
 import { rankOf, rolesFor, staffCap, staffer, staffTies, talentOf, type Staffer } from './staff';
 import { dismiss, hire, invite, inviteError, openError, openJob, payroll, rememberColleagues, salaryUnits } from './staffing';
 import type { GameState, Seat } from './types';
@@ -19,7 +21,10 @@ import type { Skills } from './skills';
 
 const mk = (seat: Seat = 'mayor', placeId = 'maple-hollow', skills?: Partial<Skills>, seed = 4) => {
   const p = placeDef(placeId);
-  return newGame({ name: 'Test', party: 'D', placeId, districtId: p.districts[0]!.id, seat, seed, skills: skills ? { ...neutralSkills(), ...skills } : undefined });
+  const s = newGame({ name: 'Test', party: 'D', placeId, districtId: p.districts[0]!.id, seat, seed });
+  // A character sheet set by hand: ordinary for the office, except where the test says otherwise.
+  if (skills) s.player.skills = { ...flatSkills(parOf(s)), ...skills };
+  return s;
 };
 /** Let the days pass, answering whatever comes up with the first choice and declining offers. */
 function days(s: GameState, until: (s: GameState) => boolean, max = 6000): GameState {
@@ -31,6 +36,7 @@ function days(s: GameState, until: (s: GameState) => boolean, max = 6000): GameS
     else if (p.kind === 'offer') s = answerOffer(s, false);
     else if (p.kind === 'sign') s = signOrVeto(s, true);
     else if (p.kind === 'opening') s = answerOpening(s, false);
+    else if (p.kind === 'crisis') s = answerCrisis(s, 1);
     else if (p.kind === 'meeting') s = castVotes(s, Object.fromEntries(p.uids.map((u) => [u, 'yes' as const])));
     else break;
   }
@@ -104,7 +110,7 @@ describe('interest groups', () => {
 describe('skills', () => {
   it('make fundraisers bigger, bills likelier and measures better', () => {
     const plain = mk();
-    const gifted = mk('mayor', 'maple-hollow', { charisma: 9, oratory: 9, economic: 9, intelligence: 9 });
+    const gifted = mk('mayor', 'maple-hollow', { charisma: 16, oratory: 16, economic: 16, intelligence: 16 });
     expect(fundraiseMult(gifted)).toBeGreaterThan(fundraiseMult(plain) * 1.3);
     expect(billBonus(gifted, 'taxes')).toBeGreaterThan(0.3);
     expect(craftOf(gifted, 'taxes')).toBeGreaterThan(0.2);
@@ -122,6 +128,85 @@ describe('skills', () => {
     const s2 = days(s1, (s) => !s.training, 3000);
     expect(s2.training).toBeUndefined();
     expect(ownSkill(s2, def.skill)).toBeGreaterThan(ownSkill(s0, def.skill));
+  });
+});
+
+describe('skills run from 1 to 20', () => {
+  const sheet = (x: Partial<Skills>): Skills => ({ ...flatSkills(4), ...x });
+  it('you start strong in one or two things only', () => {
+    const made = startSkills(sheet({ legal: 16, oratory: 12, charisma: 12, economic: 11 }));
+    expect(made.legal).toBe(START_MAX);
+    expect(Object.values(made).filter((v) => v > 10)).toHaveLength(2);
+    expect(made.economic).toBe(10);
+    // The same rule while placing points one at a time.
+    expect(startError(sheet({ legal: 13 }), 'legal')).toMatch(/above 13/);
+    expect(startError(sheet({ legal: 12, oratory: 11, charisma: 10 }), 'charisma')).toMatch(/Only 2/);
+    expect(startError(sheet({ legal: 12, oratory: 11, charisma: 9 }), 'charisma')).toBeUndefined();
+    // And newGame holds a hand-made sheet to it.
+    const p = placeDef('maple-hollow');
+    const s = newGame({ name: 'T', party: 'D', placeId: p.id, districtId: p.districts[0]!.id, seat: 'council', seed: 1, skills: sheet({ legal: 19, oratory: 15, charisma: 14 }) });
+    expect(Object.values(s.player.skills!).filter((v) => v > 10)).toHaveLength(2);
+    expect(Math.max(...Object.values(s.player.skills!))).toBe(13);
+    expect(onOldScale(s.player)).toBe(false);
+  });
+  it('every office expects more: the same person is strong on a council and weak in the White House', () => {
+    const skills = sheet({ charisma: 12, negotiation: 10 });
+    const council = mk('council', 'maple-hollow', skills);
+    const mayor = mk('mayor', 'maple-hollow', skills);
+    const president = mk('mayor', 'usa', skills);
+    expect([parOf(council), parOf(mayor), parOf(president)]).toEqual([PAR[0], PAR[1], PAR[3]]);
+    expect(edge(council, 'charisma', 'negotiation')).toBeGreaterThan(0.4);
+    expect(edge(mayor, 'charisma', 'negotiation')).toBeLessThan(edge(council, 'charisma', 'negotiation'));
+    expect(edge(president, 'charisma', 'negotiation')).toBeLessThan(-0.3);
+    expect(appealMult(president)).toBeLessThan(0.9);
+    // Someone with no sheet is ordinary wherever they sit.
+    expect(edge(mk('mayor', 'usa'), 'charisma', 'legal')).toBe(0);
+    // A president who is weak at economics needs advisors: two senior ones bring a 5 near par.
+    const advisor: Staffer = { id: 'e1', role: 'economic', name: 'A', quality: 4, band: 2, salary: 600 };
+    const helped = { ...president, staff: { hired: [advisor, { ...advisor, id: 'e2' }, { ...advisor, id: 'e3' }], openings: [] } } as GameState;
+    expect(skill(president, 'economic')).toBe(4);
+    expect(skill(helped, 'economic')).toBeGreaterThan(12);
+    expect(skill(helped, 'economic')).toBeLessThanOrEqual(20);
+  });
+  it('a course teaches a beginner two points and an expert a quarter', () => {
+    expect([5, 10, 14, 17, 20].map(trainingGain)).toEqual([2, 1, 0.5, 0.25, 0]);
+  });
+  it('you learn by doing, slowly, and more slowly the better you are', () => {
+    const s0 = mk('council', 'maple-hollow', sheet({ charisma: 15 }));
+    let s = scheduleAction(s0, 'coffee', { memberId: s0.members[0]!.id });
+    s = days(s, (x) => x.inbox.some((m) => m.title === 'Coffee with a member: done'), 60);
+    expect(ownSkill(s, 'negotiation')).toBeGreaterThan(ownSkill(s0, 'negotiation'));
+    expect(ownSkill(s, 'negotiation')).toBeLessThan(ownSkill(s0, 'negotiation') + 0.2);
+    // The same practice is worth less to someone already good.
+    const low = structuredClone(s0);
+    const high = structuredClone(s0);
+    practice(low, { negotiation: 1 });
+    practice(high, { charisma: 1 });
+    expect(ownSkill(high, 'charisma') - 15).toBeLessThan((ownSkill(low, 'negotiation') - 4) * 0.75);
+    // And something outside your three strengths is learned at half speed.
+    const side = structuredClone(s0);
+    side.player.skills!.oratory = 4.5;
+    side.player.skills!.looks = 4.5;
+    practice(side, { negotiation: 1, oratory: 1 });
+    expect(ownSkill(side, 'negotiation') - 4).toBeCloseTo((ownSkill(side, 'oratory') - 4.5) / 2, 5);
+    // Crossing a whole point is reported; without a sheet nothing is learned.
+    const edgeCase = mk('council', 'maple-hollow', sheet({ oratory: 6.99 }));
+    expect(practice(edgeCase, { oratory: 1 })).toEqual([{ skill: 'oratory', before: 6, after: 7 }]);
+    const none = mk('council');
+    expect(practice(none, { oratory: 5 })).toEqual([]);
+    expect(none.player.skills).toBeUndefined();
+  });
+  it('a career saved on the old ten-point scale is doubled, once', () => {
+    const old = mk('council', 'maple-hollow', { charisma: 7, legal: 3 });
+    for (const k of Object.keys(old.player.skills!) as (keyof Skills)[]) if (k !== 'charisma' && k !== 'legal') old.player.skills![k] = 5;
+    delete (old.player as { skillScale?: number }).skillScale;
+    old.contacts = [{ id: 'c1', name: 'Old Friend', skill: 'economic', level: 9, rel: 40, from: 'the council', day: 0 }];
+    const once = migrate(structuredClone(old));
+    expect(once.player.skills).toMatchObject({ charisma: 14, legal: 6, oratory: 10 });
+    expect(once.contacts![0]!.level).toBe(18);
+    const twice = migrate(structuredClone(once));
+    expect(twice.player.skills).toEqual(once.player.skills);
+    expect(twice.contacts![0]!.level).toBe(18);
   });
 });
 
@@ -185,7 +270,7 @@ describe('staff', () => {
     expect(skill(s1, 'looks')).toBeGreaterThan(ownSkill(s1, 'looks'));
     const s2 = days(s1, (x) => !staffer(x, 'trainer'), 1000);
     expect(s2.inbox.some((m) => m.title.startsWith('Contract finished'))).toBe(true);
-    expect(ownSkill(s2, 'looks')).toBe(ownSkill(s0, 'looks') + 0.5);
+    expect(ownSkill(s2, 'looks')).toBe(ownSkill(s0, 'looks') + 1);
   });
   it('people you served with can be hired straight away when you move up, if you got on', () => {
     const s0 = rich(mk());
@@ -215,7 +300,8 @@ describe('staff', () => {
     const s1 = fill(c, 'assistant', 0).after;
     // Whatever comes in is spent before payday.
     let s2 = s1;
-    for (let i = 0; i < 45 && staffer(s2, 'assistant'); i++) s2 = days({ ...s2, stats: { ...s2.stats, funds: 0 } }, (x) => x.day > s2.day, 50);
+    for (let i = 0; i < 80 && staffer(s2, 'assistant'); i++) s2 = days({ ...s2, stats: { ...s2.stats, funds: 0 } }, (x) => x.day > s2.day, 50);
+    expect(s2.inbox.some((m) => m.title === 'You missed payroll')).toBe(true);
     expect(s2.inbox.some((m) => m.title.endsWith('quit'))).toBe(true);
     expect(staffer(s2, 'assistant')).toBeUndefined();
   });

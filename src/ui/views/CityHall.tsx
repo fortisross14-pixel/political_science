@@ -18,14 +18,16 @@ import { cap, isNation, isState, stateDef, theBody, unitName } from '../../world
 import { askLabel, changeLabel } from '../../world/politics';
 import { standing } from '../../world/rivals';
 import type { AreaId } from '../../world/types';
+import { isCommander } from '../../engine/wars';
 import { AreaWindow, rankLabel } from '../AreaWindow';
+import { NumbersPanel, WorldTab } from './Numbers';
 import { Bar, leanWord, money, signed, WhipBar } from '../bits';
 import type { Update } from '../Game';
 
 const PARTY: Record<string, string> = { D: 'Dem', R: 'Rep', I: 'Ind' };
 const stance = (m: Member) => `${m.econ < -0.25 ? 'spends' : m.econ > 0.25 ? 'saves' : 'moderate'} · ${m.soc < -0.25 ? 'progressive' : m.soc > 0.25 ? 'conservative' : 'centrist'}`;
 
-export type HallTab = 'city' | 'law' | 'lobbies';
+export type HallTab = 'city' | 'law' | 'lobbies' | 'world';
 export interface HallOpen { area: AreaId; leverId?: string; to?: number }
 
 export function CityHallView({ state, update, tab, setTab, open, setOpen }: { state: GameState; update: Update; tab: HallTab; setTab: (t: HallTab) => void; open?: HallOpen; setOpen: (o?: HallOpen) => void }) {
@@ -35,16 +37,19 @@ export function CityHallView({ state, update, tab, setTab, open, setOpen }: { st
   const offers = (state.offers ?? []).filter((o) => o.accepted).length;
   const agenda = pendingProposals(state).length;
   const jump = (leverId: string, to: number) => setOpen({ area: leverDef(leverId).area, leverId, to });
+  const commander = isCommander(state);
   return (
     <div className="hall">
       <div className="area-tabs hall-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'city'} className={tab === 'city' ? 'on' : ''} onClick={() => setTab('city')}>{nation ? 'The nation' : st ? 'The state' : 'The city'}</button>
         <button role="tab" aria-selected={tab === 'law'} className={tab === 'law' ? 'on' : ''} onClick={() => setTab('law')}>Legislation{agenda > 0 && <span className="dot vote" />}</button>
         <button role="tab" aria-selected={tab === 'lobbies'} className={tab === 'lobbies' ? 'on' : ''} onClick={() => setTab('lobbies')}>Interest groups{offers > 0 && <span className="dot ask" />}</button>
+        {commander && <button role="tab" aria-selected={tab === 'world'} className={tab === 'world' ? 'on' : ''} onClick={() => setTab('world')}>War and peace{(state.world?.wars.length ?? 0) > 0 && <span className="dot vote" />}</button>}
       </div>
       {tab === 'city' && <CityTab state={state} openArea={(area) => setOpen({ area })} />}
       {tab === 'law' && <LawTab state={state} update={update} jump={jump} />}
       {tab === 'lobbies' && <LobbyTab state={state} update={update} jump={jump} />}
+      {tab === 'world' && commander && <WorldTab state={state} update={update} />}
       {open && (
         <AreaWindow state={state} update={update} area={open.area} first={open.leverId !== undefined && open.to !== undefined ? { leverId: open.leverId, to: open.to } : undefined}
           onClose={() => setOpen(undefined)} onArea={(area) => setOpen({ area })} />
@@ -109,6 +114,8 @@ function CityTab({ state, openArea }: { state: GameState; openArea: (a: AreaId) 
           })}
         </div>
       </section>
+
+      <NumbersPanel state={state} />
 
       {rank && (
         <section className="panel">
@@ -276,7 +283,7 @@ function LawTab({ state, update, jump }: { state: GameState; update: Update; jum
                   <td className="muted small">{districtName(state, m.districtId)}</td>
                   {st && <td>{m.seats}</td>}
                   <td className="muted small">{stance(m)}</td>
-                  <td className="small nowrap">{skillName(talentOf(m).skill)} <b>{talentOf(m).level}</b></td>
+                  <td className="small nowrap">{skillName(talentOf(m).skill)} <b>{talentOf(m).level}</b><span className="muted">/20</span></td>
                   <td><div className="rel" title={`${Math.round(m.rel)}`}><div className="rel-track"><i style={{ left: `${(m.rel + 100) / 2}%` }} /></div></div></td>
                   <td className="small">
                     {(state.deals[m.id]?.iOwe ?? 0) > 0 && <span className="tag gold" title="You promised a Yes on their next proposal">You owe</span>}{' '}

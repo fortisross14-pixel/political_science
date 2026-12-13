@@ -31,6 +31,12 @@ part of government with its trend, state ranking and about 85 further measures (
 district, facilities, building projects); interest groups that pay for results; a character
 with eight skills and courses to raise them; and a staff you create positions for, hire and pay.
 
+**Each level now has systems of its own.** States have headline numbers (jobs, poverty, the
+uninsured, prisons, a pension fund, a credit rating), regional programs, institutions and
+megaprojects, and are ranked against the other 50. The nation has growth, unemployment,
+inflation, the trade balance and military strength, about 55 measures of its own, and wars
+that only a president runs. Skills run from 1 to 20 against a par that rises with the office.
+
 Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
 
 ## Development

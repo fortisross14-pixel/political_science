@@ -28,6 +28,10 @@ const STATES_51: [string, string, number, number, Kind][] = [
   ['WV', 'West Virginia', 4, 0.65, 'r'], ['WI', 'Wisconsin', 10, 0, 's'], ['WY', 'Wyoming', 3, 0.7, 'r'],
 ];
 
+/** What kind of state each one is: urban, mixed, rural, older, or young and growing. */
+export const STATE_KIND: Record<string, Kind> = Object.fromEntries(STATES_51.map(([code, , , , kind]) => [`us-${code.toLowerCase()}`, kind]));
+export type StateKind = Kind;
+
 /** The five states you can also govern in this game. */
 const PLAYABLE = new Set(['NY', 'OH', 'GA', 'WA', 'VT']);
 

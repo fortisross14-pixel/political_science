@@ -10,6 +10,7 @@ import { debtRatio, driversOf, finances } from '../world/model';
 import { bodyName, cap, hallName, isNation, isState, memberTitle, placeDef, stateDef, unitName } from '../world/places';
 import { AnimatedStat, money } from './bits';
 import { LegacyCard } from './Legacy';
+import { TermTable } from './views/Numbers';
 import { PendingModal } from './Pending';
 import type { Settings, Speed } from './settings';
 import { CalendarView } from './views/Calendar';
@@ -158,6 +159,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             <h2>How you will be remembered</h2>
             <p className="muted">Judged on what changed while you held the job, not only on whether you kept it.</p>
             <LegacyCard state={state} />
+            {state.seat === 'mayor' && <TermTable state={state} />}
           </section>
         )}
       </main>

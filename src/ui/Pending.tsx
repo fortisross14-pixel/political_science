@@ -1,4 +1,5 @@
 // Whatever stopped the clock: a council meeting, a change on your desk, an event, a notice, an election.
+import { answerCrisis, crisisText } from '../engine/wars';
 import { useEffect, useRef, useState } from 'react';
 import { eventDef } from '../data/events';
 import { formatDay } from '../engine/calendar';
@@ -59,6 +60,10 @@ export function PendingModal({ state, update }: { state: GameState; update: Upda
           ]}
           onPick={(i) => update(answerOffer(state, i === 0))} />
       );
+    }
+    case 'crisis': {
+      const c = crisisText(state, p.crisisId);
+      return <Choice state={state} eyebrow="A crisis abroad · only you can answer it" headline={c.def.headline} line={c.def.line} options={c.options} onPick={(i) => update(answerCrisis(state, i))} />;
     }
     case 'notice':
       return (

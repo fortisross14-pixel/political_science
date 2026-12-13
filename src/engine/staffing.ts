@@ -1,11 +1,12 @@
 // Opening jobs, hiring, payroll and letting people go.
 import { GROUPS, GROUP_IDS } from '../world/groups';
 import { formatDay, ymd } from './calendar';
-import { fundsLabel, fundsScale, gain, message, moneyScale, placeOf, syncApproval } from './core';
+import type { PlaceDef } from '../world/types';
+import { fundsLabel, fundsScale, gain, message, placeOf, syncApproval } from './core';
 import { makeRng, pick, type Rng } from './rng';
-import { raiseSkill, SKILLS, skillName, type SkillId } from './skills';
+import { raiseSkill, shown, SKILLS, skillName, taughtGain, type SkillId } from './skills';
 import { bodyName } from '../world/places';
-import { BANDS, CONTACT_REL, contactBand, contactQuality, openingById, power, rankName, rankOf, roleDef, rolesFor, staffById, staffCap, staffOf, staffPc, talentOf, tiePoints, type Band, type Contact, type Opening, type RoleId, type Staffer } from './staff';
+import { BANDS, SKILL_POINTS, CONTACT_REL, contactBand, contactQuality, openingById, power, rankName, rankOf, roleDef, rolesFor, staffById, staffCap, staffOf, staffPc, talentOf, tiePoints, type Band, type Contact, type Opening, type RoleId, type Staffer } from './staff';
 import type { GameState } from './types';
 
 const PEOPLE: [string, 'woman' | 'man'][] = [
@@ -16,8 +17,13 @@ const PEOPLE: [string, 'woman' | 'man'][] = [
   ['Monique Baptiste', 'woman'], ['Travis Hale', 'man'], ['Lena Petrova', 'woman'], ['Hector Ibarra', 'man'], ['Joy Adeyemi', 'woman'], ['Nolan Pierce', 'man'],
 ];
 
+/**
+ * What the same job pays in a bigger office: a state capitol pays 30 times a town hall, Washington 600 times.
+ * War chests grow much faster than that (200 and 20,000 times), so a team that would break a mayor is small change to a president.
+ */
+export const payScale = (place: PlaceDef): number => (place.level === 'nation' ? 600 : place.level === 'state' ? 30 : 1);
 /** What a salary comes to in the units your war chest is counted in. */
-export const salaryUnits = (state: GameState, s: Pick<Staffer, 'salary'>) => (s.salary * moneyScale(placeOf(state))) / fundsScale(state);
+export const salaryUnits = (state: GameState, s: Pick<Staffer, 'salary'>) => (s.salary * payScale(placeOf(state))) / fundsScale(state);
 export const salaryLabel = (state: GameState, s: Pick<Staffer, 'salary'>) => fundsLabel(state, salaryUnits(state, s));
 export const payroll = (state: GameState) => staffOf(state).hired.reduce((a, s) => a + salaryUnits(state, s), 0);
 
@@ -29,7 +35,7 @@ export function benefits(state: GameState, s: Staffer, quality = s.quality): str
   const r = roleDef(s.role);
   const p = power(state, { ...s, quality });
   const out: string[] = [];
-  for (const k of SKILLS) if (r.skills?.[k.id]) out.push(`+${one(r.skills[k.id]! * p)} ${skillName(k.id as SkillId)}`);
+  for (const k of SKILLS) if (r.skills?.[k.id]) out.push(`+${one(SKILL_POINTS * r.skills[k.id]! * p)} ${skillName(k.id as SkillId)}`);
   if (r.pc) out.push(`+${one(r.pc * p)} political capital a month`);
   if (r.fundraise) out.push(`Fundraisers raise ${pct(r.fundraise * p)} more`);
   if (r.campaign) out.push(`Campaigning carries ${pct(r.campaign * p)} further`);
@@ -126,6 +132,9 @@ export function dismiss(prev: GameState, id: string): GameState {
   return state;
 }
 
+/** What a temporary contract leaves behind for good: a point for a beginner in one of your strengths, less for anyone else. */
+export const keepGain = (state: GameState, id: SkillId) => taughtGain(state, id, 1);
+
 // ---------- people you served with ----------
 
 /** When you leave an office, the people you served with stay in your address book. */
@@ -186,32 +195,38 @@ export function tickStaff(state: GameState, rng: Rng): string | undefined {
   // Temporary contracts run out; a little of what they taught you stays.
   for (const s of st.hired.filter((x) => x.until !== undefined && x.until <= state.day)) {
     const r = roleDef(s.role);
-    const kept = r.keeps ? raiseSkill(state, r.keeps, 0.5) : undefined;
+    const kept = r.keeps ? raiseSkill(state, r.keeps, keepGain(state, r.keeps)) : undefined;
     st.hired = st.hired.filter((x) => x.id !== s.id);
     message(state, {
       title: `Contract finished: ${s.name}`, kind: 'result',
       line: `Your ${r.name.toLowerCase()} has done their ${r.term} months.`,
-      impact: kept && kept.after > kept.before ? [{ label: skillName(r.keeps!), before: String(kept.before), after: String(kept.after), tone: 'up' }] : undefined,
+      impact: kept && shown(kept.after) > shown(kept.before) ? [{ label: skillName(r.keeps!), before: `${shown(kept.before)}`, after: `${shown(kept.after)}`, tone: 'up' }] : undefined,
     });
   }
   if (ymd(state.day).d !== 1 || !st.hired.length) return stop;
   const left: Staffer[] = [];
+  const late: string[] = [];
   let paid = 0;
   for (const s of st.hired) {
     const cost = salaryUnits(state, s);
     if (state.stats.funds >= cost) {
       gain(state, { funds: -cost });
       paid += cost;
+      s.owed = undefined;
       left.push(s);
-    } else message(state, { title: `${s.name} quit`, line: `You could not make payroll. Your ${roleDef(s.role).name.toLowerCase()} has gone.`, kind: 'info' });
+    } else if (!s.owed) {
+      // One missed month is forgiven; a second is not.
+      s.owed = 1;
+      left.push(s);
+      late.push(s.name);
+    } else message(state, { title: `${s.name} quit`, line: `Two months without pay. Your ${roleDef(s.role).name.toLowerCase()} has gone.`, kind: 'info' });
   }
   const quit = left.length < st.hired.length;
   st.hired = left;
   gain(state, { pc: staffPc(state) });
-  if (quit) {
-    syncApproval(state);
-    stop = 'You could not make payroll';
-  }
+  if (late.length) message(state, { title: 'You missed payroll', line: `${late.join(', ')} went unpaid this month. They will stay for now; miss the next one and they leave.`, kind: 'info' });
+  if (quit) syncApproval(state);
+  if (quit || late.length) stop = 'You could not make payroll';
   if (paid) message(state, { title: 'Payroll', line: `${fundsLabel(state, paid)} to your staff of ${left.length} this month.`, kind: 'summary' });
   return stop;
 }

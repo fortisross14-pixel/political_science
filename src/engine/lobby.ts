@@ -146,7 +146,7 @@ export function draftOffer(state: GameState, rng: Rng, lobbyId?: string): Offer 
   ideas.sort((x, y) => y.want * (0.5 + y.L.purse) - x.want * (0.5 + x.L.purse));
   const c = ideas[Math.min(ideas.length - 1, Math.floor(rng.next() * Math.min(3, ideas.length)))]!;
   const size = clamp(c.want / 3, 0.5, 1.6) * dealMult(state);
-  const funds = Math.round(((500 + 1300 * c.L.purse) * size) / 50) * 50;
+  const funds = Math.round(((400 + 1000 * c.L.purse) * size) / 50) * 50;
   const pc = Math.round(clamp((c.L.kind === 'union' || c.L.kind === 'civic' ? 8 : 4) * size, 2, 14));
   const from = state.city.settings[c.leverId] ?? leverDef(c.leverId).def;
   const months = c.block ? 3 : leverDef(c.leverId).purse ? 7 : 6;

@@ -1,11 +1,12 @@
 // The other towns and cities of your state (or, for a governor, the other states): who you
 // are measured against. They are not simulated in full; each has steady scores that drift a little.
-import { areaScore, METRICS, metricDef, quirk, type View } from './areas';
+import { areaScore, metricsFor, quirk, type View } from './areas';
 import { INDICATOR_IDS } from './groups';
 import { areasOf } from './levers';
 import { drivers, driversOf, startSettings, viewOf } from './model';
-import { NATION } from './nation';
+import { NATION, STATE_KIND, type StateKind } from './nation';
 import { PLACES, statePlace } from './places';
+import { STATE_PLACES } from './statehouses';
 import type { AreaId, City, IndicatorId, PlaceDef } from './types';
 
 const TOWNS: Record<string, string[]> = {
@@ -25,9 +26,29 @@ export interface Rival {
 
 const clamp = (x: number, lo = 2, hi = 98) => Math.max(lo, Math.min(hi, x));
 
+const usualCache = new Map<IndicatorId, number>();
+/** What is ordinary for a state: the middle of the ones you can govern. */
+function usual(i: IndicatorId): number {
+  let x = usualCache.get(i);
+  if (x === undefined) usualCache.set(i, (x = STATE_PLACES.reduce((a, p) => a + p.ind[i], 0) / STATE_PLACES.length));
+  return x;
+}
+
+/** How each kind of state differs from the middle of the country. */
+const KIND: Record<StateKind, Partial<Record<IndicatorId | 'price', number>>> = {
+  u: { economy: 7, transit: 14, schools: 2, safety: -3, parks: -1, environment: 2, roads: -3, health: 3, price: 40 },
+  s: {},
+  r: { economy: -6, transit: -12, health: -5, safetyNet: -3, parks: 5, environment: 3, roads: 1, safety: 1, price: -28 },
+  o: { economy: -1, health: 1, parks: 3, safetyNet: -1, price: 10 },
+  y: { economy: 5, roads: -2, transit: -5, schools: -1, price: 12 },
+};
+
 export function rivalsOf(place: PlaceDef): Rival[] {
   if (place.level === 'nation') return [];
-  if (place.level === 'state') return NATION.districts.filter((d) => d.name !== place.name && d.id !== `us-${place.state.toLowerCase()}`).map((d) => ({ id: d.id, name: d.name }));
+  if (place.level === 'state') {
+    return NATION.districts.filter((d) => d.name !== place.name && d.id !== `us-${place.state.toLowerCase()}`)
+      .map((d) => ({ id: d.id, name: d.name, place: d.town ? STATE_PLACES.find((p) => p.id === d.town) : undefined }));
+  }
   const others = PLACES.filter((p) => p.state === place.state && p.id !== place.id).map((p) => ({ id: p.id, name: p.name, place: p }));
   return [...others, ...(TOWNS[place.state] ?? []).map((name) => ({ id: name, name }))];
 }
@@ -57,10 +78,19 @@ export function rivalView(place: PlaceDef, r: Rival, day: number): View {
       const drv = drivers(startSettings(r.place));
       v = { ind: { ...r.place.ind }, price: r.place.price, rent: r.place.price * (1 - 0.1 * drv.rentCap), homeless: r.place.homeless, taxProperty: drv.taxProperty, taxSales: drv.taxSales, taxBusiness: drv.taxBusiness, taxIncome: drv.taxIncome };
     } else if (place.level === 'state') {
+      // Another state: what kind of state it is and how it votes say most of what it is like.
+      const d = NATION.districts.find((x) => x.id === r.id);
+      const tilt = d?.tilt ?? 0;
+      const kind = KIND[STATE_KIND[r.id] ?? 's'];
+      const lean: Partial<Record<IndicatorId, number>> = { safetyNet: -9, health: -5, schools: -3, environment: -5 };
       const ind = {} as Record<IndicatorId, number>;
-      for (const i of INDICATOR_IDS) ind[i] = clamp(56 + 9 * quirk(r.id, i));
-      const price = 100 + 35 * quirk(r.id, 'price');
-      v = { ind, price, rent: price, homeless: 6 + 4 * quirk(r.id, 'homeless'), taxProperty: 0, taxSales: 5 + 2 * quirk(r.id, 'sales'), taxBusiness: 1 + 0.25 * quirk(r.id, 'biz'), taxIncome: Math.max(0, 4.5 + 3 * quirk(r.id, 'income')) };
+      for (const i of INDICATOR_IDS) ind[i] = clamp(usual(i) + (kind[i] ?? 0) + (lean[i] ?? 0) * tilt + 6 * quirk(r.id, i));
+      const price = 100 + (kind.price ?? 0) + 14 * quirk(r.id, 'price');
+      v = {
+        ind, price, rent: price, homeless: Math.max(1, 6 + (kind.price ?? 0) / 8 + 3 * quirk(r.id, 'homeless')), taxProperty: 0,
+        taxSales: clamp(5 + 1.2 * tilt + 1.2 * quirk(r.id, 'sales'), 0, 9), taxBusiness: 1 - 0.2 * tilt + 0.12 * quirk(r.id, 'biz'),
+        taxIncome: Math.max(0, 4.8 - 3.5 * tilt + 1.8 * quirk(r.id, 'income')),
+      };
     } else {
       const normal = stateNormal(place.state);
       const ind = {} as Record<IndicatorId, number>;
@@ -116,8 +146,8 @@ export function standing(place: PlaceDef, city: City, day: number): Standing | u
     out.area[a.id] = placeAmong(me, others, place.name);
     out.table[a.id] = [...others, { name: place.name, score: me, you: true }].sort((x, y) => y.score - x.score);
   }
-  for (const k of METRICS) {
-    const others = views.map(({ r, v }) => ({ name: r.name, score: clamp(metricDef(k.id).base(v) + 6 * quirk(r.id, k.id), 1, 99) }));
+  for (const k of metricsFor(place.level ?? 'local')) {
+    const others = views.map(({ r, v }) => ({ name: r.name, score: clamp(k.base(v) + 6 * quirk(r.id, k.id), 1, 99) }));
     out.metric[k.id] = placeAmong(city.met?.[k.id] ?? k.base(mine), others, place.name);
   }
   return out;

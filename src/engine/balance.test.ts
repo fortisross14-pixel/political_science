@@ -108,9 +108,10 @@ describe('approval and the vote', () => {
         for (const k of GROUP_IDS) t.politics.approval[k] = approval;
         return decided(raceIntention(t, t.race!))[0]!;
       };
-      expect(at(40), id).toBeLessThan(0.48);
+      // Loses, even where the state leans the incumbent's way.
+      expect(at(40), id).toBeLessThan(0.5);
       expect(at(60), id).toBeGreaterThan(0.52);
-      expect(at(60), id).toBeLessThan(0.74);
+      expect(at(60), id).toBeLessThan(0.76);
       expect(at(60) - at(40), id).toBeGreaterThan(0.1);
       expect(at(60) - at(40), id).toBeLessThan(0.42);
     }

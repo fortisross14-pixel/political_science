@@ -3,8 +3,8 @@ import { formatDay } from '../../engine/calendar';
 import { fundsScale, placeOf } from '../../engine/core';
 import { enroll, trainingError } from '../../engine/sim';
 import {
-  ageOn, appealMult, courtShield, dealMult, fameMult, fundraiseMult, GENDERS, lobbyMult, profileOf, skill, SKILL_MAX, SKILLS, skillName, stageMult, trainingDef, trainingGain, TRAININGS,
-  ownSkill,
+  ageOn, appealMult, COURSE_CAP, courseGain, courtShield, dealMult, fameMult, fundraiseMult, GENDERS, lobbyMult, ownSkill, parOf, profileOf, shown, skill, SKILL_MAX, SKILLS, skillName, stageMult, STRENGTHS,
+  strengthsOf, trainingDef, TRAININGS,
 } from '../../engine/skills';
 import type { GameState } from '../../engine/types';
 import { memberTitle } from '../../world/places';
@@ -13,11 +13,13 @@ import type { Update } from '../Game';
 
 const pctOf = (m: number) => `${m >= 1 ? '+' : '−'}${Math.abs(Math.round((m - 1) * 100))}%`;
 const dollars = (n: number) => `$${n.toLocaleString()}`;
+const trim = (x: number) => String(Math.round(x * 100) / 100);
 
-export function SkillBar({ value, max = SKILL_MAX }: { value: number; max?: number }) {
+/** Twenty boxes: your own skill in ink, what your staff add in pen blue, and a mark where your office expects you to be. */
+export function SkillBar({ value, own = value, par, max = SKILL_MAX }: { value: number; own?: number; par?: number; max?: number }) {
   return (
-    <span className="skill-bar" role="img" aria-label={`${value} of ${max}`}>
-      {Array.from({ length: max }, (_, i) => <i key={i} className={i < Math.floor(value) ? 'on' : i < value ? 'half' : ''} />)}
+    <span className="skill-bar" role="img" aria-label={`${shown(value)} of ${max}${par ? `; your office expects ${par}` : ''}`}>
+      {Array.from({ length: max }, (_, i) => <i key={i} className={`${i < shown(own) ? 'on' : i < shown(value) ? 'staff' : ''}${par === i + 1 ? ' par' : ''}`} />)}
     </span>
   );
 }
@@ -27,6 +29,9 @@ export function YouView({ state, update }: { state: GameState; update: Update })
   const p = state.player;
   const prof = profileOf(p.profile);
   const tr = state.training;
+  const par = parOf(state);
+  const staffAdds = (id: Parameters<typeof skill>[1]) => skill(state, id) - ownSkill(state, id);
+  const strong = strengthsOf(state);
   const effects: [string, number, string][] = [
     ['Meeting voters', appealMult(state), 'Rallies, canvasses, office hours, town halls. Charisma and negotiation.'],
     ['Getting known', fameMult(state), 'How fast a district learns your name. Attractiveness and charisma.'],
@@ -45,17 +50,21 @@ export function YouView({ state, update }: { state: GameState; update: Update })
         <div className="skills">
           {SKILLS.map((s) => (
             <div key={s.id} className="skill-row" title={s.note}>
-              <strong>{s.name}</strong>
-              <SkillBar value={skill(state, s.id)} />
-              <b title={skill(state, s.id) > ownSkill(state, s.id) ? `${ownSkill(state, s.id)} of your own, the rest from your staff` : undefined}>
-                {Math.round(skill(state, s.id) * 10) / 10}
-                {skill(state, s.id) > ownSkill(state, s.id) && <span className="skill-staff"> +staff</span>}
+              <strong>{s.name}{strong.includes(s.id) && <span className="tag strength" title="One of your three strengths: it learns at full speed, all the way to 20">strength</span>}</strong>
+              <SkillBar value={skill(state, s.id)} own={ownSkill(state, s.id)} par={par} />
+              <b className={shown(skill(state, s.id)) >= par ? '' : 'bad-text'} title={`${ownSkill(state, s.id).toFixed(1)} of your own${staffAdds(s.id) ? `, ${staffAdds(s.id).toFixed(1)} from your staff` : ''}`}>
+                {shown(skill(state, s.id))}
+                {staffAdds(s.id) >= 1 && <span className="skill-staff"> {shown(ownSkill(state, s.id))}+{shown(skill(state, s.id)) - shown(ownSkill(state, s.id))}</span>}
               </b>
               <span className="muted small">{s.note}</span>
             </div>
           ))}
         </div>
-        <p className="muted small">Five is ordinary. Each point above or below moves the things that skill touches. Staff you hire on the My team page add to these.</p>
+        <p className="muted small">
+          Skills run from 1 to 20. Your office expects about <b>{par}</b> (the blue mark), and every office above it expects three more: each point over or under moves the things that skill touches.
+          You get better by doing the work and by taking courses, slowly once you are past 14. Your {STRENGTHS} best skills are your strengths and can reach 20; the rest learn at half speed, and no
+          course takes them past {COURSE_CAP}. What you lack, your staff can add (in blue).
+        </p>
       </section>
 
       <div className="two">
@@ -87,13 +96,13 @@ export function YouView({ state, update }: { state: GameState; update: Update })
             {TRAININGS.map((t) => {
               const err = trainingError(state, t.id);
               const now = ownSkill(state, t.skill);
-              const gain = trainingGain(now);
+              const gain = courseGain(state, t.skill);
               return (
                 <div key={t.id} className={`course ${tr?.id === t.id ? 'on' : ''}`}>
                   <div>
                     <strong>{t.name}</strong>
                     <div className="muted small">{t.note}</div>
-                    <div className="small">{skillName(t.skill)} {now} → <b className="good-text">{Math.min(SKILL_MAX, now + gain)}</b> · {t.sessions} {t.slot}s · {dollars(t.cost)}{fundsScale(state) > 1 ? ' of your own' : ''}</div>
+                    <div className="small">{skillName(t.skill)} {gain > 0 ? <>{trim(now)} → <b className="good-text">{trim(Math.min(SKILL_MAX, now + gain))}</b></> : <>{trim(now)}: nothing more a course can teach</>} · {t.sessions} {t.slot}s · {dollars(t.cost)}{fundsScale(state) > 1 ? ' of your own' : ''}</div>
                   </div>
                   <button className="btn small" disabled={!!err} title={err} onClick={() => { play('click'); update(enroll(state, t.id)); }}>{tr?.id === t.id ? 'Enrolled' : 'Enroll'}</button>
                 </div>

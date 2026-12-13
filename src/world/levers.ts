@@ -1,8 +1,11 @@
 // The policy dials. The core ones are here; a town's finer measures are in measures.ts. Each option says what it does to the model, what it costs,
 // where it sits politically and who it pleases directly.
+import { NATION_EXTRA, NATION_MEASURES } from './nationDepth';
+import { STATE_EXTRA, STATE_MEASURES } from './stateDepth';
 import { GROUP_IDS } from './groups';
 import { MEASURES } from './measures';
 import { PLACES } from './places';
+import { STATE_PLACES } from './statehouses';
 import type { AreaId, DistrictDef, FundId, GroupId, IndicatorId, Lever, Option, OptionSet, PlaceDef } from './types';
 
 export const AREAS: { id: AreaId; name: string; line: string }[] = [
@@ -598,7 +601,7 @@ function zoneLever(place: PlaceDef, base: Lever, d: DistrictDef): Lever {
   if (base.kind === 'facility') {
     const plan = sitePlan(place, base);
     const start = plan.levels[d.id]!;
-    const top = Math.min(6, Math.max(2, start + 2));
+    const top = Math.max(start + 1, Math.min(6, Math.max(2, start + 2)));
     const options: Option[] = [];
     for (let k = 0; k <= top; k++) options.push(scaled(on, (k - start) * plan.share * nf, (k - start) * plan.share, String(k * plan.unit)));
     return { ...common, kind: 'facility', options, def: start, unit: plan.unit, capital: (base.capital ?? 0) * plan.share };
@@ -615,22 +618,36 @@ export function unavailable(place: PlaceDef, l: Lever): string | undefined {
   return undefined;
 }
 
+/** The older dials of a state or the nation also move its own finer scores and headline numbers. */
+function extend(levers: Lever[], extra: Record<string, (Record<string, number> | undefined)[]>): Lever[] {
+  return levers.map((l) => {
+    const x = extra[l.id];
+    if (!x) return l;
+    if (x.length !== l.options.length) throw new Error(`${l.id}: ${x.length} extras for ${l.options.length} options`);
+    return { ...l, options: l.options.map((o, i) => (x[i] ? { ...o, m: { ...o.m, ...x[i] } } : o)) };
+  });
+}
+
 const LOCAL: Lever[] = [...LEVERS, ...MEASURES];
+/** Everything a state can do, and everything Washington can. */
+export const STATE_ALL: Lever[] = [...extend(STATE_LEVERS, STATE_EXTRA), ...STATE_MEASURES];
+export const NATION_ALL: Lever[] = [...extend(NATION_LEVERS, NATION_EXTRA), ...NATION_MEASURES];
+const tierLevers = (place: PlaceDef): Lever[] => (place.level === 'nation' ? NATION_ALL : place.level === 'state' ? STATE_ALL : LOCAL);
 const byId = new Map<string, Lever>();
-for (const l of [...LOCAL, ...STATE_LEVERS, ...NATION_LEVERS]) byId.set(l.id, l);
+for (const l of [...LOCAL, ...STATE_ALL, ...NATION_ALL]) byId.set(l.id, l);
 
 const settingCache = new Map<string, Lever[]>();
 /** Every dial a place keeps a setting for: its measures, and each district's version of the zoned ones. */
 export function leversOf(place: PlaceDef): Lever[] {
-  if (place.level === 'nation') return NATION_LEVERS;
-  if (place.level === 'state') return STATE_LEVERS;
   let out = settingCache.get(place.id);
   if (!out) {
     out = [];
-    for (const l of LOCAL) {
+    // The nation has no districts of its own to target: fifty states are not neighborhoods.
+    const zones = place.level !== 'nation';
+    for (const l of tierLevers(place)) {
       if (unavailable(place, l) && (l.tags || l.maxPop)) continue;
       if (l.kind !== 'facility') out.push(l);
-      if (l.zoned) for (const d of place.districts) out.push(leverDef(zoneId(l.id, place, d.id)));
+      if (l.zoned && zones) for (const d of place.districts) out.push(leverDef(zoneId(l.id, place, d.id)));
     }
     settingCache.set(place.id, out);
   }
@@ -639,7 +656,7 @@ export function leversOf(place: PlaceDef): Lever[] {
 
 /** The measures as the player sees them: one entry each, districts folded in. */
 export const measuresOf = (place: PlaceDef): Lever[] =>
-  place.level === 'nation' ? NATION_LEVERS : place.level === 'state' ? STATE_LEVERS : LOCAL.filter((l) => !(unavailable(place, l) && (l.tags || l.maxPop)));
+  tierLevers(place).filter((l) => !(unavailable(place, l) && (l.tags || l.maxPop)));
 /** A zoned measure's district versions. */
 export const zonesOf = (place: PlaceDef, baseId: string): Lever[] => place.districts.map((d) => leverDef(zoneId(baseId, place, d.id)));
 export const areasOf = (place: PlaceDef) => (place.level === 'nation' ? NATION_AREAS : place.level === 'state' ? STATE_AREAS : AREAS);
@@ -649,7 +666,7 @@ export function leverDef(id: string): Lever {
   if (l) return l;
   const z = parseZone(id);
   const base = z && byId.get(z.base);
-  const place = z && PLACES.find((p) => p.id === z.placeId);
+  const place = z ? [...PLACES, ...STATE_PLACES].find((p) => p.id === z.placeId) : undefined;
   const district = place?.districts.find((d) => d.id === z!.districtId);
   if (!base || !place || !district) throw new Error(`Unknown dial ${id}`);
   l = zoneLever(place, base, district);

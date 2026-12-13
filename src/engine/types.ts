@@ -1,4 +1,5 @@
 // Game state. `day` 0 is Fri 1 Jan 2027. The place itself lives in `city` (world/model).
+import type { World } from './wars';
 import type { Contact, StaffState } from './staff';
 import type { City, GroupId, IndicatorId, Party } from '../world/types';
 import type { TrailPoint } from './insight';
@@ -136,6 +137,9 @@ export interface Fx {
   fire?: boolean;
   loyalty?: number;
   followUp?: { eventId: string; inDays: number };
+  /** A push to the business cycle (states and the nation), and direct nudges to headline numbers. */
+  cycle?: number;
+  macro?: Record<string, number>;
 }
 
 export interface EventDef {
@@ -153,6 +157,8 @@ export interface EventDef {
   member?: boolean;
   /** Hits the place the moment it happens, whatever you choose. */
   shock?: Partial<Record<IndicatorId, number>>;
+  /** Hits the business cycle the moment it happens: a slump is negative. */
+  cycle?: number;
   options: { label: string; line: string; fx: Fx }[];
 }
 
@@ -173,6 +179,7 @@ export type Pending =
   | { kind: 'debate' }
   | { kind: 'night' }
   | { kind: 'offer'; offerId: number }
+  | { kind: 'crisis'; crisisId: string }
   | { kind: 'notice'; eyebrow: string; headline: string; line: string; tone?: 'good' | 'bad' };
 
 export interface Politics {
@@ -253,7 +260,9 @@ export interface Night {
 export interface Career {
   history: { year: number; office: Seat; result: 'won' | 'lost'; share: number; ev?: number; title?: string }[];
   /** Where things stood when you took your current office. */
-  base?: { day: number; ind: Record<IndicatorId, number>; price: number; reserve: number; debt: number };
+  base?: { day: number; ind: Record<IndicatorId, number>; price: number; reserve: number; debt: number; macro?: Record<string, number> };
+  /** The office you hold, year by year: where the headline numbers stood each 1 January. */
+  years?: { year: number; macro: Record<string, number>; approval: number; debt: number }[];
   /** Offices you have left, and how each was judged. */
   record: OfficeRecord[];
   /** The year of the next higher office you could run for, and the place it governs. */
@@ -335,6 +344,12 @@ export interface GameState {
   trail?: TrailPoint[];
   /** A course you are taking: one session each weekday in its part of the day. */
   training?: { id: string; left: number; start: number; end: number };
+  /** Stories already told about the headline numbers (a recession under way, a pension warning), by the day they began. */
+  flags?: Record<string, number>;
+  creditGrade?: string;
+  creditScore?: number;
+  /** President only: wars under way, wars past, and when the next crisis is due. */
+  world?: World;
   /** The people you hired and pay yourself, and the jobs you have advertised. */
   staff?: StaffState;
   /** People from offices you have left, whom you could bring onto your staff. */

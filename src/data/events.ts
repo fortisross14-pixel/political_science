@@ -281,6 +281,32 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
+    id: 'g-recession', seat: 'mayor', level: 'state', weight: 1, title: 'The recession reaches the state', headline: 'Layoffs in every region',
+    line: 'The national economy has turned. Tax receipts are falling and the unemployment office has a line out the door.', shock: { economy: -3 }, cycle: -0.9,
+    options: [
+      { label: 'Spend the reserves to cushion it', line: 'Public works and aid now; the cupboard is bare afterward.', fx: { cost: 140, cycle: 0.3, groups: { workers: 1.5, all: 0.5 } } },
+      { label: 'Extend unemployment benefits', line: 'Help for those laid off, and little else.', fx: { cost: 60, macro: { poverty: -0.4 }, groups: { workers: 2 } } },
+      { label: 'Hold the line and wait', line: 'The budget survives. People remember who did nothing.', fx: { groups: { workers: -2, young: -1, business: 0.5 } } },
+    ],
+  },
+  {
+    id: 'g-downgrade', seat: 'mayor', level: 'state', weight: 0, chainOnly: true, title: 'A warning from the rating agencies', headline: 'The state’s credit is on watch',
+    line: 'Thin reserves, a pension fund short of what it owes, and yearly gaps. Without a plan they will cut the rating, and everything you borrow for will cost more.',
+    options: [
+      { label: 'Promise a plan and put money aside', line: 'A payment into the reserves, announced with the agencies in the room.', fx: { cost: 90, macro: { credit: 6 } } },
+      { label: 'Tell them the state is fine', line: 'It may even be true.', fx: { macro: { credit: -4 }, groups: { business: -1 } } },
+    ],
+  },
+  {
+    id: 'g-pension', seat: 'mayor', level: 'state', weight: 0, chainOnly: true, title: 'The pension fund is running dry', headline: 'Less than half of what was promised',
+    line: 'Retired teachers and troopers are asking whether their checks are safe. The unions want a law that forces the state to pay in.',
+    options: [
+      { label: 'A large payment now', line: 'It hurts this year’s budget and calms everyone.', fx: { cost: 200, macro: { pension: 6, credit: 3 }, groups: { seniors: 1.5 } } },
+      { label: 'Cut benefits for new hires', line: 'Cheaper in the long run. The unions will not forgive it.', fx: { macro: { pension: 3 }, groups: { workers: -2 }, council: -3 } },
+      { label: 'Say the market will fix it', line: 'It sometimes does.', fx: { groups: { seniors: -2 }, macro: { credit: -3 } } },
+    ],
+  },
+  {
     id: 'g-megadeal', seat: 'mayor', level: 'state', weight: 1.2, title: 'A chip maker comes calling', headline: '3,000 jobs for $900 million',
     line: 'They want tax credits, land and a new highway exit. Two other states are bidding.',
     options: [
@@ -401,7 +427,7 @@ export const EVENTS: EventDef[] = [
   },
   // ---------- the president's desk ----------
   {
-    id: 'n-ally', seat: 'mayor', level: 'nation', weight: 1.5, title: 'An ally is attacked', headline: 'Tanks cross a border',
+    id: 'n-ally', seat: 'mayor', level: 'nation', weight: 0, chainOnly: true, title: 'An ally is attacked', headline: 'Tanks cross a border',
     line: 'A treaty ally asks for weapons and for you to say, out loud, that America stands with them.', shock: { standing: -3 },
     options: [
       { label: 'Send weapons and money', line: 'Allies notice who shows up.', fx: { cost: 60, ind: { standing: 6 }, groups: { young: -1 } } },
@@ -419,11 +445,29 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'n-recession', seat: 'mayor', level: 'nation', weight: 1.2, title: 'The markets are falling', headline: 'Down nine percent in a week',
-    line: 'Layoff announcements have started. Your economists disagree with each other.', shock: { economy: -5 },
+    line: 'Layoff announcements have started. Your economists disagree with each other.', shock: { economy: -4 }, cycle: -1,
     options: [
-      { label: 'Checks to every household', line: 'Fast, popular, and all of it borrowed.', fx: { cost: 600, ind: { economy: 4 }, groups: { all: 1.5 } } },
-      { label: 'Rescue the banks', line: 'It works. People hate it.', fx: { cost: 300, ind: { economy: 3 }, groups: { workers: -2.5, business: 2 } } },
+      { label: 'Checks to every household', line: 'Fast, popular, and all of it borrowed. Prices will feel it next year.', fx: { cost: 600, ind: { economy: 3 }, cycle: 0.45, macro: { inflation: 0.6 }, groups: { all: 1.5 } } },
+      { label: 'Rescue the banks', line: 'It works. People hate it.', fx: { cost: 300, ind: { economy: 2 }, cycle: 0.35, groups: { workers: -2.5, business: 2 } } },
       { label: 'Let the Fed handle it', line: 'It is their job, and they are slow.', fx: { ind: { economy: 1 }, groups: { all: -1 } } },
+    ],
+  },
+  {
+    id: 'n-inflation', seat: 'mayor', level: 'nation', weight: 0, chainOnly: true, title: 'Prices are running away', headline: 'Groceries up a tenth in a year',
+    line: 'Every poll has the cost of living first. The central bank says it needs room to act; your party wants someone to blame.',
+    options: [
+      { label: 'Back the central bank in public', line: 'Higher rates, slower growth, and prices come down.', fx: { cycle: -0.35, macro: { inflation: -1.2 }, groups: { business: -1, seniors: 1 } } },
+      { label: 'Release the oil reserve and cut fuel taxes', line: 'Relief at the pump this month. It does not last.', fx: { cost: 150, macro: { inflation: -0.7 }, groups: { all: 1 } } },
+      { label: 'Blame corporate greed', line: 'Popular for a week. Prices do not read speeches.', fx: { groups: { workers: 1, business: -2 } } },
+    ],
+  },
+  {
+    id: 'n-jobless', seat: 'mayor', level: 'nation', weight: 0, chainOnly: true, title: 'The jobless lines', headline: 'One worker in twelve has no job',
+    line: 'Unemployment has not been this high in a decade. Governors of both parties are asking Washington for help.',
+    options: [
+      { label: 'An emergency jobs and public works bill', line: 'Borrowed money, real paychecks.', fx: { cost: 500, cycle: 0.4, macro: { jobless: -0.8 }, groups: { workers: 2, young: 1 } } },
+      { label: 'Extend unemployment insurance', line: 'Keeps families afloat while they look.', fx: { cost: 200, groups: { workers: 1.5 } } },
+      { label: 'Cut taxes on hiring', line: 'Slower, cheaper, and business likes it.', fx: { cost: 150, cycle: 0.15, groups: { business: 1.5 } } },
     ],
   },
   {

@@ -242,4 +242,13 @@ export interface City {
   loc: Record<string, Record<IndicatorId, number>>;
   /** Each district's own feeling about what was put on its doorstep, in approval points. */
   locMood: Record<string, number>;
+  /** A state's or the nation's headline numbers (macro.ts), and where they stood when you took office. */
+  macro?: Record<string, number>;
+  macro0?: Record<string, number>;
+  /** The business cycle: about -1 (slump) to +1 (boom). */
+  cycle?: number;
+  /** The deficit, as a share of revenue, that prices were used to at the start. */
+  mref?: number;
+  /** Nation: how stretched the forces are by the wars under way. */
+  strain?: number;
 }

@@ -1,6 +1,6 @@
 // Character creation: who you were before politics, and what you are good at.
 import { useState } from 'react';
-import { GENDERS, minAgeFor, PROFILES, profileSkills, SKILL_IDS, SKILLS, spareFor, START_MAX, type Gender, type Skills } from '../engine/skills';
+import { GENDERS, minAgeFor, PAR, PROFILES, profileSkills, rankFor, SKILL_IDS, SKILLS, spareFor, START_STRENGTHS, startError, startHigh, startMax, type Gender, type Skills } from '../engine/skills';
 import type { Party, Seat } from '../engine/types';
 import type { PlaceDef } from '../world/types';
 import { SkillBar } from './views/You';
@@ -17,7 +17,9 @@ export function Character({ place, seat, seatName, onBack, onDone }: { place: Pl
   const [gender, setGender] = useState<Gender>('woman');
   const [profile, setProfile] = useState(PROFILES[0]!.id);
   const [added, setAdded] = useState<Partial<Skills>>({});
-  const base = profileSkills(profile);
+  const rank = rankFor(place.level, seat === 'mayor');
+  const par = PAR[rank]!;
+  const base = profileSkills(profile, rank);
   const prof = PROFILES.find((p) => p.id === profile)!;
   const spent = SKILL_IDS.reduce((a, s) => a + (added[s] ?? 0), 0);
   const spare = spareFor(profile) - spent;
@@ -79,17 +81,20 @@ export function Character({ place, seat, seatName, onBack, onDone }: { place: Pl
             {SKILLS.map((s) => (
               <div key={s.id} className="skill-row" title={s.note}>
                 <strong>{s.name}</strong>
-                <SkillBar value={value(s.id)} />
+                <SkillBar value={value(s.id)} par={par} />
                 <span className="skill-step">
                   <button className="btn small" disabled={(added[s.id] ?? 0) <= 0} onClick={() => setAdded({ ...added, [s.id]: (added[s.id] ?? 0) - 1 })} aria-label={`Less ${s.name}`}>−</button>
                   <b>{value(s.id)}</b>
-                  <button className="btn small" disabled={spare <= 0 || value(s.id) >= START_MAX} onClick={() => setAdded({ ...added, [s.id]: (added[s.id] ?? 0) + 1 })} aria-label={`More ${s.name}`}>+</button>
+                  <button className="btn small" disabled={spare <= 0 || !!startError(skills, s.id, rank)} title={startError(skills, s.id, rank)} onClick={() => setAdded({ ...added, [s.id]: (added[s.id] ?? 0) + 1 })} aria-label={`More ${s.name}`}>+</button>
                 </span>
                 <span className="muted small">{s.note}</span>
               </div>
             ))}
           </div>
-          <p className="muted small">Five is ordinary; eight is the most you can start with, ten the most you can ever reach.</p>
+          <p className="muted small">
+            Skills run from 1 to 20. A {seatName.toLowerCase()} is expected to be about <b>{par}</b> (the blue mark). You can start above {startHigh(rank)} in only {START_STRENGTHS} skills,
+            and never above {startMax(rank)}. Later, your three best skills can grow all the way to 20 through work and courses; the rest stay modest, and for those you hire advisors.
+          </p>
           <button className="btn primary big" disabled={!name.trim() || !okAge} title={!name.trim() ? 'Give yourself a name' : ''} onClick={() => onDone({ name: name.trim(), party, age, gender, profile, skills })}>
             Take the oath
             {spare > 0 && <small>{spare} point{spare === 1 ? '' : 's'} unspent</small>}

@@ -15,6 +15,8 @@ export interface TrailPoint {
   met: Record<string, number>;
   /** Rank among the neighbors by area, 1 is best. */
   rank: Record<string, number>;
+  /** A state's or the nation's headline numbers. */
+  macro?: Record<string, number>;
   approval: number;
   price: number;
   pop: number;
@@ -37,7 +39,8 @@ export function trailPoint(state: GameState): TrailPoint {
   }
   const met: Record<string, number> = {};
   for (const [k, x] of Object.entries(city.met ?? {})) met[k] = round1(x);
-  return { day: state.day, area, met, rank, approval: round1(state.stats.approval), price: round1(city.price), pop: Math.round(city.pop), balance: Math.round(finances(place, city, drv).balance) };
+  const macro = city.macro ? Object.fromEntries(Object.entries(city.macro).map(([k, x]) => [k, Math.round(x * 100) / 100])) : undefined;
+  return { day: state.day, area, met, rank, macro, approval: round1(state.stats.approval), price: round1(city.price), pop: Math.round(city.pop), balance: Math.round(finances(place, city, drv).balance) };
 }
 
 /** Once a month: remember where everything stood, let people move toward (or away from) a place that climbed, and report the league table. */
@@ -128,7 +131,7 @@ export function areaLobbies(state: GameState, area: AreaId): { id: string; name:
 /** One area district by district: its score there, next to the place's average. */
 export function areaDistricts(place: PlaceDef, state: GameState, area: AreaId): { id: string; name: string; score: number }[] | undefined {
   const inds = AREA_IND[area];
-  if (!inds.length || place.level) return undefined;
+  if (!inds.length || place.level === 'nation') return undefined;
   return place.districts.map((d) => ({ id: d.id, name: d.name, score: inds.reduce((a, i) => a + districtInd(place, state.city, d.id, i), 0) / inds.length }));
 }
 

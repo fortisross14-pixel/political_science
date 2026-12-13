@@ -1,7 +1,8 @@
 // The linked model of a place (DESIGN §4). Everything is measured against the starting state,
 // so a place sits in balance until a trend, a shock or a policy change moves it.
 import { GROUP_IDS, GROUPS, INDICATOR_IDS } from './groups';
-import { METRICS, type View } from './areas';
+import { metricsFor, type View } from './areas';
+import { creditFactor, initMacro, macroMood, tickMacro, type MoneyShares } from './macro';
 import { districtOffsets, leverDef, leversOf, needFactor, primaryInd, sitePlan, zonesOf } from './levers';
 import { stateDef } from './places';
 import type { City, Drivers, FundId, GroupId, IndicatorId, Lever, PlaceDef } from './types';
@@ -197,6 +198,13 @@ const displacementOf = (city: City, drv: Drivers) => clamp((rentIndex(city, drv)
 
 /** Yearly payment on a dollar borrowed to build. */
 export const BOND_RATE = 0.065;
+/** What this place pays a year on a dollar borrowed: a state's credit rating moves it. */
+export const bondRate = (place: PlaceDef, city: City): number => BOND_RATE * creditFactor(place, city);
+/** The money lines the headline numbers read, as shares of revenue. */
+export function moneyShares(f: Finances, city: City): MoneyShares {
+  const rev = Math.max(1, f.revenue);
+  return { balance: f.balance / rev, debt: f.debt / rev, reserve: city.reserve / rev };
+}
 /** One-time cost of one step of a measure, $ per resident of the place. */
 export const capitalOf = (_place: PlaceDef, l: Lever): number => l.capital ?? 0;
 
@@ -305,6 +313,7 @@ export function newCity(place: PlaceDef): City {
     city.loc[x.id] = L.ind[x.id]!;
     city.locMood[x.id] = L.mood[x.id]!;
   }
+  initMacro(place, city, drv, moneyShares(finances(place, city, drv), city), housingRates(place, city, drv).demandGrowth);
   return city;
 }
 
@@ -319,7 +328,7 @@ export const viewOf = (city: City, drv: Drivers): View => ({
 export function metricTargets(place: PlaceDef, city: City, drv: Drivers): Record<string, number> {
   const v = viewOf(city, drv);
   const out: Record<string, number> = {};
-  for (const k of METRICS) out[k.id] = clamp(k.base(v) + placeQuirk(place, k.id) + (drv.m[k.id] ?? 0), 1, 99);
+  for (const k of metricsFor(place.level ?? 'local')) out[k.id] = clamp(k.base(v) + placeQuirk(place, k.id) + (drv.m[k.id] ?? 0), 1, 99);
   return out;
 }
 
@@ -348,7 +357,7 @@ export function localTargets(place: PlaceDef, settings: Record<string, number>) 
     ind[d.id] = zeros(INDICATOR_IDS);
     mood[d.id] = 0;
   }
-  if (place.level) return { ind, mood };
+  if (place.level === 'nation') return { ind, mood };
   const W = place.districts.reduce((a, d) => a + d.weight, 0);
   const seen = new Set<string>();
   for (const l of leversOf(place)) {
@@ -383,14 +392,14 @@ export function localTargets(place: PlaceDef, settings: Record<string, number>) 
 
 /** An indicator as one district lives it. */
 export function districtInd(place: PlaceDef, city: City, districtId: string, i: IndicatorId): number {
-  if (place.level) return city.ind[i];
+  if (place.level === 'nation') return city.ind[i];
   return clamp(city.ind[i] + (districtOffsets(place)[districtId]?.[i] ?? 0) + (city.loc[districtId]?.[i] ?? 0), 0, 100);
 }
 
 /** What targeting adds to (or takes from) your approval in one district. */
 export function districtBonus(place: PlaceDef, city: City, districtId: string): number {
   const loc = city.loc?.[districtId];
-  if (place.level || !loc) return 0;
+  if (place.level === 'nation' || !loc) return 0;
   const sh = districtShares(place, city, districtId);
   let x = city.locMood[districtId] ?? 0;
   for (const g of GROUP_IDS) for (const [i, w] of Object.entries(GROUPS[g].care)) x += sh[g] * 1.5 * w * loc[i as IndicatorId];
@@ -421,18 +430,21 @@ export function tickCity(place: PlaceDef, city: City, noise: () => number, extra
   const popTarget = place.pop * Math.min(city.demand / city.s0.d0, (city.stock / 100) * 1.03);
   city.pop += (popTarget - city.pop) * 0.002;
   // Money.
-  city.reserve += finances(place, city, drv).balance / 365;
+  const fin = finances(place, city, drv);
+  city.reserve += fin.balance / 365;
+  // The headline numbers of a state or the country.
+  if (place.level) tickMacro(place, city, drv, moneyShares(fin, city), h.demandGrowth, noise);
   // Mood.
   for (const g of GROUP_IDS) {
     const base = place.moods?.[g] ?? place.mood;
-    city.mood[g] = clamp(base + rawMood(place, city, drv, g) - city.raw0[g] - city.churn * GROUPS[g].fatigue, 0, 100);
+    city.mood[g] = clamp(base + rawMood(place, city, drv, g) - city.raw0[g] - city.churn * GROUPS[g].fatigue + macroMood(place, city, g), 0, 100);
   }
   city.churn *= 0.995;
   city.years += 1 / 365;
   // The finer scores and the districts trail their targets.
   const M = metricTargets(place, city, drv);
   for (const k of Object.keys(M)) city.met[k] = (city.met[k] ?? M[k]!) + (M[k]! - (city.met[k] ?? M[k]!)) * 0.012;
-  if (!place.level) {
+  if (place.level !== 'nation') {
     const L = localTargets(place, city.settings);
     for (const d of place.districts) {
       const cur = (city.loc[d.id] ??= zeros(INDICATOR_IDS));
@@ -491,7 +503,7 @@ export function outlook(place: PlaceDef, city: City, leverId: string, to: number
   return {
     capital, months: to > from ? (lever.months ?? 0) : 0, dM,
     dT,
-    dBalance: finances(place, next, d1).balance - finances(place, city, d0).balance - capital * BOND_RATE,
+    dBalance: finances(place, next, d1).balance - finances(place, city, d0).balance - capital * bondRate(place, city),
     dBuild: h1.build - h0.build,
     dDemand: h1.demandGrowth - h0.demandGrowth,
     dRent: rentIndex(next, d1) - rentIndex(city, d0),
