@@ -208,7 +208,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             <p className="lead">From {mayor ? `${place.title.toLowerCase()} of ${place.name}` : `a seat for ${districtName(state, state.player.districtId)}`} to {won.title.toLowerCase()} of {won.name}.</p>
             <p className="muted">{won.id === place.id ? 'On 1 January the dials are yours: propose, decree, sign or veto.' : `On 1 January you leave ${place.name} behind. ${isNation(won) ? 'The whole country' : 'A whole state'}, new dials, and a ${bodyName(won)} of ${(won.caucuses ?? won.districts).reduce((a, d) => a + (d.seats ?? 1), 0)} seats.`}</p>
             <div className="row-gap">
-              <button autoFocus className="btn primary big" onClick={() => update(takeOffice(state))}>Take the oath →</button>
+              <button autoFocus className="btn primary big" onClick={() => update(takeOffice(state))}>Take the oath</button>
             </div>
           </div>
         </div>

@@ -5,7 +5,22 @@ import { districtApproval, placeOf } from '../../engine/core';
 import type { GameState, Race } from '../../engine/types';
 import { isNation, placeDef, unitName } from '../../world/places';
 
-export const CAND_COLORS = ['var(--gold)', '#e05d5d', '#5b8def', '#9b7be0'];
+// You write in pen blue; your main opponent is stamp red.
+export const CAND_COLORS = ['#1d3fb8', '#c2281f', '#8a5a00', '#6b3fa0'];
+// The 50 states and D.C. on a 12-column tile grid, roughly where they sit on the map.
+const TILE_ROWS = [
+  'AK . . . . . . . . . . ME',
+  '. . . . . WI . . . VT NH .',
+  'WA ID MT ND MN IL MI . NY MA . .',
+  'OR NV WY SD IA IN OH PA NJ CT RI .',
+  'CA UT CO NE MO KY WV VA MD DE . .',
+  '. AZ NM KS AR TN NC SC DC . . .',
+  '. . . OK LA MS AL GA . . . .',
+  'HI . . TX . . . . FL . . .',
+];
+const TILE_POS: Record<string, { gridColumn: number; gridRow: number }> = {};
+TILE_ROWS.forEach((row, r) => row.split(' ').forEach((code, c) => { if (code !== '.') TILE_POS[code] = { gridColumn: c + 1, gridRow: r + 1 }; }));
+export const tilePos = (id: string) => TILE_POS[id.slice(3).toUpperCase()] ?? {};
 /** "us-ny" → "NY": the short name that fits on a small tile. */
 export const postal = (id: string) => id.slice(3).toUpperCase();
 
@@ -50,7 +65,7 @@ function Standing({ state }: { state: GameState }) {
             if (compact) {
               const v = exec ? a : o.rec * 100;
               return (
-                <div key={d.id} className={`wtile mini ${d.id === state.player.districtId && !exec ? 'home' : ''}`} title={`${d.name}: ${v.toFixed(0)}% ${exec ? 'approve of you' : 'know you'} · ${d.ev} electoral votes`} style={{ background: `color-mix(in srgb, ${exec ? (a >= 50 ? 'var(--good)' : 'var(--bad)') : 'var(--gold)'} ${Math.round(exec ? Math.min(60, Math.abs(a - 50) * 2.5) : o.rec * 55)}%, var(--bg2))` }}>
+                <div key={d.id} className={`wtile mini ${d.id === state.player.districtId && !exec ? 'home' : ''}`} title={`${d.name}: ${v.toFixed(0)}% ${exec ? 'approve of you' : 'know you'} · ${d.ev} electoral votes`} style={{ ...tilePos(d.id), background: `color-mix(in srgb, ${exec ? (a >= 50 ? 'var(--good)' : 'var(--bad)') : 'var(--gold)'} ${Math.round(exec ? Math.min(45, Math.abs(a - 50) * 2.5) : o.rec * 45)}%, var(--panel))` }}>
                   <strong>{postal(d.id)}</strong>
                   <span>{v.toFixed(0)}%</span>
                 </div>
@@ -118,14 +133,14 @@ function RaceView({ state, race }: { state: GameState; race: Race }) {
               const margin = Math.max(...d) - [...d].sort((a, b) => b - a)[1]!;
               if (ec) {
                 return (
-                  <div key={id} className={`wtile mini ${margin < 0.04 ? 'tossup' : ''}`} title={`${districtName(state, id)}: you ${(d[0]! * 100).toFixed(0)}%, ${last(race.candidates[1]!.name)} ${(d[1]! * 100).toFixed(0)}% · ${Math.round(state.opinion[id]!.rec * 100)}% know you`} style={{ borderColor: CAND_COLORS[lead], background: `color-mix(in srgb, ${CAND_COLORS[lead]} ${Math.round(Math.min(70, 8 + margin * 300))}%, var(--bg2))` }}>
+                  <div key={id} className={`wtile mini ${margin < 0.04 ? 'tossup' : ''}`} title={`${districtName(state, id)}: you ${(d[0]! * 100).toFixed(0)}%, ${last(race.candidates[1]!.name)} ${(d[1]! * 100).toFixed(0)}% · ${Math.round(state.opinion[id]!.rec * 100)}% know you`} style={{ ...tilePos(id), borderColor: CAND_COLORS[lead], background: `color-mix(in srgb, ${CAND_COLORS[lead]} ${Math.round(Math.min(45, 6 + margin * 260))}%, var(--panel))` }}>
                     <strong>{postal(id)}</strong>
                     <span>{evOf(state, id)}</span>
                   </div>
                 );
               }
               return (
-                <div key={id} className="wtile" style={{ borderColor: CAND_COLORS[lead], background: `color-mix(in srgb, ${CAND_COLORS[lead]} ${Math.round(10 + margin * 120)}%, var(--bg2))` }}>
+                <div key={id} className="wtile" style={{ borderColor: CAND_COLORS[lead], background: `color-mix(in srgb, ${CAND_COLORS[lead]} ${Math.round(6 + margin * 100)}%, var(--panel))` }}>
                   <strong>{districtName(state, id)}</strong>
                   <div className="wtile-big">{(d[0]! * 100).toFixed(0)}%</div>
                   <div className="small">{lead === 0 ? 'You lead' : `${race.candidates[lead]!.name.split(' ').pop()} leads`}</div>

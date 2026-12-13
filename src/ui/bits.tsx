@@ -7,6 +7,7 @@ import type { GroupId, IndicatorId } from '../world/types';
 
 export const money = (k: number) => {
   const a = Math.abs(k);
+  if (a < 0.5) return '$0';
   const body = a >= 1e9 ? `${(a / 1e9).toFixed(a >= 1e10 ? 1 : 2)}T` : a >= 1e6 ? `${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2)}B` : a >= 1000 ? `${(a / 1000).toFixed(a >= 100000 ? 0 : a >= 10000 ? 1 : 2)}M` : `${Math.round(a)}k`;
   return `${k < 0 ? '−' : ''}$${body}`;
 };
@@ -35,7 +36,7 @@ export function WhipBar({ rows, expected, you, total, need }: { rows: { member: 
     <div className={`whip ${wide ? 'wide' : ''}`}>
       <div className="whip-seats">
         {sorted.map((r) => (
-          <span key={r.member.id} className={`seat s-${leanClass(r.p)}`} style={wide ? { flex: r.member.seats, width: 'auto', borderRadius: 7 } : weighted ? { width: 8 + r.member.seats * 1.6, borderRadius: 7 } : undefined}
+          <span key={r.member.id} className={`seat s-${leanClass(r.p)}`} style={wide ? { flex: r.member.seats, width: 'auto' } : weighted ? { width: 8 + r.member.seats * 1.6 } : undefined}
             title={`${r.member.name}${weighted ? `, ${r.member.seats} seats` : ''}: ${leanWord(r.p)} (${Math.round(r.p * 100)}%)`} />
         ))}
         {you && <span className="seat s-you" title="You" />}

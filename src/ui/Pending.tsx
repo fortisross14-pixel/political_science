@@ -63,9 +63,14 @@ function Choice({ state, eyebrow, headline, line, options, onPick }: {
   options: { label: string; line: string; extra?: React.ReactNode }[]; onPick: (i: number) => void;
 }) {
   const first = useRef<HTMLButtonElement>(null);
+  const [picked, setPicked] = useState<number>();
+  // The tick lands in the box before the memo leaves the desk.
   const pick = (i: number) => {
+    if (picked !== undefined) return;
     play('click');
-    onPick(i);
+    if (document.documentElement.classList.contains('reduce-motion')) return onPick(i);
+    setPicked(i);
+    setTimeout(() => { setPicked(undefined); onPick(i); }, 260);
   };
   useEffect(() => {
     first.current?.focus();
@@ -79,12 +84,16 @@ function Choice({ state, eyebrow, headline, line, options, onPick }: {
   return (
     <div className="modal-back">
       <div className="modal pop-in" role="dialog" aria-modal="true">
-        <div className="eyebrow">{formatDay(state.day)} · {eyebrow}</div>
+        <div className="memo-head">
+          <span>Memorandum for {state.player.name}</span>
+          <span>{formatDay(state.day)}</span>
+        </div>
+        <div className="memo-re"><span className="memo-tag">Decision</span> {eyebrow}</div>
         <h2 className="headline">{headline}</h2>
         <p>{line}</p>
-        <div className="options">
+        <div className={`options ${picked !== undefined ? 'decided' : ''}`}>
           {options.map((o, i) => (
-            <button key={i} ref={i === 0 ? first : undefined} className="option" onClick={() => pick(i)}>
+            <button key={i} ref={i === 0 ? first : undefined} className={`option ${picked === i ? 'picked' : ''}`} onClick={() => pick(i)}>
               <div className="option-top"><strong>{o.label}</strong><kbd>{i + 1}</kbd></div>
               <span>{o.line}</span>
               {o.extra}

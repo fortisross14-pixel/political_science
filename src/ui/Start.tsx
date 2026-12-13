@@ -159,7 +159,7 @@ export function Start({ onStart }: { onStart: (s: GameState) => void }) {
             </div>
           </div>
           <button className="btn primary big" disabled={!name.trim()} onClick={() => onStart(newGame({ name: name.trim(), party, placeId: place.id, districtId, seat }))}>
-            Take the oath →
+            Take the oath
           </button>
         </section>
       </div>

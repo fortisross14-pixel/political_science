@@ -5,7 +5,7 @@ import { placeDef } from '../world/places';
 import type { GameState } from '../engine/types';
 import { play } from './audio';
 import type { Update } from './Game';
-import { CAND_COLORS, EvBar, postal } from './views/Campaign';
+import { CAND_COLORS, EvBar, postal, tilePos } from './views/Campaign';
 
 const STEP_MS = 1400;
 
@@ -93,7 +93,7 @@ export function NightModal({ state, update }: { state: GameState; update: Update
               const can = night.tokens > 0 && k < 1;
               const sh = shownShares(night, w);
               return (
-                <button key={w.id} disabled={!can} className={`wtile mini ${called !== undefined ? 'called' : ''} ${night.mobilized.includes(w.id) ? 'sent' : ''}`} title={`${districtName(state, w.id)} · ${evOf(state, w.id)} electoral votes · ${k <= 0 ? 'not counting yet' : `${Math.round(k * 100)}% counted, you ${(sh[0]! * 100).toFixed(0)}%`}${can ? ' · click to send volunteers' : ''}`} style={{ borderColor: called !== undefined ? CAND_COLORS[called] : undefined, background: called !== undefined ? `color-mix(in srgb, ${CAND_COLORS[called]} 55%, var(--bg2))` : k > 0 ? `color-mix(in srgb, ${CAND_COLORS[sh[0]! >= sh[1]! ? 0 : 1]} ${Math.round(8 + k * 18)}%, var(--bg2))` : undefined }} onClick={() => { play('click'); update(nightMobilize(state, w.id)); }}>
+                <button key={w.id} disabled={!can} className={`wtile mini ${called !== undefined ? 'called solid' : ''} ${night.mobilized.includes(w.id) ? 'sent' : ''}`} title={`${districtName(state, w.id)} · ${evOf(state, w.id)} electoral votes · ${k <= 0 ? 'not counting yet' : `${Math.round(k * 100)}% counted, you ${(sh[0]! * 100).toFixed(0)}%`}${can ? ' · click to send volunteers' : ''}`} style={{ ...tilePos(w.id), borderColor: called !== undefined ? CAND_COLORS[called] : undefined, background: called !== undefined ? CAND_COLORS[called] : k > 0 ? `color-mix(in srgb, ${CAND_COLORS[sh[0]! >= sh[1]! ? 0 : 1]} ${Math.round(8 + k * 18)}%, var(--panel))` : undefined }} onClick={() => { play('click'); update(nightMobilize(state, w.id)); }}>
                   <strong>{postal(w.id)}</strong>
                   <span>{k <= 0 ? '·' : called !== undefined ? evOf(state, w.id) : `${(sh[0]! * 100).toFixed(0)}%`}</span>
                 </button>
@@ -134,12 +134,12 @@ function Needle({ value }: { value: number }) {
   return (
     <div className="needle">
       <svg viewBox="0 0 120 70">
-        <path d="M10 62 A50 50 0 0 1 60 12" fill="none" stroke="#7a3936" strokeWidth="10" />
-        <path d="M60 12 A50 50 0 0 1 110 62" fill="none" stroke="#2f6b52" strokeWidth="10" />
-        <g style={{ transform: `rotate(${-90 + value * 180}deg)`, transformOrigin: '60px 62px', transition: 'transform 700ms cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+        <path d="M10 62 A50 50 0 0 1 60 12" fill="none" stroke={CAND_COLORS[1]} strokeWidth="10" />
+        <path d="M60 12 A50 50 0 0 1 110 62" fill="none" stroke={CAND_COLORS[0]} strokeWidth="10" />
+        <g style={{ transform: `rotate(${-90 + value * 180}deg)`, transformOrigin: '60px 62px', transition: 'transform 500ms ease-out' }}>
           <line x1="60" y1="62" x2="60" y2="18" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" />
         </g>
-        <circle cx="60" cy="62" r="5" fill="var(--gold)" />
+        <circle cx="60" cy="62" r="5" fill="var(--ink)" />
       </svg>
       <div className="needle-label">{value > 0.995 ? 'You win' : value < 0.005 ? 'You lose' : `${Math.round(value * 100)}% you win`}</div>
     </div>

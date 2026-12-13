@@ -242,6 +242,29 @@ judged on approval, district by district, so the record is the campaign.
 - Feel: tweened numbers, a seat-by-seat vote reveal with a stamped result, sound, reduced
   motion option (vendored game-dev skills in `.claude/skills/`).
 
+### The look: "The Official Record"
+
+The game is paper on the office-holder's desk: forms, memos, ballots and rubber stamps.
+All of it lives in `src/ui/styles.css`; the colours are variables at the top of that file.
+
+- **Colours:** white paper on a grey-green desk, black ink, ballpoint blue for everything
+  the player marks or owns, rubber-stamp red for bad news and opponents, green ink for good
+  news, highlighter yellow for a number that just changed. No rounded corners anywhere.
+- **Type:** Besley (a sturdy slab) for titles, big figures and stamps; Public Sans (the
+  typeface of U.S. government forms) for everything else. Both ship with the game in
+  `src/ui/fonts/`, so nothing is loaded from another site.
+- **Layout:** a letterhead with a double rule, a row of form boxes for the figures, folder
+  tabs down the left, sheets of paper in the middle.
+- **Dials** are ballot questions: an oval per option. The law today is filled in black, your
+  choice fills in pen blue, a change on its way has a dashed oval.
+- **Decisions** arrive as a memo addressed to you, with tick boxes. The tick is drawn before
+  the memo leaves.
+- **Results** are rubber-stamped (PASSED, FAILED, the legacy grade).
+- **Elections:** you are pen blue, the main opponent stamp red. The 50 states and D.C. are
+  laid out as a tile map, roughly where they sit in the country.
+- **Motion** is quick and quiet (about 120–260 ms, no bounce) and all of it switches off
+  with "Reduce motion" or the system setting.
+
 ---
 
 ## 10. Build plan
