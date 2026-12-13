@@ -356,11 +356,162 @@ export const STATE_LEVERS: Lever[] = [
   ], 1),
 ];
 
-export const leversOf = (place: PlaceDef): Lever[] => (place.level === 'state' ? STATE_LEVERS : LEVERS);
-export const areasOf = (place: PlaceDef) => (place.level === 'state' ? STATE_AREAS : AREAS);
+// ---------- the nation's dials ----------
+
+export const NATION_AREAS: { id: AreaId; name: string; line: string }[] = [
+  { id: 'taxes', name: 'Taxes & trade', line: 'Income tax, corporate tax, tariffs.' },
+  { id: 'safety', name: 'Defense & the world', line: 'The military, alliances, the border.' },
+  { id: 'health', name: 'Health', line: 'Medicare, Medicaid, and who is covered.' },
+  { id: 'social', name: 'Work & retirement', line: 'Social Security, wages, immigration.' },
+  { id: 'housing', name: 'Housing', line: 'What Washington can do about the cost of a home.' },
+  { id: 'education', name: 'Education & science', line: 'Schools, college, research.' },
+  { id: 'parks', name: 'Public lands', line: 'National parks and federal land.' },
+  { id: 'streets', name: 'Infrastructure', line: 'Roads, bridges, rail.' },
+  { id: 'economy', name: 'Economy', line: 'Rules, industry, what is legal.' },
+  { id: 'environment', name: 'Energy & climate', line: 'Where the country’s power comes from.' },
+  { id: 'civic', name: 'Government', line: 'Voting, openness, money for the states.' },
+];
+
+const FED_RATES = [6, 8, 10, 12, 14, 16, 19];
+
+export const NATION_LEVERS: Lever[] = [
+  // ---------- taxes & trade ----------
+  slider('n-income', 'taxes', 'Federal income tax', 'What the average household pays on what it earns.',
+    FED_RATES.map((r, i) => ({ label: `${r}%`, set: { taxIncome: r }, econ: lerp(1, -1, i / 6) })),
+    3, { purse: true, hint: 'The government’s main source of money. Every step is felt in every paycheck and, slowly, in the economy.' }),
+  choice('n-incomeShape', 'taxes', 'Who pays', 'How the income tax is shared.', [
+    { label: 'Flatter', econ: 0.8, rev: -150, appeal: { affluent: 3, business: 2, workers: -1.5 } },
+    { label: 'As it is', econ: 0 },
+    { label: 'Tax the rich', note: 'Higher rates at the top, and a tax on great fortunes.', econ: -0.9, rev: 350, ind: { economy: -1 }, appeal: { affluent: -5, business: -3, workers: 2, young: 1 } },
+  ], 1, { purse: true }),
+  slider('n-corporate', 'taxes', 'Corporate tax', 'The tax on company profits.',
+    [0.5, 0.75, 1, 1.25, 1.5].map((r, i) => ({ label: ['Very low', 'Low', 'Standard', 'High', 'Very high'][i]!, set: { taxBusiness: r }, econ: lerp(1, -1, i / 4) })),
+    2, { purse: true, hint: 'Companies can book profits abroad. Raise it and some will.' }),
+  choice('n-tariffs', 'taxes', 'Trade', 'Taxes on what the country imports.', [
+    { label: 'Free trade', econ: 0.6, rev: 60, ind: { economy: 2, standing: 3 }, appeal: { business: 2, workers: -1.5 } },
+    { label: 'Targeted tariffs', econ: 0, rev: 250 },
+    { label: 'Tariffs on everything', note: 'Money for the Treasury and for some factories. Prices rise, and trading partners hit back.', econ: -0.4, rev: 900, ind: { economy: -3, standing: -6 }, appeal: { business: -3, workers: 1.5, middle: -1.5 } },
+  ], 1, { purse: true }),
+
+  // ---------- defense & the world ----------
+  funding('n-defense', 'safety', 'police', 'Defense funding', 'The armed forces, veterans, intelligence.', { soc: [-0.7, 0.7], hint: 'Strength abroad, and one of the two biggest things the government buys.' }),
+  choice('n-posture', 'safety', 'Foreign policy', 'How the country deals with the rest of the world.', [
+    { label: 'America first', note: 'Fewer commitments. Allies start making other plans.', soc: 0.6, cost: -200, ind: { standing: -8 }, appeal: { workers: 1 } },
+    { label: 'Lead the alliances', soc: 0, ind: { standing: 4 } },
+    { label: 'Confront rivals everywhere', note: 'Bases, sanctions and aid on every front.', soc: 0.3, cost: 350, ind: { standing: 2, safety: -1 }, appeal: { young: -1.5 } },
+  ], 1),
+  choice('n-border', 'safety', 'The border', 'How the border is run.', [
+    { label: 'Fast lanes to asylum and work', soc: -0.9, ind: { economy: 1.5, cohesion: -1 }, set: { demand: 0.2 } },
+    { label: 'Orderly and enforced', soc: 0.1, cost: 60 },
+    { label: 'Wall and mass deportation', note: 'Popular with some, brutal for others, and farms and builders lose workers.', soc: 1, cost: 300, ind: { economy: -2.5, cohesion: -4, standing: -2 }, set: { demand: -0.3 }, appeal: { business: -2 } },
+  ], 1),
+  choice('n-guns', 'safety', 'Gun laws', 'Federal rules on firearms.', [
+    { label: 'Loosen federal rules', soc: 1 },
+    { label: 'Background checks', soc: 0, ind: { safety: 0.5 } },
+    { label: 'Ban assault weapons', soc: -1, ind: { safety: 1.5 } },
+  ], 1),
+
+  // ---------- health ----------
+  funding('n-health', 'health', 'health', 'Medicare & Medicaid funding', 'Health care for the old and the poor.', { econ: [0.8, -0.8], appeal: { seniors: [-5, -2.5, 0, 1.5, 2.5] } }),
+  choice('n-coverage', 'health', 'Health coverage', 'Who the government makes sure is insured.', [
+    { label: 'Repeal the subsidies', econ: 0.9, cost: -250, ind: { health: -5, safetyNet: -3 }, appeal: { workers: -3 } },
+    { label: 'Subsidized private plans', econ: 0 },
+    { label: 'A public option', econ: -0.6, cost: 350, ind: { health: 5, safetyNet: 2 }, appeal: { workers: 2, business: -1 } },
+    { label: 'Medicare for all', note: 'Everyone is covered and private insurance ends. The biggest change to the budget in a century.', econ: -1, cost: 1800, ind: { health: 11, safetyNet: 5, economy: -1 }, appeal: { workers: 4, young: 2, business: -3, affluent: -2 } },
+  ], 1),
+  choice('n-abortion', 'health', 'Abortion law', 'What federal law says.', [
+    { label: 'A national ban', soc: 1, ind: { health: -2, cohesion: -3 }, appeal: { young: -3 } },
+    { label: 'Leave it to the states', soc: 0.2 },
+    { label: 'A national right', soc: -0.8, ind: { cohesion: -1 } },
+  ], 1),
+
+  // ---------- work & retirement ----------
+  funding('n-social', 'social', 'social', 'Social Security & welfare funding', 'Pensions, disability, food aid, child credits.', { econ: [0.9, -0.9], appeal: { seniors: [-6, -3, 0, 2, 3] }, hint: 'The biggest line in the budget, and the one retirees watch.' }),
+  choice('n-retirement', 'social', 'Retirement age', 'When people may claim Social Security.', [
+    { label: 'Raise it to 70', note: 'Saves a fortune. Nothing angers retirees and near-retirees more.', econ: 0.8, cost: -450, appeal: { seniors: -6, workers: -3, middle: -2 } },
+    { label: 'Keep it at 67', econ: 0 },
+    { label: 'Lower it to 65', econ: -0.8, cost: 400, appeal: { seniors: 3, workers: 2 } },
+  ], 1),
+  choice('n-minWage', 'social', 'Federal minimum wage', 'The lowest legal wage anywhere in the country.', [
+    { label: '$7.25', econ: 0.8 },
+    { label: '$12', econ: -0.1, ind: { economy: -0.8, safetyNet: 2 }, appeal: { workers: 2, business: -1.5 } },
+    { label: '$17', econ: -0.9, ind: { economy: -2.5, safetyNet: 5 }, appeal: { workers: 4, young: 2, business: -4 } },
+  ], 0),
+  choice('n-immigration', 'social', 'Legal immigration', 'How many people may come to live and work.', [
+    { label: 'Cut it in half', soc: 0.9, ind: { economy: -2 }, set: { demand: -0.3 }, appeal: { business: -2 } },
+    { label: 'About a million a year', soc: 0 },
+    { label: 'Open the doors wider', soc: -0.8, ind: { economy: 2.5, cohesion: -1.5 }, set: { demand: 0.4 }, appeal: { business: 2 } },
+  ], 1, { hint: 'More workers grow the economy. More people need more homes.' }),
+
+  // ---------- housing ----------
+  funding('n-housing', 'housing', 'housing', 'Housing funding', 'Vouchers, public housing, tax credits for builders.', { econ: [0.8, -0.8] }),
+  choice('n-zoning', 'housing', 'Federal housing push', 'How hard Washington leans on towns to build.', [
+    { label: 'Stay out of it', set: { build: -1 }, appeal: { owners: 0.5 } },
+    { label: 'Grants for towns that build', set: { build: 0 }, cost: 30 },
+    { label: 'No highway money without new homes', note: 'Towns that block housing lose federal road funds.', set: { build: 1 }, appeal: { owners: -2, renters: 2, business: 1 } },
+  ], 0, { hint: 'Zoning is local. The only lever a president has is money.' }),
+
+  // ---------- education & science ----------
+  funding('n-schools', 'education', 'schools', 'Education funding', 'Federal aid to schools in poor districts.', { econ: [0.5, -0.5] }),
+  funding('n-science', 'education', 'culture', 'Science & research funding', 'Laboratories, medical research, space.', { econ: [0.4, -0.4], ind: { economy: [-3, -1.5, 0, 1.5, 3], standing: [-2, -1, 0, 1, 2] } }),
+  choice('n-college', 'education', 'College', 'Who pays for it.', [
+    { label: 'Loans only', econ: 0.8 },
+    { label: 'Grants and cheap loans', econ: 0, cost: 60, appeal: { young: 1 } },
+    { label: 'Free public college', econ: -0.9, cost: 280, ind: { schools: 3, economy: 1 }, appeal: { young: 5, middle: 1.5, affluent: -1 } },
+  ], 1),
+
+  // ---------- public lands ----------
+  funding('n-parks', 'parks', 'parks', 'Public lands funding', 'National parks, forests, wildlife.', { econ: [0.4, -0.4] }),
+
+  // ---------- infrastructure ----------
+  funding('n-roads', 'streets', 'roads', 'Infrastructure funding', 'Highways, bridges, ports, water, broadband.', { econ: [0.3, -0.3] }),
+  funding('n-transit', 'streets', 'transit', 'Rail & transit funding', 'Passenger rail and city transit.', { econ: [0.7, -0.7], soc: [0.3, -0.3] }),
+
+  // ---------- economy ----------
+  slider('n-regulation', 'economy', 'Regulation', 'Rules on banks, workplaces, products and pollution.',
+    ['Strict rules', 'Careful', 'Standard', 'Light touch', 'Hands off'].map((label, i) => ({
+      label, econ: lerp(-1, 1, i / 4),
+      ind: { economy: [-5, -2.5, 0, 2.5, 5][i]!, environment: [4, 2, 0, -2.5, -5][i]!, safetyNet: [2, 1, 0, -1, -2][i]! },
+      appeal: { business: [-4, -2, 0, 2, 4][i]! },
+    })), 2, { hint: 'Looser rules grow the economy and cost you air, water and worker protections.' }),
+  funding('n-industry', 'economy', 'econ', 'Industrial policy funding', 'Subsidies for factories, chips and energy.', { business: [-2, -1, 0, 1, 1.5], appeal: { workers: [-1.5, -0.8, 0, 0.8, 1.5] } }),
+  choice('n-cannabis', 'economy', 'Cannabis', 'What federal law says.', [
+    { label: 'Illegal', soc: 0.9 },
+    { label: 'Leave it to the states', soc: 0 },
+    { label: 'Legal and taxed', soc: -0.8, rev: 40, appeal: { young: 2, seniors: -1.5 } },
+  ], 0),
+
+  // ---------- energy & climate ----------
+  slider('n-energy', 'environment', 'Energy policy', 'Where the country’s power comes from.', [
+    { label: 'Drill everywhere', soc: 0.7, ind: { economy: 2, environment: -5 } },
+    { label: 'All of the above', soc: 0.1 },
+    { label: 'Clean energy subsidies', soc: -0.5, cost: 150, ind: { environment: 6, economy: 0.5 }, appeal: { young: 1.5 } },
+    { label: 'Carbon tax and a 2040 deadline', note: 'The fastest way to cut emissions, and a tax everyone pays at the pump.', soc: -0.9, rev: 300, ind: { environment: 12, economy: -4, standing: 2 }, appeal: { business: -4, young: 3, middle: -2, workers: -2 } },
+  ], 1),
+
+  // ---------- government ----------
+  slider('n-stateAid', 'civic', 'Aid to the states', 'Money Washington sends to governors.',
+    ['Almost none', 'Thin', 'Standard', 'Generous', 'Lavish'].map((label, i) => ({
+      label, cost: [100, 300, 500, 700, 950][i]!, econ: lerp(0.6, -0.6, i / 4),
+      ind: { roads: [-3, -1.5, 0, 1.5, 3][i]!, schools: [-2, -1, 0, 1, 2][i]!, trust: [-1.5, -0.8, 0, 0.8, 1.2][i]! },
+    })), 2, { purse: true, hint: 'Governors spend it on schools and roads. Every governor wants more.' }),
+  choice('n-voting', 'civic', 'Voting rules', 'Federal rules for elections.', [
+    { label: 'Strict ID nationwide', soc: 0.9, ind: { trust: -2, cohesion: -2 } },
+    { label: 'Leave it to the states', soc: 0 },
+    { label: 'A national voting rights law', soc: -0.9, cost: 5, ind: { trust: 2 } },
+  ], 1),
+  choice('n-open', 'civic', 'Open government', 'How much the public may see.', [
+    { label: 'Closed doors', ind: { trust: -6 } },
+    { label: 'Standard' },
+    { label: 'Open books', note: 'Visitor logs, contracts and tax returns, all public.', cost: 2, ind: { trust: 7 } },
+  ], 1),
+];
+
+export const leversOf = (place: PlaceDef): Lever[] => (place.level === 'nation' ? NATION_LEVERS : place.level === 'state' ? STATE_LEVERS : LEVERS);
+export const areasOf = (place: PlaceDef) => (place.level === 'nation' ? NATION_AREAS : place.level === 'state' ? STATE_AREAS : AREAS);
 
 export const leverDef = (id: string): Lever => {
-  const l = LEVERS.find((x) => x.id === id) ?? STATE_LEVERS.find((x) => x.id === id);
+  const l = LEVERS.find((x) => x.id === id) ?? STATE_LEVERS.find((x) => x.id === id) ?? NATION_LEVERS.find((x) => x.id === id);
   if (!l) throw new Error(`Unknown dial ${id}`);
   return l;
 };

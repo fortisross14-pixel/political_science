@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PLACES, placeDef, statePlace, STATES } from '../world/places';
+import { nationPlace, PLACES, placeDef, statePlace, STATES } from '../world/places';
 import { GROUP_IDS, INDICATOR_IDS } from '../world/groups';
-import { drivers, finances, newCity, shares, tickCity } from '../world/model';
+import { debtRatio, drivers, finances, newCity, shares, tickCity } from '../world/model';
 import { chamber, councilForecast, support } from '../world/politics';
-import { answerOpening, chooseDebate, nightAdvance } from './campaign';
+import { answerOpening, chooseDebate, decided, electoral, nightAdvance, raceIntention } from './campaign';
+import { careerLegacy, officeScore } from './legacy';
+import { appoint, competenceRange, postsOf, teamExtra } from './team';
 import { formatDay, nextMeeting } from './calendar';
 import { castVotes, changeError, chooseEventOption, continueSim, decree, dismissNotice, districtView, newGame, propose, scheduleAction, signOrVeto, takeOffice } from './sim';
 import type { GameState, Vote } from './types';
@@ -259,7 +261,9 @@ describe('the state level', () => {
     expect(s.city.settings.propertyTax).toBeUndefined();
     s = run(s, (st) => st.day > 365 * 2.5);
     expect(Number.isFinite(s.stats.approval)).toBe(true);
-    expect(s.career.target).toBe('');
+    expect(s.career.target).toBe('usa');
+    expect(s.career.mayorYear).toBe(2032);
+    expect(s.career.record).toHaveLength(1);
   });
 
   it('a mayor can campaign statewide', () => {
@@ -271,5 +275,147 @@ describe('the state level', () => {
       expect(sawStateRace).toBe(true);
       expect(['oakmont', 'state-GA']).toContain(s.placeId);
     }
+  });
+});
+
+describe('the presidency', () => {
+  const president = (seed = 1) => newGame({ name: 'Pres', party: 'D', placeId: 'usa', districtId: 'us-oh', seat: 'mayor', seed });
+
+  it('starts with Congress in six caucuses, 51 states and a budget deep in the red', () => {
+    const s = president();
+    const p = nationPlace();
+    expect(s.members).toHaveLength(6);
+    expect(chamber(s).total).toBe(535);
+    expect(p.districts).toHaveLength(51);
+    expect(p.districts.reduce((a, d) => a + (d.ev ?? 0), 0)).toBe(538);
+    const f = finances(p, s.city, drivers(s.city.settings));
+    expect(f.interest).toBeGreaterThan(0.15 * f.revenue);
+    expect(f.balance / f.revenue).toBeLessThan(-0.2);
+    expect(s.career.target).toBe('');
+    expect(s.team && Object.keys(s.team.posts)).toHaveLength(6);
+  });
+
+  it('runs a term hands-off: the debt grows and the country goes on', () => {
+    const s0 = president();
+    const s = run(s0, (st) => st.day > 365 * 1.7);
+    for (const g of GROUP_IDS) expect(Number.isFinite(s.politics.approval[g])).toBe(true);
+    expect(debtRatio(s.city)).toBeGreaterThan(debtRatio(s0.city) + 0.2);
+    console.log({ approval: s.stats.approval.toFixed(0), debt: debtRatio(s.city).toFixed(2), economy: s.city.ind.economy.toFixed(0), standing: s.city.ind.standing.toFixed(0) });
+  });
+
+  it('is elected by electoral votes, and leaves after two terms', () => {
+    let s = president(3);
+    const busy: Play = (st) => (st.action || !st.race ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : 'rally', { districtId: st.race.districts[(st.day * 7) % st.race.districts.length] }));
+    s = run(s, (st) => st.career.history.length > 0 && !st.pending, busy);
+    const h = s.career.history[0]!;
+    expect(h.year).toBe(2028);
+    expect(h.ev).toBeGreaterThanOrEqual(0);
+    expect(h.ev! >= 270).toBe(h.result === 'won');
+    if (h.result === 'won') {
+      expect(s.term.number).toBe(2);
+      s = run(s, (st) => st.day > 365 * 6.5, busy);
+      expect(s.gameOver).toMatch(/Two terms|removed/);
+    } else expect(s.gameOver).toBeDefined();
+  });
+
+  it('a governor can run for president and move to the White House', () => {
+    let s = newGame({ name: 'Gov', party: 'R', placeId: 'state-GA', districtId: 'ga-suburbs', seat: 'mayor', seed: 5 });
+    expect(s.career.target).toBe('usa');
+    let sawRace = false;
+    const busy: Play = (st) => (st.action || !st.race ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : 'rally', { districtId: st.race.districts[(st.day * 7) % st.race.districts.length] }));
+    s = run(s, (st) => {
+      if (st.race?.ec) {
+        sawRace = true;
+        const e = electoral(st, st.race);
+        expect(e.ev.reduce((a, b) => a + b, 0)).toBe(538);
+        expect(e.need).toBe(270);
+      }
+      return st.career.history.some((h) => h.year === 2028) && !st.pending && !st.career.elect;
+    }, busy, { runForMayor: true });
+    expect(sawRace).toBe(true);
+    expect(s.gameOver).toBeUndefined();
+    expect(['state-GA', 'usa']).toContain(s.placeId);
+    // And the move itself.
+    const won = takeOffice({ ...s, pending: undefined, waiting: [], race: undefined, career: { ...s.career, elect: 'usa' } });
+    expect(won.placeId).toBe('usa');
+    expect(won.player.districtId).toBe('us-ga');
+    expect(won.members).toHaveLength(6);
+    expect(careerLegacy(won).offices.length).toBeGreaterThanOrEqual(2);
+    expect(careerLegacy(won).rank).toBeGreaterThanOrEqual(1);
+  });
+
+  it('a U.S. senator sits in Congress and answers to one state', () => {
+    let s = newGame({ name: 'Sen', party: 'R', placeId: 'usa', districtId: 'us-tx', seat: 'council', seed: 8 });
+    expect(chamber(s).total).toBe(535);
+    s = run(s, (st) => st.day > 300);
+    expect(s.proposals.some((p) => p.playerVote)).toBe(true);
+    expect(Number.isFinite(s.stats.approval)).toBe(true);
+  });
+});
+
+describe('appointees and legacy', () => {
+  it('better people get better results; the legislature can refuse a pick', () => {
+    let s = newGame({ name: 'M', party: 'D', placeId: 'ashford-heights', districtId: 'fairview', seat: 'mayor', seed: 12 });
+    expect(postsOf(placeDef(s.placeId))).toHaveLength(5);
+    const before = teamExtra(s).safety ?? 0;
+    const best = [...s.team!.shortlist.safety!].sort((a, b) => b.competence - a.competence)[0]!;
+    expect(competenceRange(best)[0]).toBeLessThanOrEqual(best.competence);
+    s = appoint(s, 'safety', best.id);
+    expect(s.team!.posts.safety!.name).toBe(best.name);
+    expect(teamExtra(s).safety).toBe((best.competence - 3) * 2);
+    expect(s.stats.pc).toBe(30);
+    expect(typeof before).toBe('number');
+    // An angry legislature rejects nominees above the local level.
+    let g = newGame({ name: 'G', party: 'D', placeId: 'state-VT', districtId: 'vt-south', seat: 'mayor', seed: 12 });
+    g = { ...g, politics: { ...g.politics, anger: 75 } };
+    let refused = 0;
+    for (let i = 0; i < 3 && g.team!.shortlist.health!.length; i++) {
+      const pick = g.team!.shortlist.health![0]!;
+      const held = g.team!.posts.health?.name;
+      g = appoint({ ...g, stats: { ...g.stats, pc: 50 } }, 'health', pick.id);
+      if (g.team!.posts.health?.name === held) refused++;
+    }
+    expect(refused).toBeGreaterThan(0);
+  });
+
+  it('every office gets a score, and a career adds them up', () => {
+    const m = run(newGame({ name: 'M', party: 'D', placeId: 'maple-hollow', districtId: 'brookside', seat: 'mayor', seed: 4 }), years(1.5));
+    const sc = officeScore(m);
+    expect(sc.score).toBeGreaterThan(0);
+    expect(sc.score).toBeLessThanOrEqual(100);
+    expect(sc.parts.length).toBeGreaterThanOrEqual(5);
+    const c = run(newGame({ name: 'C', party: 'D', placeId: 'maple-hollow', districtId: 'brookside', seat: 'council', seed: 4 }), years(1));
+    expect(officeScore(c).parts).toHaveLength(3);
+    expect(careerLegacy(c).offices).toHaveLength(1);
+    expect(careerLegacy(c).rank).toBeUndefined();
+  });
+});
+
+describe('presidential elections', () => {
+  const president = () => newGame({ name: 'Bot', party: 'D', placeId: 'usa', districtId: nationPlace().districts[0]!.id, seat: 'mayor', seed: 5 });
+
+  it('follow approval without landslides: 44% loses, 56% wins, neither sweeps the map', () => {
+    let g = president();
+    for (let i = 0; i < 20000 && !g.race; i++) g = g.pending?.kind === 'event' ? chooseEventOption(g, 1) : step(g);
+    const at = (approval: number) => {
+      const t = structuredClone(g);
+      for (const k of GROUP_IDS) t.politics.approval[k] = approval;
+      return { vote: decided(raceIntention(t, t.race!))[0]!, ev: electoral(t, t.race!).ev[0]! };
+    };
+    const low = at(44);
+    const high = at(56);
+    expect(low.ev).toBeLessThan(270);
+    expect(high.ev).toBeGreaterThanOrEqual(270);
+    expect(low.vote).toBeGreaterThan(0.42);
+    expect(high.vote).toBeLessThan(0.6);
+    expect(low.ev).toBeGreaterThan(60);
+    expect(high.ev).toBeLessThan(480);
+  });
+
+  it('a spending-cut deal on the debt ceiling does not erase the debt', () => {
+    const g = president();
+    const s = chooseEventOption({ ...g, pending: { kind: 'event', eventId: 'n-debt-ceiling' } }, 0);
+    expect(s.city.reserve).toBeLessThan(0);
+    expect(debtRatio(s.city)).toBeGreaterThan(5);
   });
 });

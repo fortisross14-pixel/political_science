@@ -3,7 +3,7 @@ import { formatDay } from '../../engine/calendar';
 import { districtName } from '../../engine/campaign';
 import { actionError, pendingProposals, proposalTitle, scheduleAction, sponsorName, TUNING, whip } from '../../engine/sim';
 import { placeOf } from '../../engine/core';
-import { bodyName, isState } from '../../world/places';
+import { cap, isNation, isState, theBody, unitName } from '../../world/places';
 import type { GameState, Member } from '../../engine/types';
 import { leanWord, WhipBar } from '../bits';
 import type { Update } from '../Game';
@@ -19,7 +19,6 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
   const pol = state.politics;
   const mayor = state.seat === 'mayor';
   const place = placeOf(state);
-  const body = bodyName(place);
   const st = isState(place);
   const mood = pol.anger >= TUNING.angerRemoval ? 'Moving to remove you' : pol.anger >= TUNING.angerCensure ? 'Censured you' : pol.anger >= TUNING.angerWarn ? 'Openly hostile' : pol.anger >= 20 ? 'Irritated' : 'Calm';
 
@@ -28,7 +27,7 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
       {mayor && (
         <section className="panel anger-panel">
           <div>
-            <div className="eyebrow">The {body}’s patience</div>
+            <div className="eyebrow">{cap(theBody(place))}’s patience</div>
             <h2 className={pol.anger >= TUNING.angerWarn ? 'bad-text' : ''}>{mood}</h2>
             <p className="muted small">Decrees and vetoes raise it; time cools it. {pol.decrees} decree{pol.decrees === 1 ? '' : 's'}, {pol.vetoes} veto{pol.vetoes === 1 ? '' : 'es'} so far.</p>
           </div>
@@ -43,7 +42,7 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
 
       <section className="panel">
         <h2>On the agenda</h2>
-        {!open.length && <p className="muted">Nothing is before the {body}. {mayor ? 'Send a change from Policies.' : 'Sponsor a change from Policies.'}</p>}
+        {!open.length && <p className="muted">Nothing is before {theBody(place)}. {mayor ? 'Send a change from Policies.' : 'Sponsor a change from Policies.'}</p>}
         {open.map((p) => {
           const w = whip(state, p);
           return (
@@ -80,7 +79,7 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
         <section className="panel">
           <h2>Members</h2>
           <table className="tbl">
-            <thead><tr><th>{st ? 'Delegation leader' : 'Member'}</th><th>{st ? 'Region' : 'District'}</th>{st && <th>Seats</th>}<th>Leans</th><th>With you</th><th>Deals</th><th /></tr></thead>
+            <thead><tr><th>{isNation(place) ? 'Caucus leader' : st ? 'Delegation leader' : 'Member'}</th><th>{isNation(place) ? 'Caucus' : cap(unitName(place))}</th>{st && <th>Seats</th>}<th>Leans</th><th>With you</th><th>Deals</th><th /></tr></thead>
             <tbody>
               {state.members.map((m) => (
                 <tr key={m.id}>

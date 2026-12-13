@@ -15,7 +15,12 @@ export function loadGame(): GameState | undefined {
     const raw = localStorage.getItem(KEY);
     if (!raw) return undefined;
     const s = JSON.parse(raw) as GameState;
-    return s.version === 2 ? s : undefined;
+    if (s.version !== 2) return undefined;
+    // Careers saved before appointees and legacy existed.
+    s.career.record ??= [];
+    s.career.target ??= '';
+    for (const m of s.members) m.seats ??= 1;
+    return s;
   } catch {
     return undefined;
   }

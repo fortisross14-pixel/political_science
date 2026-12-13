@@ -3,7 +3,7 @@
 import type { DistrictDef, GroupId, IndicatorId, PlaceDef } from './types';
 
 const ind = (economy: number, safety: number, health: number, schools: number, roads: number, parks: number, transit: number, environment: number, safetyNet: number, cohesion: number, trust: number): Record<IndicatorId, number> =>
-  ({ economy, safety, health, schools, roads, parks, transit, environment, safetyNet, cohesion, trust });
+  ({ economy, safety, health, schools, roads, parks, transit, environment, safetyNet, cohesion, trust, standing: 50 });
 const mix = (workers: number, middle: number, affluent: number, seniors: number, young: number, business: number): Record<GroupId, number> =>
   ({ workers, middle, affluent, seniors, young, business });
 /** How far each region's politics sit from the state's. */

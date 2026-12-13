@@ -1,11 +1,10 @@
 # Political Science (working title)
 
 A political career game set in the United States. Start as a council member, govern well and
-campaign well, and climb: mayor, then state office, governor and the presidency (the last
-three are designed, not built yet). Every place is a living system you steer with policy
-dials, answerable to its people and its council.
+campaign well, and climb: mayor, governor, president. Every place is a living system you
+steer with policy dials, answerable to its people and its lawmakers.
 
-Laptop only, one month per turn.
+Laptop only. Time runs day by day; Continue runs until something needs you.
 
 - [Design: the game we're building](docs/DESIGN.md)
 
@@ -21,6 +20,11 @@ every change, then running for the top job) or start as mayor.
 **M7 adds the state level:** all five states are playable as state senator or governor, with
 32 state dials (income tax, Medicaid, school aid, housing law, energy...), a legislature that
 votes by seats, and a ladder from mayor to governor.
+
+**M8 adds the presidency:** the United States is playable as president or U.S. senator, with
+30 national dials, Congress as six caucuses, a national debt, the 50 states and the Electoral
+College. Governors can run for president. Every executive now names a team of appointees, and
+every office is graded for its legacy. See the requirements check at the end of the design.
 
 Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
 

@@ -41,8 +41,8 @@ export interface Request {
   id: number;
   group?: GroupId;
   memberId?: string;
-  /** State level: the request comes from the mayor of this town. */
-  town?: string;
+  /** Who is asking, when it is not simply the group or the member: a mayor, a governor. */
+  who?: string;
   leverId: string;
   from: number;
   to: number;
@@ -107,6 +107,9 @@ export interface Fx {
   cost?: number;
   anger?: number;
   special?: 'emTax' | 'emCut' | 'borrow';
+  /** About one of your appointees: let them go, or change how loyal they are. */
+  fire?: boolean;
+  loyalty?: number;
   followUp?: { eventId: string; inDays: number };
 }
 
@@ -117,8 +120,8 @@ export interface EventDef {
   line: string;
   weight: number;
   seat: Seat | 'any';
-  /** Which level it belongs to: towns and cities (default), states, or both. */
-  level?: 'local' | 'state' | 'any';
+  /** Which level it belongs to: towns and cities (default), states, the nation, states and nation, or all. */
+  level?: 'local' | 'state' | 'nation' | 'upper' | 'any';
   /** Only in places with one of these tags. */
   tags?: string[];
   chainOnly?: boolean;
@@ -139,7 +142,7 @@ export interface Stats {
 
 export type Pending =
   | { kind: 'meeting'; uids: number[] }
-  | { kind: 'event'; eventId: string; memberId?: string; group?: GroupId }
+  | { kind: 'event'; eventId: string; memberId?: string; group?: GroupId; post?: PostId }
   | { kind: 'sign'; uid: number }
   | { kind: 'opening' }
   | { kind: 'debate' }
@@ -163,6 +166,8 @@ export interface Politics {
   vetoes: number;
   requests: Request[];
   nextRequest: number;
+  /** Nation: how many debt milestones have been passed. */
+  debtStep?: number;
   /** Decrees a court may strike down. */
   suits: { day: number; leverId: string; back: number }[];
 }
@@ -188,6 +193,8 @@ export interface Race {
   electionDay: number;
   debateDay?: number;
   candidates: Candidate[];
+  /** Decided by electoral votes, state by state. */
+  ec?: boolean;
   polls: { day: number; shares: number[] }[];
   tokens: number;
   log: { day: number; text: string }[];
@@ -210,13 +217,45 @@ export interface Night {
 }
 
 export interface Career {
-  history: { year: number; office: Seat; result: 'won' | 'lost'; share: number }[];
+  history: { year: number; office: Seat; result: 'won' | 'lost'; share: number; ev?: number; title?: string }[];
+  /** Where things stood when you took your current office. */
+  base?: { day: number; ind: Record<IndicatorId, number>; price: number; reserve: number; debt: number };
+  /** Offices you have left, and how each was judged. */
+  record: OfficeRecord[];
   /** The year of the next higher office you could run for, and the place it governs. */
   mayorYear: number;
   target: string;
   mayorRetires?: boolean;
   /** Set to the place you will govern when you have won and wait for 1 January. */
   elect?: string;
+}
+
+export type PostId = 'safety' | 'health' | 'works' | 'education' | 'economy' | 'world';
+
+export interface Appointee {
+  id: string;
+  name: string;
+  /** 1..5. Before hiring you only see a range. */
+  competence: number;
+  /** 0..1: low loyalty walks out. */
+  loyalty: number;
+  /** 0..1, hidden: how likely a scandal is. */
+  scandal: number;
+  since: number;
+}
+
+export interface Team {
+  posts: Partial<Record<PostId, Appointee>>;
+  shortlist: Partial<Record<PostId, Appointee[]>>;
+}
+
+export interface OfficeRecord {
+  title: string;
+  from: number;
+  to: number;
+  approval: number;
+  score: number;
+  grade: string;
 }
 
 export interface GameState {
@@ -249,5 +288,7 @@ export interface GameState {
   race?: Race;
   night?: Night;
   career: Career;
+  /** Your appointees, when you hold executive office. */
+  team?: Team;
   gameOver?: string;
 }

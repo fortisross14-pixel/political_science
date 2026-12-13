@@ -1,11 +1,11 @@
 // Election night: districts report in waves, the needle swings, and you spend your volunteer teams.
 import { useEffect, useRef, useState } from 'react';
-import { counted, districtCalled, districtName, nightAdvance, nightMobilize, nightTotals, shownShares } from '../engine/campaign';
+import { counted, districtCalled, districtName, evOf, nightAdvance, nightMobilize, nightTotals, shownShares } from '../engine/campaign';
 import { placeDef } from '../world/places';
 import type { GameState } from '../engine/types';
 import { play } from './audio';
 import type { Update } from './Game';
-import { CAND_COLORS } from './views/Campaign';
+import { CAND_COLORS, EvBar, postal } from './views/Campaign';
 
 const STEP_MS = 1400;
 
@@ -16,7 +16,8 @@ export function NightModal({ state, update }: { state: GameState; update: Update
   const night = state.night!;
   const race = state.race!;
   const place = placeDef(race.placeId);
-  const { reported, current, needle } = nightTotals(state);
+  const { reported, current, needle, ev, need } = nightTotals(state);
+  const last = (n: string) => n.split(' ').pop()!;
   const clock = 20 * 60 + night.step * 30;
   const hour = Math.floor(clock / 60) % 24;
   const time = `${hour % 12 === 0 ? 12 : hour % 12}:${String(clock % 60).padStart(2, '0')} ${hour >= 12 ? 'pm' : 'am'}`;
@@ -53,7 +54,7 @@ export function NightModal({ state, update }: { state: GameState; update: Update
         <div className="modal night-final pop-in" role="dialog" aria-modal="true">
           <div className="eyebrow">Election night · final</div>
           <div className={`stamp big ${won ? 'passed' : 'failed'}`}>{won ? 'YOU WIN' : 'DEFEATED'}</div>
-          <h2>{(h.share * 100).toFixed(1)}% of the vote</h2>
+          <h2>{h.ev !== undefined ? `${h.ev} electoral votes · ` : ''}{(h.share * 100).toFixed(1)}% of the vote</h2>
           <p className="muted">{final.inbox[0]?.line}</p>
           <button autoFocus className="btn primary big" onClick={() => update(final)}>Continue</button>
         </div>
@@ -72,6 +73,7 @@ export function NightModal({ state, update }: { state: GameState; update: Update
           </div>
           <Needle value={needle} />
         </div>
+        {ev && <EvBar ev={ev} need={need} names={race.candidates.map((c) => (c.player ? 'You' : last(c.name)))} />}
         <div className="night-totals">
           {race.candidates.map((c, i) => (
             <div key={c.id} className="tot">
@@ -83,10 +85,20 @@ export function NightModal({ state, update }: { state: GameState; update: Update
             </div>
           ))}
         </div>
-        <div className="wardmap night-map">
+        <div className={`wardmap ${ev ? 'compact' : 'night-map'}`}>
           {night.districts.map((w) => {
             const k = counted(night, w);
             const called = districtCalled(night, w);
+            if (ev) {
+              const can = night.tokens > 0 && k < 1;
+              const sh = shownShares(night, w);
+              return (
+                <button key={w.id} disabled={!can} className={`wtile mini ${called !== undefined ? 'called' : ''} ${night.mobilized.includes(w.id) ? 'sent' : ''}`} title={`${districtName(state, w.id)} · ${evOf(state, w.id)} electoral votes · ${k <= 0 ? 'not counting yet' : `${Math.round(k * 100)}% counted, you ${(sh[0]! * 100).toFixed(0)}%`}${can ? ' · click to send volunteers' : ''}`} style={{ borderColor: called !== undefined ? CAND_COLORS[called] : undefined, background: called !== undefined ? `color-mix(in srgb, ${CAND_COLORS[called]} 55%, var(--bg2))` : k > 0 ? `color-mix(in srgb, ${CAND_COLORS[sh[0]! >= sh[1]! ? 0 : 1]} ${Math.round(8 + k * 18)}%, var(--bg2))` : undefined }} onClick={() => { play('click'); update(nightMobilize(state, w.id)); }}>
+                  <strong>{postal(w.id)}</strong>
+                  <span>{k <= 0 ? '·' : called !== undefined ? evOf(state, w.id) : `${(sh[0]! * 100).toFixed(0)}%`}</span>
+                </button>
+              );
+            }
             return (
               <div key={w.id} className={`wtile ${called !== undefined ? 'called' : ''}`} style={{ borderColor: called !== undefined ? CAND_COLORS[called] : undefined }}>
                 <strong>{districtName(state, w.id)}</strong>
@@ -107,7 +119,7 @@ export function NightModal({ state, update }: { state: GameState; update: Update
           })}
         </div>
         <div className="modal-foot">
-          <span className="muted">{night.tokens} volunteer team{night.tokens === 1 ? '' : 's'} left. They help most where little is counted yet.</span>
+          <span className="muted">{night.tokens} volunteer team{night.tokens === 1 ? '' : 's'} left. {ev ? 'Click a state still counting to send one. ' : ''}They help most where little is counted yet.</span>
           <div className="row-gap">
             <button className="btn" onClick={() => setAuto(!auto)}>{auto ? 'Pause' : 'Auto'}</button>
             <button autoFocus className="btn primary big" onClick={advance}>Next half hour</button>

@@ -9,7 +9,7 @@ import type { GameState, Proposal, Vote } from '../engine/types';
 import { GROUP_IDS } from '../world/groups';
 import { leverDef } from '../world/levers';
 import { chamber, support } from '../world/politics';
-import { bodyName, isState, placeDef, unitName } from '../world/places';
+import { cap, isState, placeDef, theBody, unitName } from '../world/places';
 import { play } from './audio';
 import { FxChips, pct, ViewTag, WhipBar } from './bits';
 import type { Update } from './Game';
@@ -38,7 +38,7 @@ export function PendingModal({ state, update }: { state: GameState; update: Upda
         <Choice state={state} eyebrow={`The race for ${up.title.toLowerCase()}${up.id !== place.id ? ` of ${up.name}` : ''} · November ${state.career.mayorYear}`}
           headline={retires ? `${up.mayor.name} won’t run again` : `${up.mayor.name} wants another term`}
           line={retires ? 'The seat is open. Others are already calling donors. If you run and lose, you keep the job you have.' : 'Beating an incumbent is hard: everyone knows them. If you run and lose, you keep the job you have.'}
-          options={[{ label: `Run for ${up.title.toLowerCase()}`, line: up.id !== place.id ? `A statewide campaign, while you still run ${place.name}.` : 'Campaign until November while still doing your job.' }, { label: 'Not this time', line: 'Stay where you are. You can still file until 1 June.' }]}
+          options={[{ label: `Run for ${up.title.toLowerCase()}`, line: up.id !== place.id ? `A ${up.level === 'nation' ? 'national' : 'statewide'} campaign, while you still ${state.seat === 'mayor' ? 'run' : 'serve'} ${place.name}.` : 'Campaign until November while still doing your job.' }, { label: 'Not this time', line: 'Stay where you are. You can still file until 1 June.' }]}
           onPick={(i) => update(answerOpening(state, i === 0))} />
       );
     }
@@ -113,7 +113,7 @@ function Sign({ state, update, uid }: { state: GameState; update: Update; uid: n
   const l = leverDef(p.leverId);
   return (
     <Choice state={state} eyebrow="On your desk" headline={proposalTitle(p)}
-      line={`${sponsorName(state, p.sponsor)} got it through the ${bodyName(placeOf(state))} ${yes}–${p.result?.no ?? 0}. ${pct(share)} of ${placeOf(state).name} is in favor. ${l.options[p.to]!.note ?? l.hint ?? ''}`}
+      line={`${sponsorName(state, p.sponsor)} got it through ${theBody(placeOf(state))} ${yes}–${p.result?.no ?? 0}. ${pct(share)} of ${placeOf(state).name} is in favor. ${l.options[p.to]!.note ?? l.hint ?? ''}`}
       options={[
         { label: 'Sign it', line: 'It takes effect. The sponsor will remember.' },
         { label: 'Veto', line: yes >= need ? `They have ${yes} votes: enough to override you.` : `It dies: an override needs ${need} votes and they have ${yes}. They will resent it.` },
@@ -132,7 +132,7 @@ function Meeting({ state, update, uids }: { state: GameState; update: Update; ui
   return (
     <div className="modal-back">
       <div className="modal wide pop-in" role="dialog" aria-modal="true">
-        <div className="eyebrow">{formatDay(state.day)} · {isState(placeOf(state)) ? 'The legislature in session' : 'Council meeting, 7 pm'}</div>
+        <div className="eyebrow">{formatDay(state.day)} · {isState(placeOf(state)) ? `${cap(theBody(placeOf(state)))} in session` : 'Council meeting, 7 pm'}</div>
         <h2>{council ? 'Tonight’s votes' : 'Your proposal comes to a vote'}</h2>
         <div className="votes">
           {props.map((p) => <VoteRow key={p.uid} state={state} p={p} vote={votes[p.uid]} setVote={(v) => { play('click'); setVotes({ ...votes, [p.uid]: v }); }} />)}

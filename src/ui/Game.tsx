@@ -5,9 +5,10 @@ import { districtName } from '../engine/campaign';
 import { placeOf } from '../engine/core';
 import { reelectionChance, takeOffice, TUNING, upcoming } from '../engine/sim';
 import type { GameState } from '../engine/types';
-import { drivers, finances } from '../world/model';
-import { bodyName, isState, memberTitle, placeDef, stateDef, unitName } from '../world/places';
+import { debtRatio, drivers, finances } from '../world/model';
+import { bodyName, cap, isNation, isState, memberTitle, placeDef, placeWord, stateDef, unitName } from '../world/places';
 import { AnimatedStat, money } from './bits';
+import { LegacyCard } from './Legacy';
 import { PendingModal } from './Pending';
 import type { Settings, Speed } from './settings';
 import { ActionsView } from './views/Actions';
@@ -18,9 +19,10 @@ import { CouncilView } from './views/Council';
 import { InboxView } from './views/Inbox';
 import { PeopleView } from './views/People';
 import { PoliciesView } from './views/Policies';
+import { TeamView } from './views/Team';
 
 export type Update = (s: GameState) => void;
-type Tab = 'inbox' | 'policies' | 'city' | 'people' | 'council' | 'campaign' | 'actions' | 'calendar';
+type Tab = 'inbox' | 'policies' | 'city' | 'people' | 'council' | 'campaign' | 'actions' | 'calendar' | 'team' | 'legacy';
 
 const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'inbox', name: 'Inbox', key: '1' },
@@ -31,6 +33,8 @@ const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'campaign', name: 'Campaign', key: '6' },
   { id: 'actions', name: 'Actions', key: '7' },
   { id: 'calendar', name: 'Calendar', key: '8' },
+  { id: 'team', name: 'Team', key: '9' },
+  { id: 'legacy', name: 'Legacy', key: '0' },
 ];
 
 interface Props {
@@ -52,11 +56,11 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
     const onKey = (e: KeyboardEvent) => {
       if (state.pending || ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
       const t = TABS.find((x) => x.key === e.key);
-      if (t) setTab(t.id);
+      if (t && (t.id !== 'team' || state.team)) setTab(t.id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state.pending]);
+  }, [state.pending, state.team]);
 
   const place = placeOf(state);
   const mayor = state.seat === 'mayor';
@@ -70,8 +74,10 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   const blocked = !!state.pending || !!state.gameOver || !!state.career.elect;
   const st = isState(place);
   const body = bodyName(place);
-  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-  const tabs = TABS.map((t) => (t.id === 'city' && st ? { ...t, name: 'State' } : t.id === 'council' ? { ...t, name: cap(body) } : t));
+  const nation = isNation(place);
+  const tabs = TABS.filter((t) => t.id !== 'team' || state.team).map((t) => (t.id === 'city' ? { ...t, name: placeWord(place) } : t.id === 'council' ? { ...t, name: cap(body) } : t));
+  const shown: Tab = tab === 'team' && !state.team ? 'inbox' : tab;
+  const vacant = state.team ? Object.values(state.team.posts).filter((a) => !a).length : 0;
   const won = state.career.elect ? placeDef(state.career.elect) : undefined;
   const agenda = state.proposals.filter((p) => p.status === 'pending').length;
 
@@ -79,7 +85,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
     <div className={`game ${running ? 'is-running' : ''}`}>
       <header className="topbar">
         <div className="brand">
-          <div className="brand-name">{st ? `State of ${place.name}` : `${place.name}, ${stateDef(place.state).id}`}</div>
+          <div className="brand-name">{nation ? 'The United States' : st ? `State of ${place.name}` : `${place.name}, ${stateDef(place.state).id}`}</div>
           <div className="brand-role">{state.player.name} · {mayor ? place.title : `${memberTitle(place)}, ${districtName(state, state.player.districtId)}`}</div>
         </div>
         <div className="clock">
@@ -105,10 +111,14 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         {mayor ? (
           <>
             <AnimatedStat label={`${cap(body)} anger`} value={pol.anger} format={(v) => v.toFixed(0)} meter tone={pol.anger >= TUNING.angerCensure ? 'bad' : undefined} quiet={running} step={2} />
-            <AnimatedStat label={`Reserve · ${fin.balance >= 0 ? '+' : '−'}${money(Math.abs(fin.balance)).slice(1)}/yr`} value={state.city.reserve} format={money} tone={state.city.reserve < 0 ? 'bad' : undefined} quiet step={1e12} />
+            {nation ? (
+              <AnimatedStat label={`Debt · ${fin.balance >= 0 ? '−' : '+'}$${money(Math.abs(fin.balance)).slice(1)}/yr`} value={-state.city.reserve} format={money} tone={debtRatio(state.city) > state.city.s0.debt + 0.6 ? 'bad' : undefined} quiet step={1e15} />
+            ) : (
+              <AnimatedStat label={`Reserve · ${fin.balance >= 0 ? '+' : '−'}${money(Math.abs(fin.balance)).slice(1)}/yr`} value={state.city.reserve} format={money} tone={state.city.reserve < 0 ? 'bad' : undefined} quiet step={1e12} />
+            )}
           </>
         ) : (
-          <AnimatedStat label={st ? 'Known statewide' : 'Known citywide'} value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} step={1} />
+          <AnimatedStat label={nation ? 'Known nationally' : st ? 'Known statewide' : 'Known citywide'} value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} step={1} />
         )}
         <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} step={2} />
         <AnimatedStat label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} step={3} />
@@ -118,12 +128,13 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
 
       <nav className="sidenav">
         {tabs.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+          <button key={t.id} className={shown === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <span>{t.name}</span>
             {t.id === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
             {t.id === 'council' && agenda > 0 && <span className="badge">{agenda}</span>}
             {t.id === 'policies' && pol.requests.length > 0 && <span className="badge ask">{pol.requests.length}</span>}
             {t.id === 'campaign' && state.race && <span className="badge live">LIVE</span>}
+            {t.id === 'team' && vacant > 0 && <span className="badge ask">{vacant}</span>}
             <kbd>{t.key}</kbd>
           </button>
         ))}
@@ -133,14 +144,23 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </nav>
 
       <main className="main">
-        {tab === 'inbox' && <InboxView state={state} update={update} />}
-        {tab === 'policies' && <PoliciesView state={state} update={update} />}
-        {tab === 'city' && <CityView state={state} />}
-        {tab === 'people' && <PeopleView state={state} />}
-        {tab === 'council' && <CouncilView state={state} update={update} />}
-        {tab === 'campaign' && <CampaignView state={state} />}
-        {tab === 'actions' && <ActionsView state={state} update={update} />}
-        {tab === 'calendar' && <CalendarView state={state} />}
+        {shown === 'inbox' && <InboxView state={state} update={update} />}
+        {shown === 'policies' && <PoliciesView state={state} update={update} />}
+        {shown === 'city' && <CityView state={state} />}
+        {shown === 'people' && <PeopleView state={state} />}
+        {shown === 'council' && <CouncilView state={state} update={update} />}
+        {shown === 'campaign' && <CampaignView state={state} />}
+        {shown === 'actions' && <ActionsView state={state} update={update} />}
+        {shown === 'calendar' && <CalendarView state={state} />}
+        {shown === 'team' && state.team && <TeamView state={state} update={update} />}
+        {shown === 'legacy' && (
+          <section className="panel legacy-panel">
+            <div className="eyebrow">If you left office today</div>
+            <h2>How you will be remembered</h2>
+            <p className="muted">Judged on what changed while you held the job, not only on whether you kept it.</p>
+            <LegacyCard state={state} />
+          </section>
+        )}
       </main>
 
       <aside className="rail">
@@ -171,7 +191,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
           })}
         </section>
         <section>
-          <h3>{place.name}</h3>
+          <h3>{cap(place.name)}</h3>
           <div className="mini"><span>Home prices</span><b>{state.city.price.toFixed(0)}</b></div>
           <div className="mini"><span>Economy</span><b>{state.city.ind.economy.toFixed(0)}</b></div>
           <div className="mini"><span>Safety</span><b>{state.city.ind.safety.toFixed(0)}</b></div>
@@ -186,7 +206,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             <div className="eyebrow">Chapter complete</div>
             <h2 className="headline">{won.title}-elect of {won.name}</h2>
             <p className="lead">From {mayor ? `${place.title.toLowerCase()} of ${place.name}` : `a seat for ${districtName(state, state.player.districtId)}`} to {won.title.toLowerCase()} of {won.name}.</p>
-            <p className="muted">{won.id === place.id ? 'On 1 January the dials are yours: propose, decree, sign or veto.' : `On 1 January you leave ${place.name} behind. A whole state, new dials, and a ${bodyName(won)} of ${won.districts.reduce((a, d) => a + (d.seats ?? 1), 0)} seats.`}</p>
+            <p className="muted">{won.id === place.id ? 'On 1 January the dials are yours: propose, decree, sign or veto.' : `On 1 January you leave ${place.name} behind. ${isNation(won) ? 'The whole country' : 'A whole state'}, new dials, and a ${bodyName(won)} of ${(won.caucuses ?? won.districts).reduce((a, d) => a + (d.seats ?? 1), 0)} seats.`}</p>
             <div className="row-gap">
               <button autoFocus className="btn primary big" onClick={() => update(takeOffice(state))}>Take the oath →</button>
             </div>
@@ -199,6 +219,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             <div className="eyebrow">Career over · {formatDay(state.day)}</div>
             <h2 className="headline">{state.gameOver}</h2>
             <p className="muted">{state.proposals.filter((p) => p.status === 'passed').length} policy changes took effect on your watch; {pol.decrees} by decree.</p>
+            <LegacyCard state={state} compact />
             <button autoFocus className="btn primary" onClick={onQuit}>Start a new career</button>
           </div>
         </div>

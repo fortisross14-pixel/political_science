@@ -18,9 +18,16 @@ const STATE_FUND_NAMES: Record<FundId, string> = {
   police: 'State police & prisons', fire: 'Emergency management', health: 'Hospitals & public health', social: 'Welfare & child care', housing: 'Housing programs',
   schools: 'School aid', culture: 'Public universities', parks: 'State parks & land', roads: 'Highways & bridges', transit: 'Transit aid', econ: 'Business incentives',
 };
-export const fundCost = (place: PlaceDef) => (place.level === 'state' ? STATE_FUND_COST : FUND_COST);
-export const fundNames = (place: PlaceDef) => (place.level === 'state' ? STATE_FUND_NAMES : FUND_NAMES);
-const locksOf = (place: PlaceDef) => (place.level === 'state' ? (place.locks ?? {}) : stateDef(place.state).locks);
+const NATION_FUND_COST: Record<FundId, number> = { police: 2700, fire: 100, health: 5200, social: 5600, housing: 200, schools: 400, culture: 500, parks: 60, roads: 400, transit: 80, econ: 150 };
+const NATION_FUND_NAMES: Record<FundId, string> = {
+  police: 'Defense', fire: 'Disaster relief', health: 'Medicare & Medicaid', social: 'Social Security & welfare', housing: 'Housing',
+  schools: 'Education', culture: 'Science & research', parks: 'Public lands', roads: 'Infrastructure', transit: 'Rail & transit', econ: 'Industrial policy',
+};
+export const fundCost = (place: PlaceDef) => (place.level === 'nation' ? NATION_FUND_COST : place.level === 'state' ? STATE_FUND_COST : FUND_COST);
+export const fundNames = (place: PlaceDef) => (place.level === 'nation' ? NATION_FUND_NAMES : place.level === 'state' ? STATE_FUND_NAMES : FUND_NAMES);
+const locksOf = (place: PlaceDef) => (place.level ? (place.locks ?? {}) : stateDef(place.state).locks);
+/** The nation borrows: debt as a multiple of a year's revenue (0 for anyone with money in the bank). */
+export const debtRatio = (city: City) => (city.s0.rev > 0 ? Math.max(0, -city.reserve) / city.s0.rev : 0);
 
 export const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const zeros = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
@@ -81,9 +88,11 @@ function rawTargets(place: PlaceDef, city: City, drv: Drivers): Record<Indicator
   const f = (id: FundId) => fundEffect(drv.fund[id]);
   const rentPain = Math.max(0, rentIndex(city, drv) - 100);
   const growth = (city.pop / place.pop - 1) * 100;
+  const nation = place.level === 'nation';
+  const debt = nation ? debtRatio(city) - city.s0.debt : 0;
   return {
-    economy: 0.5 * f('econ') + 0.1 * I.roads + 0.08 * I.schools + 0.08 * I.safety + 0.06 * I.parks + 0.05 * I.transit - 36 * (drv.taxBusiness - 1) - 5 * drv.taxProperty - 1.2 * drv.taxIncome,
-    safety: f('police') + 0.25 * f('fire') + 0.12 * I.economy + 0.1 * I.safetyNet + 0.1 * I.cohesion + 0.05 * I.schools - 0.08 * city.homeless,
+    economy: 0.5 * f('econ') + 0.1 * I.roads + 0.08 * I.schools + 0.08 * I.safety + 0.06 * I.parks + 0.05 * I.transit + 0.05 * I.standing - 36 * (drv.taxBusiness - 1) - 5 * drv.taxProperty - 1.2 * drv.taxIncome - 1.5 * debt,
+    safety: f('police') + 0.25 * f('fire') + 0.12 * I.economy + 0.1 * I.safetyNet + 0.1 * I.cohesion + 0.05 * I.schools + 0.06 * I.standing - 0.08 * city.homeless,
     health: f('health') + 0.25 * f('fire') + 0.1 * I.environment + 0.1 * I.safetyNet,
     schools: f('schools') + 0.15 * f('culture') + 0.05 * I.safetyNet - 0.2 * growth,
     roads: f('roads') - 0.25 * growth,
@@ -92,7 +101,8 @@ function rawTargets(place: PlaceDef, city: City, drv: Drivers): Record<Indicator
     environment: 0.2 * f('parks') + 0.15 * f('transit') - 0.1 * I.economy,
     safetyNet: f('social') + 0.25 * f('housing') + 0.08 * I.economy - 0.12 * rentPain,
     cohesion: 0.15 * f('culture') + 0.12 * I.safetyNet + 0.08 * I.schools + 0.05 * I.trust - 0.15 * rentPain - 0.2 * city.displacement,
-    trust: 0.05 * I.safety + 0.05 * I.roads,
+    trust: 0.05 * I.safety + 0.05 * I.roads - debt,
+    standing: nation ? 0.4 * f('police') + 0.05 * I.economy : 0,
   };
 }
 
@@ -130,7 +140,7 @@ const homelessRaw = (city: City, drv: Drivers) => 0.5 * rentIndex(city, drv) - 0
 const displacementOf = (city: City, drv: Drivers) => clamp((rentIndex(city, drv) - 105 - 6 * drv.inclusion) * 1.2, 0, 100);
 
 export interface Finances {
-  property: number; income: number; sales: number; business: number; other: number; aid: number; revenue: number;
+  property: number; income: number; sales: number; business: number; other: number; aid: number; revenue: number; interest: number;
   depts: Record<FundId, number>; policies: number; fixed: number; debt: number; spending: number; balance: number;
 }
 
@@ -140,9 +150,9 @@ export function finances(place: PlaceDef, city: City, drv: Drivers): Finances {
   const econ = Math.max(5, city.ind.economy);
   const property = (place.pop * place.value * (city.stock / 100) * (city.price / place.price) * drv.taxProperty) / 100 / 1000;
   const sales = (pop * 20000 * Math.sqrt(econ / 50) * drv.taxSales) / 100 / 1000;
-  const business = (pop * 110 * drv.taxBusiness * (econ / 50)) / 1000;
+  const business = (pop * (place.level === 'nation' ? 1400 : 110) * drv.taxBusiness * (econ / 50)) / 1000;
   const other = (pop * drv.rev) / 1000;
-  const income = place.level === 'state' ? (pop * place.value * (econ / 50) ** 0.7 * drv.taxIncome) / 100 / 1000 : 0;
+  const income = place.level ? (pop * place.value * (econ / 50) ** 0.7 * drv.taxIncome) / 100 / 1000 : 0;
   const aid = (pop * (place.aid ?? stateDef(place.state).aid)) / 1000;
   const revenue = property + income + sales + business + other + aid;
   const depts = {} as Record<FundId, number>;
@@ -152,8 +162,10 @@ export function finances(place: PlaceDef, city: City, drv: Drivers): Finances {
     deptTotal += depts[f];
   }
   const policies = (pop * drv.cost) / 1000;
-  const spending = deptTotal + policies + city.fixed + city.debt;
-  return { property, income, sales, business, other, aid, revenue, depts, policies, fixed: city.fixed, debt: city.debt, spending, balance: revenue - spending };
+  // Only the nation runs on borrowed money year after year; it pays interest on what it owes.
+  const interest = place.level === 'nation' ? Math.max(0, -city.reserve) * 0.035 : 0;
+  const spending = deptTotal + policies + city.fixed + city.debt + interest;
+  return { property, income, sales, business, other, aid, revenue, interest, depts, policies, fixed: city.fixed, debt: city.debt, spending, balance: revenue - spending };
 }
 
 /** Where a group stands on the two axes in this place. */
@@ -199,21 +211,23 @@ export function newCity(place: PlaceDef): City {
     reserve: 0, fixed: 0, debt: 0, costScale: 1,
     mood: Object.fromEntries(GROUP_IDS.map((g) => [g, place.moods?.[g] ?? place.mood])) as Record<GroupId, number>,
     raw0: zeros(GROUP_IDS),
-    s0: { ind: { ...place.ind }, price: place.price, taxProperty: drv.taxProperty, taxIncome: drv.taxIncome, rent: 0, demandDrv: drv.demand, d0: 0, hraw: 0 },
+    s0: { ind: { ...place.ind }, price: place.price, taxProperty: drv.taxProperty, taxIncome: drv.taxIncome, rev: 0, debt: 0, rent: 0, demandDrv: drv.demand, d0: 0, hraw: 0 },
     churn: 0, years: 0,
   };
   city.s0.rent = rentIndex(city, drv);
   city.s0.d0 = city.demand;
   city.displacement = displacementOf(city, drv);
   city.s0.hraw = homelessRaw(city, drv);
-  const raw = rawTargets(place, city, drv);
-  for (const i of INDICATOR_IDS) city.off[i] = place.ind[i] - raw[i] - drv.ind[i];
   // Money: fixed costs are 12% of revenue; department costs are scaled so the budget starts as the place says.
   const f = finances(place, city, drv);
   city.fixed = 0.12 * f.revenue;
   const deptRaw = f.spending - f.policies;
   city.costScale = Math.max(0.2, (f.revenue * (1 - place.balance) - city.fixed - f.policies) / deptRaw);
   city.reserve = place.reserve * f.revenue;
+  city.s0.rev = f.revenue;
+  city.s0.debt = debtRatio(city);
+  const raw = rawTargets(place, city, drv);
+  for (const i of INDICATOR_IDS) city.off[i] = place.ind[i] - raw[i] - drv.ind[i];
   for (const g of GROUP_IDS) city.raw0[g] = rawMood(place, city, drv, g);
   return city;
 }
@@ -260,7 +274,7 @@ export function shares(place: PlaceDef, city: City): Record<GroupId, number> {
 }
 
 export function districtShares(place: PlaceDef, city: City, districtId: string): Record<GroupId, number> {
-  const d = place.districts.find((x) => x.id === districtId)!;
+  const d = place.districts.find((x) => x.id === districtId) ?? place.caucuses!.find((x) => x.id === districtId)!;
   const raw = GROUP_IDS.map((g) => place.shares[g] * (d.skew[g] ?? 1) * city.shift[g]);
   const sum = raw.reduce((a, b) => a + b, 0);
   return Object.fromEntries(GROUP_IDS.map((g, i) => [g, raw[i]! / sum])) as Record<GroupId, number>;

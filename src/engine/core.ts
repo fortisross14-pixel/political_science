@@ -47,7 +47,7 @@ export function approvalOf(state: GameState, sh: Record<GroupId, number>): numbe
 /** The place a district or region belongs to: your own, or the one you are running to lead. */
 export function ownerOf(state: GameState, districtId: string): PlaceDef {
   const own = placeOf(state);
-  if (own.districts.some((d) => d.id === districtId) || !state.career.target) return own;
+  if (own.districts.some((d) => d.id === districtId) || own.caucuses?.some((d) => d.id === districtId) || !state.career.target) return own;
   return placeDef(state.career.target);
 }
 

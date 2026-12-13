@@ -1,4 +1,5 @@
 // Five states and eleven places. States are real; towns, cities and people are fictional.
+import { NATION } from './nation';
 import { STATE_PLACES } from './statehouses';
 import type { DistrictDef, GroupId, IndicatorId, PlaceDef, StateDef } from './types';
 
@@ -40,7 +41,7 @@ export const STATES: StateDef[] = [
 
 type Ind = Record<IndicatorId, number>;
 const ind = (economy: number, safety: number, health: number, schools: number, roads: number, parks: number, transit: number, environment: number, safetyNet: number, cohesion: number, trust: number): Ind =>
-  ({ economy, safety, health, schools, roads, parks, transit, environment, safetyNet, cohesion, trust });
+  ({ economy, safety, health, schools, roads, parks, transit, environment, safetyNet, cohesion, trust, standing: 50 });
 const mix = (workers: number, middle: number, affluent: number, seniors: number, young: number, business: number): Record<GroupId, number> =>
   ({ workers, middle, affluent, seniors, young, business });
 const d = (name: string, weight: number, skew: Partial<Record<GroupId, number>>, member: string): DistrictDef =>
@@ -281,16 +282,26 @@ export const PLACES: PlaceDef[] = [
 ];
 
 export const placeDef = (id: string): PlaceDef => {
-  const p = PLACES.find((x) => x.id === id) ?? STATE_PLACES.find((x) => x.id === id);
+  const p = PLACES.find((x) => x.id === id) ?? STATE_PLACES.find((x) => x.id === id) ?? (id === NATION.id ? NATION : undefined);
   if (!p) throw new Error(`Unknown place ${id}`);
   return p;
 };
 export const stateDef = (id: string): StateDef => STATES.find((s) => s.id === id)!;
 /** The state as a place you can govern. */
 export const statePlace = (stateId: string): PlaceDef => STATE_PLACES.find((x) => x.state === stateId)!;
-export const isState = (p: PlaceDef) => p.level === 'state';
-/** Words that differ between a town and a state. */
-export const bodyName = (p: PlaceDef) => (isState(p) ? 'legislature' : 'council');
-export const memberTitle = (p: PlaceDef) => (isState(p) ? 'Senator' : 'Council Member');
-export const unitName = (p: PlaceDef) => (isState(p) ? 'region' : 'district');
-export const hallName = (p: PlaceDef) => (isState(p) ? 'the Capitol' : 'City Hall');
+export const nationPlace = (): PlaceDef => NATION;
+export type Tier = 'local' | 'state' | 'nation';
+export const tierOf = (p: PlaceDef): Tier => p.level ?? 'local';
+/** Bigger than a town: a state or the nation. */
+export const isState = (p: PlaceDef) => !!p.level;
+export const isNation = (p: PlaceDef) => p.level === 'nation';
+const word = (p: PlaceDef, local: string, state: string, nation: string) => (p.level === 'nation' ? nation : p.level === 'state' ? state : local);
+/** Words that differ between a town, a state and the nation. */
+export const bodyName = (p: PlaceDef) => word(p, 'council', 'legislature', 'Congress');
+/** With its article: "the council", "the legislature", "Congress". */
+export const theBody = (p: PlaceDef) => (p.level === 'nation' ? 'Congress' : `the ${bodyName(p)}`);
+export const memberTitle = (p: PlaceDef) => word(p, 'Council Member', 'Senator', 'Senator');
+export const unitName = (p: PlaceDef) => word(p, 'district', 'region', 'state');
+export const hallName = (p: PlaceDef) => word(p, 'City Hall', 'the Capitol', 'the White House');
+export const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+export const placeWord = (p: PlaceDef) => word(p, 'City', 'State', 'Nation');

@@ -360,7 +360,7 @@ export const EVENTS: EventDef[] = [
 
   // ---------- in the legislature ----------
   {
-    id: 'l-bridge', seat: 'council', level: 'state', weight: 2.5, title: 'A bridge for your region', headline: 'On the repair list, or off it',
+    id: 'l-bridge', seat: 'council', level: 'upper', weight: 2.5, title: 'A bridge for your region', headline: 'On the repair list, or off it',
     line: 'The transportation budget is being written. The bridge in {district} is on the bubble.',
     options: [
       { label: 'Fight for it', line: 'Spend capital with the committee.', fx: { pc: -12, groups: { all: 2 } } },
@@ -368,7 +368,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'l-leader', seat: 'council', level: 'state', weight: 2, title: 'A word from leadership', headline: 'The majority leader wants your vote',
+    id: 'l-leader', seat: 'council', level: 'upper', weight: 2, title: 'A word from leadership', headline: 'The majority leader wants your vote',
     line: 'On the next bill, whatever you think of it.',
     options: [
       { label: 'Fall in line', line: 'Leadership remembers its friends.', fx: { pc: 12, integrity: -1 } },
@@ -376,7 +376,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'l-townhall', seat: 'council', level: 'state', weight: 2, title: 'An angry town hall', headline: 'Three hundred people, one microphone',
+    id: 'l-townhall', seat: 'council', level: 'upper', weight: 2, title: 'An angry town hall', headline: 'Three hundred people, one microphone',
     line: 'They came to {district} to shout about taxes, and you are the one in the room.',
     options: [
       { label: 'Stay until the last question', line: 'Four hours. They respect it.', fx: { groups: { all: 1.5 }, energy: -12 } },
@@ -384,7 +384,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'l-lobbyist', seat: 'council', level: 'state', weight: 1.5, title: 'A lobbyist’s dinner', headline: 'Steak, wine, and a check',
+    id: 'l-lobbyist', seat: 'council', level: 'upper', weight: 1.5, title: 'A lobbyist’s dinner', headline: 'Steak, wine, and a check',
     line: 'The utility’s lobbyist would love to get to know you.',
     options: [
       { label: 'Go', line: 'Everyone does.', fx: { funds: 3000, integrity: -3 } },
@@ -392,11 +392,125 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'l-grant', seat: 'council', level: 'state', weight: 2, title: 'A mayor asks for help', headline: 'A state grant, stuck on someone’s desk',
+    id: 'l-grant', seat: 'council', level: 'upper', weight: 2, title: 'A mayor asks for help', headline: 'A state grant, stuck on someone’s desk',
     line: 'A mayor in {district} needs it for a water plant and wants you to make calls.',
     options: [
       { label: 'Make the calls', line: 'Your region notices who delivers.', fx: { pc: -6, groups: { all: 1.2 }, rec: 1 } },
       { label: 'Tell them to wait their turn', line: 'The process is the process.', fx: { groups: { all: -0.5 } } },
+    ],
+  },
+  // ---------- the president's desk ----------
+  {
+    id: 'n-ally', seat: 'mayor', level: 'nation', weight: 1.5, title: 'An ally is attacked', headline: 'Tanks cross a border',
+    line: 'A treaty ally asks for weapons and for you to say, out loud, that America stands with them.', shock: { standing: -3 },
+    options: [
+      { label: 'Send weapons and money', line: 'Allies notice who shows up.', fx: { cost: 60, ind: { standing: 6 }, groups: { young: -1 } } },
+      { label: 'Sanctions and a speech', line: 'Something, short of commitment.', fx: { ind: { standing: 2 } } },
+      { label: 'Stay out of it', line: 'Not our war.', fx: { ind: { standing: -5 }, groups: { workers: 0.5 } } },
+    ],
+  },
+  {
+    id: 'n-attack', seat: 'mayor', level: 'nation', weight: 0.8, title: 'An attack on American soil', headline: 'The country is watching you',
+    line: 'Dozens are dead. The networks have cleared their schedules for your address.', shock: { safety: -4, cohesion: 3 },
+    options: [
+      { label: 'Calm, and a measured response', line: 'Find who did it. Don’t be stampeded.', fx: { groups: { all: 2 }, ind: { standing: 2 } } },
+      { label: 'Strike back hard, now', line: 'Missiles tonight; questions later.', fx: { cost: 120, groups: { all: 1, seniors: 1, young: -1.5 }, ind: { standing: -3, safety: 2 } } },
+    ],
+  },
+  {
+    id: 'n-recession', seat: 'mayor', level: 'nation', weight: 1.2, title: 'The markets are falling', headline: 'Down nine percent in a week',
+    line: 'Layoff announcements have started. Your economists disagree with each other.', shock: { economy: -5 },
+    options: [
+      { label: 'Checks to every household', line: 'Fast, popular, and all of it borrowed.', fx: { cost: 600, ind: { economy: 4 }, groups: { all: 1.5 } } },
+      { label: 'Rescue the banks', line: 'It works. People hate it.', fx: { cost: 300, ind: { economy: 3 }, groups: { workers: -2.5, business: 2 } } },
+      { label: 'Let the Fed handle it', line: 'It is their job, and they are slow.', fx: { ind: { economy: 1 }, groups: { all: -1 } } },
+    ],
+  },
+  {
+    id: 'n-hurricane', seat: 'mayor', level: 'nation', weight: 1.5, title: 'A hurricane hits the Gulf Coast', headline: 'A million without power',
+    line: 'Governors are on the phone asking for a disaster declaration.', shock: { roads: -2 },
+    options: [
+      { label: 'Everything the government has', line: 'Declare it now, go there tomorrow.', fx: { cost: 60, groups: { all: 1.5 }, energy: -10 } },
+      { label: 'Let the states lead', line: 'Washington follows the paperwork.', fx: { cost: 15, groups: { all: -2.5 } } },
+    ],
+  },
+  {
+    id: 'n-virus', seat: 'mayor', level: 'nation', weight: 0.8, title: 'A new virus is spreading', headline: 'Hospitals in six states are full',
+    line: 'Scientists want the country slowed down. Business wants it open.', shock: { health: -4 },
+    options: [
+      { label: 'Restrictions, and pay people to stay home', line: 'Saves lives. Costs a fortune and a season.', fx: { cost: 500, ind: { health: 5, economy: -3 }, groups: { seniors: 2, business: -2.5 } } },
+      { label: 'Protect the vulnerable, keep working', line: 'A middle course.', fx: { cost: 120, ind: { health: 2 } } },
+      { label: 'Keep everything open', line: 'The economy holds. The hospitals don’t.', fx: { ind: { health: -4 }, groups: { seniors: -3.5, business: 1.5 } } },
+    ],
+  },
+  {
+    id: 'n-court', seat: 'mayor', level: 'nation', weight: 0.8, title: 'A Supreme Court seat opens', headline: 'One nomination, forty years',
+    line: 'The Senate must confirm whoever you send.',
+    options: [
+      { label: 'A respected moderate', line: 'Confirmed easily. Your own side shrugs.', fx: { council: 5, groups: { all: 0.5 } } },
+      { label: 'A champion of your side', line: 'Your voters cheer. The other half of Congress goes to war.', fx: { council: -6, anger: 8, rec: 3, groups: { all: 0.8 } } },
+    ],
+  },
+  {
+    id: 'n-shutdown', seat: 'mayor', level: 'nation', weight: 1.2, title: 'A shutdown looms', headline: 'Congress won’t pass the spending bills',
+    line: 'At midnight Friday the government runs out of authority to spend.',
+    options: [
+      { label: 'Cut a deal', line: 'Give something to get something.', fx: { pc: -10, council: 5, anger: -4 } },
+      { label: 'Let it close and blame them', line: 'Parks shut, paychecks stop. Somebody gets blamed.', fx: { groups: { all: -2 }, anger: 6, ind: { economy: -1, trust: -2 } } },
+    ],
+  },
+  {
+    id: 'n-trade', seat: 'mayor', level: 'nation', weight: 1, title: 'A trade fight', headline: 'A rival puts tariffs on American farms',
+    line: 'Soybeans are piling up in silos across the Midwest.',
+    options: [
+      { label: 'Hit back', line: 'Tariffs of your own.', fx: { ind: { economy: -2, standing: -2 }, groups: { workers: 1 } } },
+      { label: 'Negotiate', line: 'Weeks of talks.', fx: { energy: -10, ind: { standing: 2 } } },
+      { label: 'Pay the farmers', line: 'A check to cover their losses.', fx: { cost: 80, groups: { business: 1 } } },
+    ],
+  },
+  {
+    id: 'n-border', seat: 'mayor', level: 'nation', weight: 1, title: 'A surge at the border', headline: '9,000 crossings a day',
+    line: 'Border towns are overwhelmed and the cameras are there.',
+    options: [
+      { label: 'More agents, more judges', line: 'Process people faster.', fx: { cost: 40, groups: { all: 0.5 } } },
+      { label: 'Close the border', line: 'An emergency order.', fx: { ind: { cohesion: -3, standing: -1 }, groups: { seniors: 1.5, young: -2 } } },
+      { label: 'Wait for Congress', line: 'It is their law to fix.', fx: { groups: { all: -1.5 } } },
+    ],
+  },
+  {
+    id: 'n-summit', seat: 'mayor', level: 'nation', weight: 1, title: 'A summit with a rival', headline: 'Two leaders, one table',
+    line: 'They are offering a deal on arms and trade. It is not a great deal.',
+    options: [
+      { label: 'Sign it', line: 'A calmer world, and critics at home.', fx: { ind: { standing: 5 }, pc: -5, groups: { seniors: -0.5 } } },
+      { label: 'Walk out', line: 'Tough, and nothing changes.', fx: { ind: { standing: -2 }, groups: { all: 0.5 } } },
+    ],
+  },
+  {
+    id: 'n-debt-ceiling', seat: 'mayor', level: 'nation', weight: 0, chainOnly: true, title: 'The debt ceiling', headline: 'The Treasury is out of room to borrow',
+    line: 'The debt has grown again. Congress must raise the limit, and wants something for it.',
+    options: [
+      { label: 'Trade it for spending cuts', line: 'Every service loses a step.', fx: { special: 'emCut', council: 4 } },
+      { label: 'Demand a clean raise', line: 'They give in, furious.', fx: { anger: 7 } },
+      { label: 'Go to the brink', line: 'Markets do not enjoy this.', fx: { ind: { economy: -3, standing: -3, trust: -3 }, groups: { all: -1.5 } } },
+    ],
+  },
+
+  // ---------- your own people ----------
+  {
+    id: 'team-scandal', seat: 'mayor', level: 'any', weight: 0, chainOnly: true, title: 'A scandal on your team', headline: '{head} under fire',
+    line: 'Reporters say your {post} steered contracts to friends. It is the lead story.',
+    options: [
+      { label: 'Fire them', line: 'Decisive. The post is empty until you fill it.', fx: { fire: true, integrity: 2, groups: { all: 0.5 } } },
+      { label: 'Order an investigation', line: 'Fair, slow, and the story drags on.', fx: { groups: { all: -1.5 }, pc: -5 } },
+      { label: 'Stand by them', line: 'Loyalty, if they are innocent.', fx: { groups: { all: -3 }, integrity: -4, loyalty: 0.3 } },
+    ],
+  },
+  {
+    id: 'team-quits', seat: 'mayor', level: 'any', weight: 0, chainOnly: true, title: 'A resignation letter', headline: '{head} wants to leave',
+    line: 'Your {post} has an offer elsewhere and feels ignored here.',
+    options: [
+      { label: 'Let them go', line: 'Appoint someone new in Team.', fx: { fire: true } },
+      { label: 'Ask them to stay', line: 'A raise, and a promise to listen.', fx: { pc: -5, loyalty: 0.4 } },
     ],
   },
 ];

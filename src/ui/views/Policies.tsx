@@ -7,7 +7,7 @@ import type { GameState } from '../../engine/types';
 import { GROUP_IDS, GROUPS, INDICATOR_IDS, INDICATORS } from '../../world/groups';
 import { areasOf, leverDef, leversOf } from '../../world/levers';
 import { drivers, finances, fundNames, lockOf } from '../../world/model';
-import { bodyName, isState, unitName } from '../../world/places';
+import { bodyName, cap, isState, theBody, unitName } from '../../world/places';
 import { askLabel, councilForecast, support } from '../../world/politics';
 import type { AreaId, Lever } from '../../world/types';
 import { play } from '../audio';
@@ -33,7 +33,7 @@ export function PoliciesView({ state, update }: { state: GameState; update: Upda
           return (
             <button key={a.id} role="tab" aria-selected={area === a.id} className={area === a.id ? 'on' : ''} onClick={() => { setArea(a.id); setSel(undefined); }}>
               {a.name}
-              {n > 0 && <span className="dot vote" title={`${n} before the ${bodyName(place)}`} />}
+              {n > 0 && <span className="dot vote" title={`${n} before ${theBody(place)}`} />}
               {asks > 0 && <span className="dot ask" title={`${asks} request${asks > 1 ? 's' : ''}`} />}
             </button>
           );
@@ -80,7 +80,7 @@ function LeverCard({ state, lever, sel, cost, onPick }: { state: GameState; leve
           );
         })}
       </div>
-      {pending && <div className="small gold-text">Before the {bodyName(place)}: “{lever.options[pending.to]!.label}”, proposed by {sponsorName(state, pending.sponsor).toLowerCase() === 'you' ? 'you' : sponsorName(state, pending.sponsor)}. Vote {formatDay(pending.voteDay, false)}.</div>}
+      {pending && <div className="small gold-text">Before {theBody(place)}: “{lever.options[pending.to]!.label}”, proposed by {sponsorName(state, pending.sponsor).toLowerCase() === 'you' ? 'you' : sponsorName(state, pending.sponsor)}. Vote {formatDay(pending.voteDay, false)}.</div>}
     </div>
   );
 }
@@ -147,7 +147,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
       <h3>The people</h3>
       <div className="support-big">
         <span className={`support-num ${mine >= 0.55 ? 'good-text' : mine < 0.45 ? 'bad-text' : ''}`}>{pct(mine)}</span>
-        <span className="muted">{mayor ? `of ${place.name} in favor` : `of your ${unitName(place)} in favor`}{!mayor && ` · ${pct(sup.people)} ${isState(place) ? 'statewide' : 'citywide'}`}</span>
+        <span className="muted">{mayor ? `of ${place.name} in favor` : `of your ${unitName(place)} in favor`}{!mayor && ` · ${pct(sup.people)} ${place.level === 'nation' ? 'nationwide' : isState(place) ? 'statewide' : 'citywide'}`}</span>
       </div>
       <div className="group-rows">
         {GROUP_IDS.map((g) => (
@@ -159,7 +159,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
         ))}
       </div>
 
-      <h3>The {bodyName(place)}</h3>
+      <h3>{cap(theBody(place))}</h3>
       <WhipBar rows={council.rows} expected={council.expectedYes} you={!mayor} total={council.total} need={council.majority} />
       {asks.map((r) => (
         <div key={r.id} className="small gold-text">★ {requestWho(state, r)} asked for this.</div>
@@ -170,7 +170,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
           <>
             <button className="btn primary" disabled={!!err || state.stats.pc < TUNING.proposeCost} title={err ?? (state.stats.pc < TUNING.proposeCost ? 'Not enough political capital' : '')}
               onClick={() => { play('click'); update(propose(state, lever.id, to)); done(); }}>
-              Send to the {bodyName(place)}
+              Send to {theBody(place)}
               <small>{TUNING.proposeCost} capital · vote {formatDay(voteDay, false)}</small>
             </button>
             <button className="btn danger" disabled={!!err || state.stats.pc < TUNING.decreeCost} title={err ?? (state.stats.pc < TUNING.decreeCost ? 'Not enough political capital' : '')}
@@ -188,7 +188,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
         )}
       </div>
       {(err || sponsorErr) && <p className="small bad-text">{err ?? sponsorErr}</p>}
-      {mayor && state.politics.anger >= 25 && <p className="small bad-text">The {bodyName(place)}’s anger is {Math.round(state.politics.anger)} of 100. Censure at {TUNING.angerCensure}, removal proceedings at {TUNING.angerRemoval}.</p>}
+      {mayor && state.politics.anger >= 25 && <p className="small bad-text">{cap(theBody(place))}’s anger is {Math.round(state.politics.anger)} of 100. Censure at {TUNING.angerCensure}, removal proceedings at {TUNING.angerRemoval}.</p>}
     </>
   );
 }

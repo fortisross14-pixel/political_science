@@ -1,16 +1,17 @@
 // How the place is doing: services, housing, money.
 import { placeOf } from '../../engine/core';
+import { targetsExtra } from '../../engine/sim';
 import type { GameState } from '../../engine/types';
 import { INDICATOR_IDS, INDICATORS } from '../../world/groups';
-import { drivers, finances, FUND_IDS, fundNames, housingRates, rentIndex, targets } from '../../world/model';
-import { isState, stateDef } from '../../world/places';
+import { debtRatio, drivers, finances, FUND_IDS, fundNames, housingRates, rentIndex, targets } from '../../world/model';
+import { cap, isNation, isState, stateDef } from '../../world/places';
 import { money, signed } from '../bits';
 
 export function CityView({ state }: { state: GameState }) {
   const place = placeOf(state);
   const city = state.city;
   const drv = drivers(city.settings);
-  const T = targets(place, city, drv, { trust: (state.stats.integrity - 60) * 0.2 - state.politics.anger * 0.15 });
+  const T = targets(place, city, drv, targetsExtra(state));
   const h = housingRates(place, city, drv);
   const f = finances(place, city, drv);
   const rent = rentIndex(city, drv);
@@ -18,16 +19,18 @@ export function CityView({ state }: { state: GameState }) {
   const reading = gap > 0.008 ? 'More people want in than homes are being built: prices are climbing.' : gap < -0.008 ? 'Homes are being added faster than demand: prices are easing.' : 'Demand and building are roughly in step: prices are steady.';
   const max = Math.max(f.revenue, f.spending);
   const st = isState(place);
-  const inRows: [string, number][] = [[st ? 'Income tax' : 'Property tax', st ? f.income : f.property], ['Sales tax', f.sales], [st ? 'Corporate tax' : 'Business tax', f.business], [st ? 'Federal aid' : `State aid (${stateDef(place.state).name})`, f.aid], [st ? 'Gas tax, gambling, other' : 'Fees and other', f.other]];
-  const outRows: [string, number][] = [...FUND_IDS.map((id) => [fundNames(place)[id], f.depts[id]] as [string, number]), ['Policy programs', f.policies], ['Pensions, insurance, debt', f.fixed + f.debt]];
+  const nation = isNation(place);
+  const inRows: [string, number][] = [[st ? 'Income tax' : 'Property tax', st ? f.income : f.property], ['Sales tax', f.sales], [st ? 'Corporate tax' : 'Business tax', f.business], [nation ? 'Payroll taxes' : st ? 'Federal aid' : `State aid (${stateDef(place.state).name})`, f.aid], [nation ? 'Tariffs, fees, other' : st ? 'Gas tax, gambling, other' : 'Fees and other', f.other]];
+  const outRows: [string, number][] = [...FUND_IDS.map((id) => [fundNames(place)[id], f.depts[id]] as [string, number]), ['Policy programs', f.policies], [nation ? 'Other mandatory spending' : 'Pensions, insurance, debt', f.fixed + f.debt], ['Interest on the debt', f.interest]];
+  const ratio = debtRatio(city);
 
   return (
     <div className="city">
       <section className="panel">
-        <div className="eyebrow">{st ? place.name : `${place.name}, ${stateDef(place.state).name}`} · {place.archetype} · {Math.round(city.pop).toLocaleString()} people</div>
+        <div className="eyebrow">{st ? cap(place.name) : `${place.name}, ${stateDef(place.state).name}`} · {place.archetype} · {Math.round(city.pop).toLocaleString()} people</div>
         <h2>How the place is doing</h2>
         <div className="indicators">
-          {INDICATOR_IDS.map((i) => {
+          {INDICATOR_IDS.filter((i) => i !== 'standing' || nation).map((i) => {
             const v = city.ind[i];
             const t = T[i];
             return (
@@ -59,7 +62,7 @@ export function CityView({ state }: { state: GameState }) {
         </section>
 
         <section className="panel">
-          <div className="eyebrow">Reserve {money(city.reserve)}</div>
+          <div className="eyebrow">{nation ? `National debt ${money(-city.reserve)} · ${ratio.toFixed(1)} years of revenue${ratio > city.s0.debt + 0.05 ? ', and rising' : ''}` : `Reserve ${money(city.reserve)}`}</div>
           <h2 className={f.balance >= 0 ? 'good-text' : 'bad-text'}>{f.balance >= 0 ? 'Surplus' : 'Deficit'} of {money(Math.abs(f.balance))} a year</h2>
           <div className="fin">
             <div>

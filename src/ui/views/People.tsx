@@ -2,7 +2,7 @@
 import { formatDay } from '../../engine/calendar';
 import { districtApproval, electorate, placeOf } from '../../engine/core';
 import { requestWho } from '../../engine/sim';
-import { isState, placeDef, unitName } from '../../world/places';
+import { cap, isNation, placeDef, unitName } from '../../world/places';
 import type { GameState } from '../../engine/types';
 import { GROUP_IDS, GROUPS, INDICATORS } from '../../world/groups';
 import { districtShares, shares } from '../../world/model';
@@ -47,9 +47,9 @@ export function PeopleView({ state }: { state: GameState }) {
 
       <div className="two">
         <section className="panel">
-          <h2>{isState(place) ? 'Regions' : 'Districts'}</h2>
+          <h2>{cap(unitName(place))}s</h2>
           <table className="tbl">
-            <thead><tr><th>{isState(place) ? 'Region' : 'District'}</th><th>Mostly</th><th>Approval</th><th>Know you</th></tr></thead>
+            <thead><tr><th>{cap(unitName(place))}</th><th>Mostly</th><th>Approval</th><th>Know you</th></tr></thead>
             <tbody>
               {place.districts.map((d) => {
                 const ds = districtShares(place, city, d.id);
@@ -57,7 +57,7 @@ export function PeopleView({ state }: { state: GameState }) {
                 return (
                   <tr key={d.id} className={d.id === state.player.districtId && state.seat === 'council' ? 'home-row' : ''}>
                     <td><strong>{d.name}</strong>{d.id === state.player.districtId && state.seat === 'council' && <span className="tag gold"> yours</span>}</td>
-                    <td className="muted small">{top.join(', ')}{d.town ? ` · ${placeDef(d.town).name}` : ''}</td>
+                    <td className="muted small">{top.join(', ')}{isNation(place) ? ` · ${d.ev} electoral votes` : d.town ? ` · ${placeDef(d.town).name}` : ''}</td>
                     <td><Meter v={districtApproval(state, d.id)} /></td>
                     <td>{pct(state.opinion[d.id]!.rec)}</td>
                   </tr>

@@ -1,4 +1,4 @@
-# Political Science: Design v0.5
+# Political Science: Design v0.6
 
 > A political **career** game set in the United States. You start small, govern well and
 > campaign well, and climb: council member → mayor → state office → governor → president.
@@ -250,10 +250,11 @@ judged on approval, district by district, so the record is the campaign.
 | --- | --- | --- |
 | M1–M4 | Daily clock, council seat, campaigns, election night, a first mayor's office (Watertown) | Done; superseded by M5 |
 | **M5** | **The policy engine**: places and states as data (11 places), six groups, the linked model with housing and money, 34 dials, people and council support, council route / decree / sponsor, anger and removal, protests and recall, requests, both seats on the same engine | **Done** (§12) |
-| M6 | Appointees return on the new engine (department heads with competence, loyalty, scandals); more events per place; place-specific laws and landmark projects | Next |
+| **M6** | **Appointees** on the new engine at every executive level (competence, loyalty, scandals, confirmation) | **Done** (§14). More events per place and landmark projects are still open |
 | **M7** | **State level**: 32 state dials, a legislature that votes by seats, governor and state senator in all five states, a mayor's run for governor | **Done** (§13) |
-| M8 | National level: Congress, presidency, the 50 states | |
-| M9 | Legacy scoring, scenarios, art pass | |
+| **M8** | **National level**: 30 national dials, Congress as six caucuses, the 50 states and the Electoral College, president and U.S. senator, a governor's run for president | **Done** (§14) |
+| **M9a** | **Legacy scoring**: every office graded, a historians' ranking for presidents | **Done** (§14) |
+| Next | **Visual pass**, then **balance pass** (the owner's order). After that: scenarios, primaries, two chambers | |
 
 ---
 
@@ -265,7 +266,7 @@ judged on approval, district by district, so the record is the campaign.
 | Time | Day by day, Continue until the next event |
 | Politics | Real parties and real states; fictional towns and politicians |
 | States | New York, Ohio, Georgia, Washington, Vermont |
-| Start | Council member by default; "start as mayor" is offered for jumping straight into governing |
+| Start | Council member by default; any seat at any level can be chosen at the start, for jumping straight into governing |
 | Repo | Finished work goes to `main` and deploys to GitHub Pages |
 
 ---
@@ -369,3 +370,126 @@ prices drift from 140 to 138 as people leave, Georgia's rise from 105 to 114.
 **Not yet:** a state's dials don't change what its towns may do while you play (state law
 locks are fixed at the start); only one chamber is modelled; department heads and a budget
 season are still to come at every level.
+
+---
+
+## 14. The presidency, appointees and legacy, as built (December 2026)
+
+### 14.1 The nation is the same engine, one tier up
+
+| Piece | Town or city | State | Nation |
+| --- | --- | --- | --- |
+| Executive | Mayor | Governor | President |
+| Lawmakers | Council, one seat per district | Legislature, seats by region | Congress: 535 seats in six caucuses |
+| Constituencies | Districts | Regions | The 50 states and D.C. |
+| Dials | 34 | 32 | 30 |
+| Money | Must balance; an empty reserve is an emergency | The same | Runs on debt; pays interest; debt-ceiling fights |
+| Election | Popular vote | Popular vote | Electoral College, 270 to win |
+
+**National dials (30, in 11 areas):** taxes and trade (income tax, who pays, corporate tax,
+tariffs), defense and the world (defense budget, posture, border), health (Medicare and
+Medicaid, coverage, abortion law), work and retirement (Social Security and welfare,
+retirement age, minimum wage, immigration), housing, education and science, public lands,
+infrastructure, economy (regulation, industrial policy, cannabis), energy and climate,
+government (aid to states, voting rules, open government).
+
+**A twelfth indicator, standing in the world,** exists only at this level. It moves with
+defense, posture, trade and events, and feeds the economy and safety.
+
+**Congress** is six caucuses that vote as weighted blocs: Progressive Caucus (100), Mainstream
+Democrats (140), Blue Dogs (28), Problem Solvers (32), Mainstream Republicans (160), Freedom
+Caucus (75). A change needs 268; removal needs two-thirds. You lobby and trade with the six
+leaders. A U.S. senator holds one of those seats and answers to one state.
+
+**The debt.** The country starts about six years of revenue in debt and about 29% short every
+year. Interest is a spending line that grows with the debt. Rising debt drags the economy, and
+every 0.6 years of revenue added triggers a debt-ceiling fight: trade it for cuts, demand a
+clean raise (Congress fumes), or go to the brink (markets and standing suffer).
+
+**The Electoral College.** Each state leans by its own tilt and mix of people. A presidential
+race is a two-way race decided state by state; party counts for more and personal standing for
+less than in a local race. Measured in test games: a president at 50% approval wins narrowly
+(about 51% of the vote, around 290 electoral votes); at 44% loses (about 47%, around 190); at
+56% wins comfortably (about 54%, around 375). Election night shows all 51 tiles, called votes
+on a bar with the 270 line, and volunteers are sent by clicking a state still counting.
+
+**Events (11 national):** an ally under threat, an attack at home, recession, hurricane,
+outbreak, a court ruling, a government shutdown, a trade war, a border surge, a summit, the
+debt ceiling.
+
+**Two terms.** A president who wins twice serves out the second term and the career ends there.
+
+### 14.2 The full ladder
+
+| You are | Your own election | Next office | Its election |
+| --- | --- | --- | --- |
+| Council member | 2030 | Mayor | 2028 |
+| Mayor | 2028 | Governor of your state | 2030 |
+| State senator | 2028 | Governor | 2030 |
+| Governor | 2030 | President | 2028 |
+| U.S. senator | 2030 | President | 2028 |
+| President | 2028 | (two terms, then history judges) | |
+
+### 14.3 Appointees (every executive)
+
+Five posts for a mayor and a governor, six for a president (the cabinet adds a Secretary of
+State). Each holder has competence (1–5 stars), loyalty and a hidden risk of scandal. Each star
+above three lifts the services they run by 2 points; each below drags them; an empty post costs
+4. Candidates show only a range of stars until hired. Naming someone costs 10 political capital.
+At state and national level the lawmakers confirm, and an angry body refuses picks. Scandals
+and resignations arrive as events.
+
+### 14.4 Legacy
+
+Every office you leave is graded A to F. For an executive: services and the economy (30%),
+approval (25%), money or debt (15%), the cost of a home (10%), integrity (10%), and how you
+worked with the lawmakers (10%). A legislator is graded on approval at home, integrity and
+standing with colleagues. The career grade weighs higher offices more, and a president gets a
+historians' rank from 1 to 47. The Legacy tab shows the grade as if you left today.
+
+---
+
+## 15. Requirements check (December 2026)
+
+Everything the owner has asked for so far, and where it stands.
+
+| Asked for | Status |
+| --- | --- |
+| United States only | Done |
+| A career: start small, govern well, campaign well, move up | Done: council → mayor → governor → president, with legislator seats at state and national level |
+| Laptop only | Done (1440 × 900) |
+| Day by day, Continue until the next event, actions and vote milestones | Done |
+| New York first; real parties; no real politicians | Done (fictional towns and people in real states) |
+| Start as a council member, voting and preparing a career | Done (the default start) |
+| Game-dev skills in the repo | Done (`.claude/skills/`) |
+| The executive's job is the heart of the game | Done at all three levels |
+| Open systems: sliders and multi-option dials, taxes you own | Done: 96 dials across the three levels |
+| Property tax ↔ demand ↔ building permits ↔ prices ↔ gentrification | Done (§4.2) |
+| Areas: security, health, social, parks, taxes, edicts and more | Done: 11 areas per level |
+| Every change shows support among the people and the lawmakers | Done |
+| Move dials in several directions | Done |
+| Go around the lawmakers, at a price that ends in removal | Done: warning, censure, removal or impeachment |
+| Act against the people and be thrown out | Done: protests, recall for mayors and governors, defeat at the polls |
+| Doing little can be right for a place that works | Done, and covered by a test |
+| Seven named kinds of town and city | Done: Maple Hollow, Ashford Heights, Pine Notch, Millhaven, Port Sterling, Oberfield, Oakmont |
+| Five states (New York, Midwest, South, West, a small one), about ten places | Done: 11 places |
+| Then the presidency | Done (§14) |
+| Each level has its own laws, people and requests | Done |
+| Appointees, legacy score (from the first design) | Done (§14) |
+
+**Thin or missing, to be honest about:**
+
+- **One chamber everywhere.** No House and Senate, no filibuster. Congress is six blocs.
+- **No primaries.** A presidential run goes straight to the general election.
+- **The world is one number.** Standing in the world, two dials and a handful of events; no
+  individual countries, wars or treaties.
+- **Courts** only strike down decrees on money. No judges to appoint.
+- **Levels do not talk during play.** A state's limits on its towns are fixed at the start;
+  when you move up, the place you left stops being simulated.
+- **Ladder gaps.** No U.S. House seat; a council member cannot move to the state senate; a
+  governor cannot run for the U.S. Senate.
+- **Campaign money is not scaled to the office.** A president's war chest is counted in
+  thousands of dollars.
+- **No budget season, no scenarios, no art.** Budgets are dials you move at any time.
+- **Balance at state and national level is rough.** Example: cutting the federal income tax
+  from 14% to 6% polls at 87%. This is the planned balance pass.

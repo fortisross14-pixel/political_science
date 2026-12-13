@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { formatDay } from '../../engine/calendar';
+import { placeOf } from '../../engine/core';
 import type { GameState } from '../../engine/types';
+import { bodyName, cap } from '../../world/places';
 import type { Update } from '../Game';
 
 const KIND: Record<string, string> = { info: 'Note', vote: 'Council', event: 'Decision', action: 'Done', summary: 'Weekly', result: 'Result', request: 'Request' };
@@ -24,7 +26,7 @@ export function InboxView({ state, update }: { state: GameState; update: Update 
         {state.inbox.map((m) => (
           <button key={m.id} className={`msg ${m.id === msg?.id ? 'on' : ''} ${m.read ? '' : 'unread'}`} onClick={() => open(m.id)}>
             <div className="msg-top">
-              <span className={`kind k-${m.kind}`}>{KIND[m.kind]}</span>
+              <span className={`kind k-${m.kind}`}>{m.kind === 'vote' ? cap(bodyName(placeOf(state))) : KIND[m.kind]}</span>
               <span className="muted small">{formatDay(m.day, false)}</span>
             </div>
             <strong>{m.title}</strong>

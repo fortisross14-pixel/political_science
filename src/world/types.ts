@@ -3,7 +3,7 @@
 export type GroupId = 'workers' | 'middle' | 'affluent' | 'seniors' | 'young' | 'business';
 export type IndicatorId =
   | 'economy' | 'safety' | 'health' | 'schools' | 'roads' | 'parks'
-  | 'transit' | 'environment' | 'safetyNet' | 'cohesion' | 'trust';
+  | 'transit' | 'environment' | 'safetyNet' | 'cohesion' | 'trust' | 'standing';
 export type FundId = 'police' | 'fire' | 'health' | 'social' | 'housing' | 'schools' | 'culture' | 'parks' | 'roads' | 'transit' | 'econ';
 export type AreaId = 'taxes' | 'safety' | 'health' | 'social' | 'housing' | 'education' | 'parks' | 'streets' | 'economy' | 'environment' | 'civic';
 export type Party = 'D' | 'R' | 'I';
@@ -118,6 +118,11 @@ export interface DistrictDef {
   member: string;
   /** How far the district's politics sit from the place's: -1 left .. +1 right. */
   tilt?: number;
+  /** Nation: electoral votes (a state), or a caucus's own position and party. */
+  ev?: number;
+  econ?: number;
+  soc?: number;
+  party?: Party;
   /** State level: seats this region has in the legislature. */
   seats?: number;
   /** State level: a playable town or city in this region. */
@@ -128,9 +133,11 @@ export interface PlaceDef {
   id: string;
   name: string;
   state: string;
-  kind: 'town' | 'city' | 'state';
-  /** Set for a state; towns and cities leave it out. */
-  level?: 'state';
+  kind: 'town' | 'city' | 'state' | 'nation';
+  /** Set for a state or the nation; towns and cities leave it out. */
+  level?: 'state' | 'nation';
+  /** Nation: Congress is made of caucuses, not of one delegation per state. */
+  caucuses?: DistrictDef[];
   /** State level: federal aid, $ per resident. */
   aid?: number;
   /** State level: what the constitution or federal law forbids. */
@@ -189,7 +196,7 @@ export interface City {
   mood: Record<GroupId, number>;
   raw0: Record<GroupId, number>;
   /** Starting values the model measures change against. */
-  s0: { ind: Record<IndicatorId, number>; price: number; taxProperty: number; taxIncome: number; rent: number; demandDrv: number; d0: number; hraw: number };
+  s0: { ind: Record<IndicatorId, number>; price: number; taxProperty: number; taxIncome: number; rev: number; debt: number; rent: number; demandDrv: number; d0: number; hraw: number };
   churn: number;
   years: number;
 }

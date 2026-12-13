@@ -2,22 +2,27 @@
 // Vote model after Political Chronicle; opponents pick moves by utility scoring.
 import { GROUP_IDS, GROUPS } from '../world/groups';
 import { clamp } from '../world/model';
-import { placeDef } from '../world/places';
+import { cap, memberTitle, placeDef } from '../world/places';
 import type { PlaceDef } from '../world/types';
 import { dayOf, electionDay, formatDay, weekday, ymd } from './calendar';
 import { addRecord, districtApproval, finish, gain, message, nudgeFav, nudgeRec, ownerOf, placeOf, push, recognizeAll, sharesIn, syncRecognition } from './core';
 import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 
-export const CAMPAIGN = { undecided: 0.45, temperature: 0.5 };
+export const CAMPAIGN = { undecided: 0.45, temperature: 0.5, ecPersonal: 0.24, ecParty: 0.35, ecFatigue: 0.05 };
 export const openingDay = (state: GameState) => dayOf(state.career.mayorYear, 0, 12);
 export const filingDeadline = (state: GameState) => dayOf(state.career.mayorYear, 5, 1);
 
 const PARTY_LEAN: Record<Party, number> = { D: -0.4, R: 0.4, I: 0 };
 const OUTSIDERS = ['Sharon Pike', 'Victor Amato', 'Gloria Mendez', 'Neil Thackeray', 'Bonnie Yates'];
+const NOMINEES = ['Sen. Catherine Marsh', 'Sen. William Tolliver', 'Gov. Andrea Castillo', 'Sen. Robert Kincaid'];
 const CHALLENGERS = ['Mike Garrow', 'Linda Stoddard', 'Chris Pelletier', 'Joanne Babcock', 'Dave Ferris'];
 
-const districtOf = (state: GameState, id: string) => ownerOf(state, id).districts.find((d) => d.id === id)!;
+const districtOf = (state: GameState, id: string) => {
+  const p = ownerOf(state, id);
+  return p.districts.find((d) => d.id === id) ?? p.caucuses!.find((d) => d.id === id)!;
+};
+export const evOf = (state: GameState, id: string) => districtOf(state, id).ev ?? 0;
 const weightOf = (state: GameState, id: string) => districtOf(state, id).weight;
 export const districtName = (state: GameState, id: string) => districtOf(state, id).name;
 
@@ -54,7 +59,16 @@ function utility(state: GameState, c: Candidate, id: string): number {
 }
 
 export function districtIntention(state: GameState, race: Race, id: string) {
-  const all = [...race.candidates.map((c) => utility(state, c, id)), CAMPAIGN.undecided];
+  let us = race.candidates.map((c) => utility(state, c, id));
+  if (race.ec) {
+    // A presidential race is half decided before it starts: the state's party first, the candidates second.
+    const lean = districtLean(state, id);
+    const fits = race.candidates.map((c) => 1 - Math.abs(c.lean - lean) / 1.2);
+    const mu = us.reduce((a, b) => a + b, 0) / us.length;
+    const mf = fits.reduce((a, b) => a + b, 0) / fits.length;
+    us = us.map((u, k) => mu + CAMPAIGN.ecPersonal * (u - mu) + CAMPAIGN.ecParty * (fits[k]! - mf) - (race.candidates[k]!.incumbent ? CAMPAIGN.ecFatigue : 0));
+  }
+  const all = [...us, CAMPAIGN.undecided];
   const max = Math.max(...all);
   const ex = all.map((u) => Math.exp((u - max) / CAMPAIGN.temperature));
   const sum = ex.reduce((a, b) => a + b, 0);
@@ -80,7 +94,27 @@ function normCdf(z: number) {
   return z > 0 ? 1 - p : p;
 }
 
+/** Electoral votes if every state went to whoever leads it now, and your chance of a majority. */
+export function electoral(state: GameState, race: Race, sd = 0.05) {
+  const ev = race.candidates.map(() => 0);
+  let exp = 0;
+  let variance = 0;
+  let total = 0;
+  for (const id of race.districts) {
+    const d = decided(districtIntention(state, race, id).shares);
+    const votes = evOf(state, id);
+    ev[d.indexOf(Math.max(...d))]! += votes;
+    total += votes;
+    const p = normCdf((d[0]! - Math.max(...d.slice(1))) / sd);
+    exp += votes * p;
+    variance += votes * votes * p * (1 - p);
+  }
+  const need = Math.floor(total / 2) + 1;
+  return { ev, need, total, chance: clamp(normCdf((exp - need + 0.5) / Math.sqrt(variance + 25)), 0.01, 0.99) };
+}
+
 export function winChance(state: GameState, race: Race): number {
+  if (race.ec) return electoral(state, race, 0.05 + Math.max(0, race.electionDay - state.day) * 0.0008).chance;
   const d = decided(raceIntention(state, race));
   const best = Math.max(...d.slice(1));
   const sd = 0.045 + Math.max(0, race.electionDay - state.day) * 0.0008;
@@ -119,20 +153,24 @@ function startRace(state: GameState, rng: Rng, race: Omit<Race, 'polls' | 'token
   pollNow(state, rng);
 }
 
-/** Run for the next office up: the top job of your own place, or of your state. */
+/** Run for the next office up: the top job of your own place, of your state, or of the country. */
 export function startMayorRace(state: GameState, rng: Rng) {
   const own = placeOf(state);
   const p = placeDef(state.career.target);
   const up = p.id !== own.id;
+  const national = p.level === 'nation';
   const year = state.career.mayorYear;
   const office = p.title.toLowerCase();
   if (up) {
-    // A mayor is known at home and almost nowhere else.
-    for (const d of p.districts) state.opinion[d.id] = d.town === own.id ? { rec: 0.3, fav: 0.1 } : { rec: 0.04, fav: 0 };
+    // You are known at home and almost nowhere else. A governor is better known than a mayor.
+    for (const d of p.districts) state.opinion[d.id] = d.town === own.id ? { rec: own.level ? 0.75 : 0.3, fav: 0.1 } : { rec: 0.04, fav: 0 };
   }
   const candidates = [playerCandidate(state, false)];
   if (!(state.career.mayorRetires ?? true)) {
-    candidates.push(opponent(p, 'mayor', p.mayor.name, p.mayor.party, 'The incumbent. Everyone knows them; not everyone likes them.', 24000, 0.85, -0.04, undefined, true));
+    candidates.push(opponent(p, 'mayor', p.mayor.name, p.mayor.party, 'The incumbent. Everyone knows them; not everyone likes them.', national ? 80000 : 24000, 0.85, -0.04, undefined, true));
+  } else if (national) {
+    const party: Party = state.player.party === 'R' ? 'D' : 'R';
+    candidates.push(opponent(p, 'nominee', pick(rng, NOMINEES), party, `The ${party === 'D' ? 'Democratic' : 'Republican'} nominee.`, 60000, 0.45, 0.08));
   } else if (up) {
     const d = pick(rng, p.districts);
     candidates.push(opponent(p, `leg-${d.id}`, d.member.replace(/^Sen\. /, ''), p.lean > 0 ? 'R' : 'D', `A state senator from ${d.name}.`, 20000, 0.25, 0.1, d.id));
@@ -140,10 +178,13 @@ export function startMayorRace(state: GameState, rng: Rng) {
     const m = pick(rng, state.members);
     candidates.push(opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `Your colleague from ${districtName(state, m.districtId)}.`, 15000, 0.22, 0.1, m.districtId));
   }
-  candidates.push(opponent(p, 'outsider', pick(rng, OUTSIDERS), 'I', 'A business owner spending their own money.', 25000, 0.15, 0.02));
-  startRace(state, rng, { office: 'mayor', placeId: p.id, districts: p.districts.map((d) => d.id), electionDay: electionDay(year), debateDay: debateDayOf(year), candidates },
-    `You are running for ${office}${up ? ` of ${p.name}` : ''}`, `Election Day is ${formatDay(electionDay(year))}. ${candidates.length - 1} opponents.`,
-    `Campaign actions are in Actions: rallies and door-knocking in any ${up || p.level === 'state' ? 'region' : 'district'}, TV ads, attack ads. The Campaign tab has the polls. If you lose, you keep the job you have.`);
+  // A presidential election is a two-way race for electoral votes.
+  if (!national) candidates.push(opponent(p, 'outsider', pick(rng, OUTSIDERS), 'I', 'A business owner spending their own money.', 25000, 0.15, 0.02));
+  startRace(state, rng, { office: 'mayor', placeId: p.id, districts: p.districts.map((d) => d.id), electionDay: electionDay(year), debateDay: debateDayOf(year), candidates, ec: national },
+    `You are running for ${office}${up ? ` of ${p.name}` : ''}`, `Election Day is ${formatDay(electionDay(year))}. ${candidates.length - 1} opponent${candidates.length > 2 ? 's' : ''}.`,
+    national
+      ? 'It takes 270 electoral votes. Campaign state by state: rallies and door-knocking where the race is close, TV everywhere. If you lose, you keep the job you have.'
+      : `Campaign actions are in Actions: rallies and door-knocking in any ${up || p.level === 'state' ? 'region' : 'district'}, TV ads, attack ads. The Campaign tab has the polls. If you lose, you keep the job you have.`);
 }
 
 export function startCouncilRace(state: GameState, rng: Rng) {
@@ -159,8 +200,10 @@ export function startMayorReelection(state: GameState, rng: Rng) {
   const year = ymd(state.term.electionDay).y;
   const rivals = state.members.filter((m) => m.rel < 10);
   const m = rivals.length ? pick(rng, rivals) : pick(rng, state.members);
-  const c = opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `From ${districtName(state, m.districtId)}. Says ${p.name} has lost its way.`, 18000, 0.35, 0.08, m.districtId);
-  startRace(state, rng, { office: 'mayor', placeId: p.id, districts: p.districts.map((d) => d.id), electionDay: state.term.electionDay, debateDay: debateDayOf(year), candidates: [playerCandidate(state, true), c] },
+  const c = p.level === 'nation'
+    ? opponent(p, 'nominee', pick(rng, NOMINEES), state.player.party === 'R' ? 'D' : 'R', 'The other party’s nominee. Says the country is on the wrong track.', 60000, 0.5, 0.08)
+    : opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `From ${districtName(state, m.districtId)}. Says ${p.name} has lost its way.`, 18000, 0.35, 0.08, m.districtId);
+  startRace(state, rng, { office: 'mayor', placeId: p.id, districts: p.districts.map((d) => d.id), electionDay: state.term.electionDay, debateDay: debateDayOf(year), candidates: [playerCandidate(state, true), c], ec: p.level === 'nation' },
     `${c.name} is running against you`, `Your record is on the ballot on ${formatDay(state.term.electionDay, false)}.`,
     'Voters judge an incumbent place by place on how things are going. Campaigning helps; neglecting the job while you campaign does not.');
 }
@@ -365,8 +408,29 @@ export function nightTotals(state: GameState) {
   const reported = countedW / totalW;
   const current = countedW > 0 ? sums.map((x) => x / countedW) : sums;
   const sd = 0.06 * (1 - reported) + 0.004;
-  const needle = reported >= 1 ? (current[0]! > Math.max(...current.slice(1)) ? 1 : 0) : normCdf((expected[0]! - Math.max(...expected.slice(1))) / sd);
-  return { reported, current, needle };
+  if (!race.ec) {
+    const needle = reported >= 1 ? (current[0]! > Math.max(...current.slice(1)) ? 1 : 0) : normCdf((expected[0]! - Math.max(...expected.slice(1))) / sd);
+    return { reported, current, needle, ev: undefined, need: 0 };
+  }
+  // Electoral College: votes from called states, and the odds on the rest.
+  const ev = race.candidates.map(() => 0);
+  let exp = 0;
+  let variance = 0;
+  let total = 0;
+  for (const w of night.districts) {
+    const votes = evOf(state, w.id);
+    total += votes;
+    const k = counted(night, w);
+    const called = districtCalled(night, w);
+    if (called !== undefined) ev[called]! += votes;
+    const sh = k > 0 ? shownShares(night, w) : est;
+    const p = called !== undefined ? (called === 0 ? 1 : 0) : normCdf((sh[0]! - Math.max(...sh.slice(1))) / (k > 0 ? 0.09 * (1 - k) + 0.01 : 0.12));
+    exp += votes * p;
+    variance += votes * votes * p * (1 - p);
+  }
+  const need = Math.floor(total / 2) + 1;
+  const needle = ev[0]! >= need ? 1 : Math.max(...ev.slice(1)) >= need ? 0 : normCdf((exp - need + 0.5) / Math.sqrt(variance + 4));
+  return { reported, current, needle, ev, need };
 }
 
 export function districtCalled(night: Night, w: NightDistrict): number | undefined {
@@ -404,13 +468,18 @@ function finishNight(state: GameState) {
   const p = placeOf(state);
   const totalW = night.districts.reduce((s, w) => s + w.turnout, 0);
   const totals = race.candidates.map((_, c) => night.districts.reduce((s, w) => s + w.shares[c]! * w.turnout, 0) / totalW);
-  const won = totals[0]! > Math.max(...totals.slice(1));
+  // The presidency is won state by state.
+  const ev = race.candidates.map(() => 0);
+  for (const w of night.districts) ev[w.shares.indexOf(Math.max(...w.shares))]! += evOf(state, w.id);
+  const need = Math.floor(ev.reduce((a, b) => a + b, 0) / 2) + 1;
+  const won = race.ec ? ev[0]! >= need : totals[0]! > Math.max(...totals.slice(1));
   const year = ymd(state.day).y;
   const office: Seat = race.office;
-  state.career.history.push({ year, office, result: won ? 'won' : 'lost', share: totals[0]! });
+  const rp = placeDef(race.placeId);
+  state.career.history.push({ year, office, result: won ? 'won' : 'lost', share: totals[0]!, ev: race.ec ? ev[0] : undefined, title: office === 'mayor' ? `${rp.title}, ${rp.name}` : memberTitle(rp) });
   state.night = undefined;
   state.race = undefined;
-  const pct = `${(totals[0]! * 100).toFixed(1)}%`;
+  const pct = race.ec ? `${ev[0]} electoral votes (${(totals[0]! * 100).toFixed(1)}% of the vote)` : `${(totals[0]! * 100).toFixed(1)}%`;
   const where = placeDef(race.placeId);
   const up = race.placeId !== state.placeId || (office === 'mayor' && state.seat === 'council');
   if (up) {
@@ -426,9 +495,9 @@ function finishNight(state: GameState) {
     if (won) {
       state.term = { start: state.day, electionDay: electionDay(year + 4), number: state.term.number + 1 };
       addRecord(state, { all: 2 });
-      message(state, { title: 'Four more years!', line: `${p.name} re-elects you with ${pct}.`, kind: 'result' });
+      message(state, { title: 'Four more years!', line: `${cap(p.name)} re-elects you with ${pct}.`, kind: 'result' });
     } else {
-      state.gameOver = `${p.name} voted you out with ${pct}.`;
+      state.gameOver = `${cap(p.name)} voted you out with ${pct}.`;
       message(state, { title: 'Defeated', line: state.gameOver, kind: 'result' });
     }
   } else if (won) {

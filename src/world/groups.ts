@@ -42,7 +42,7 @@ export const GROUPS: Record<GroupId, GroupDef> = {
 };
 
 export const INDICATOR_IDS: IndicatorId[] = [
-  'economy', 'safety', 'health', 'schools', 'roads', 'parks', 'transit', 'environment', 'safetyNet', 'cohesion', 'trust',
+  'economy', 'safety', 'health', 'schools', 'roads', 'parks', 'transit', 'environment', 'safetyNet', 'cohesion', 'trust', 'standing',
 ];
 
 export const INDICATORS: Record<IndicatorId, { name: string; line: string }> = {
@@ -56,5 +56,6 @@ export const INDICATORS: Record<IndicatorId, { name: string; line: string }> = {
   environment: { name: 'Environment', line: 'Air, water, green space' },
   safetyNet: { name: 'Safety net', line: 'Help for people who fall on hard times' },
   cohesion: { name: 'Cohesion', line: 'Whether the place feels like one community' },
-  trust: { name: 'Trust in government', line: 'Whether people believe City Hall' },
+  trust: { name: 'Trust in government', line: 'Whether people believe their government' },
+  standing: { name: 'Standing in the world', line: 'Allies, rivals, trade and the risk of war' },
 };
