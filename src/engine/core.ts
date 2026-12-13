@@ -1,8 +1,10 @@
 // Small shared helpers on GameState: messages, queued decisions, approval and name recognition.
 import { GROUP_IDS } from '../world/groups';
-import { clamp, districtShares, shares } from '../world/model';
+import { clamp, districtBonus, districtShares, shares } from '../world/model';
 import { placeDef } from '../world/places';
 import type { GroupId, PlaceDef } from '../world/types';
+import { appealMult, fameMult } from './skills';
+import { staffTies } from './staff';
 import type { GameState, Message, Pending } from './types';
 
 export const placeOf = (state: GameState): PlaceDef => placeDef(state.placeId);
@@ -60,7 +62,9 @@ export function electorate(state: GameState): Record<GroupId, number> {
 
 export function approvalOf(state: GameState, sh: Record<GroupId, number>): number {
   let a = 0;
-  for (const g of GROUP_IDS) a += sh[g] * state.politics.approval[g];
+  // Your staff's own standing with a group counts on top of what that group makes of your record.
+  const ties = state.staff?.hired.length ? staffTies(state) : undefined;
+  for (const g of GROUP_IDS) a += sh[g] * (state.politics.approval[g] + (ties?.[g] ?? 0));
   return a;
 }
 
@@ -81,10 +85,13 @@ export function sharesIn(state: GameState, districtId: string): Record<GroupId, 
   return Object.fromEntries(GROUP_IDS.map((g, i) => [g, raw[i]! / sum])) as Record<GroupId, number>;
 }
 
-export const districtApproval = (state: GameState, districtId: string) => approvalOf(state, sharesIn(state, districtId));
+/** Approval in one district: who lives there, plus what your programs put on its doorstep. */
+export const districtApproval = (state: GameState, districtId: string) =>
+  clamp(approvalOf(state, sharesIn(state, districtId)) + (ownerOf(state, districtId).id === state.placeId ? districtBonus(placeOf(state), state.city, districtId) : 0), 0, 100);
 
 export function syncApproval(state: GameState) {
-  state.stats.approval = approvalOf(state, electorate(state));
+  const local = state.seat === 'council' ? 0.6 * districtBonus(placeOf(state), state.city, state.player.districtId) : 0;
+  state.stats.approval = clamp(approvalOf(state, electorate(state)) + local, 0, 100);
 }
 
 /** Groups judge something you did. Half lands at once; the rest follows as approval drifts. */
@@ -116,12 +123,13 @@ export function syncRecognition(state: GameState) {
 
 export function nudgeRec(state: GameState, districtId: string, g: number) {
   const o = state.opinion[districtId]!;
-  o.rec = clamp(o.rec + g * (1 - o.rec), 0, 1);
+  o.rec = clamp(o.rec + (g > 0 ? g * fameMult(state) : g) * (1 - o.rec), 0, 1);
 }
 
 export function nudgeFav(state: GameState, districtId: string, delta: number) {
   const o = state.opinion[districtId]!;
-  o.fav = clamp(o.fav + delta * (1 - Math.max(0, o.fav * Math.sign(delta))), -1, 1);
+  const d = delta > 0 ? delta * appealMult(state) : delta;
+  o.fav = clamp(o.fav + d * (1 - Math.max(0, o.fav * Math.sign(d))), -1, 1);
 }
 
 /** Recognition gained everywhere, in points of the 0..100 stat. */

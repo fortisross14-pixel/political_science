@@ -1,5 +1,9 @@
 // Game state. `day` 0 is Fri 1 Jan 2027. The place itself lives in `city` (world/model).
+import type { Contact, StaffState } from './staff';
 import type { City, GroupId, IndicatorId, Party } from '../world/types';
+import type { TrailPoint } from './insight';
+import type { LobbyState, Offer } from './lobby';
+import type { Gender, Skills } from './skills';
 
 export type { Party } from '../world/types';
 export type Seat = 'council' | 'mayor';
@@ -74,21 +78,32 @@ export interface ActionDef {
   id: string;
   name: string;
   line: string;
-  days: number;
+  /** How much of the calendar it takes: three slots to a day (morning, afternoon, evening). */
+  slots: number;
   energy: number;
   pc: number;
   funds: number;
   seat: Seat | 'any';
-  group: 'Campaign' | 'Your district' | 'The city' | 'Council' | 'Yourself';
-  target?: 'member' | 'memberProposal' | 'district';
+  group: 'Campaign' | 'Your district' | 'The city' | 'Council' | 'People' | 'Yourself';
+  target?: 'member' | 'memberProposal' | 'district' | 'meet';
   campaign?: boolean;
   special?: 'declare';
 }
 
 export interface ScheduledAction {
   defId: string;
-  start: number;
-  end: number;
+  /** The first slot it takes: day × 3 + part of the day (0 morning, 1 afternoon, 2 evening). */
+  slot: number;
+  /** Slots in a row. Background work takes none. */
+  slots: number;
+  /** Staff work that runs on its own and takes none of your time: a bill being drafted. */
+  background?: boolean;
+  /** Lobbying: push toward No instead of Yes. */
+  against?: boolean;
+  /** Lobbying: campaign money put behind the push, in war-chest units. */
+  spend?: number;
+  /** A meeting: who with (an id from meetTargets). */
+  targetId?: string;
   memberId?: string;
   uid?: number;
   districtId?: string;
@@ -157,6 +172,7 @@ export type Pending =
   | { kind: 'opening' }
   | { kind: 'debate' }
   | { kind: 'night' }
+  | { kind: 'offer'; offerId: number }
   | { kind: 'notice'; eyebrow: string; headline: string; line: string; tone?: 'good' | 'bad' };
 
 export interface Politics {
@@ -282,7 +298,7 @@ export interface GameState {
   day: number;
   placeId: string;
   seat: Seat;
-  player: { name: string; party: Party; districtId: string };
+  player: { name: string; party: Party; districtId: string; /** Your age on the first day. */ age?: number; gender?: Gender; profile?: string; skills?: Skills };
   stats: Stats;
   city: City;
   members: Member[];
@@ -293,8 +309,8 @@ export interface GameState {
   opinion: Record<string, { rec: number; fav: number }>;
   deals: Record<string, { iOwe: number; theyOwe: number }>;
   inbox: Message[];
-  action?: ScheduledAction;
-  queue: ScheduledAction[];
+  /** Everything booked on your calendar, soonest first. */
+  schedule: ScheduledAction[];
   chains: { day: number; eventId: string }[];
   pending?: Pending;
   /** Things waiting behind the current decision. */
@@ -311,4 +327,17 @@ export interface GameState {
   /** Your appointees, when you hold executive office. */
   team?: Team;
   gameOver?: string;
+  /** What each interest group thinks of you. */
+  lobbies?: Record<string, LobbyState>;
+  /** Deals on the table, and the ones you took. */
+  offers?: Offer[];
+  /** Where everything stood at the start of each month. */
+  trail?: TrailPoint[];
+  /** A course you are taking: one session each weekday in its part of the day. */
+  training?: { id: string; left: number; start: number; end: number };
+  /** The people you hired and pay yourself, and the jobs you have advertised. */
+  staff?: StaffState;
+  /** People from offices you have left, whom you could bring onto your staff. */
+  contacts?: Contact[];
+  nextLobby?: number;
 }

@@ -1,6 +1,9 @@
-// The policy dials: 34 in 11 areas. Each option says what it does to the model, what it costs,
+// The policy dials. The core ones are here; a town's finer measures are in measures.ts. Each option says what it does to the model, what it costs,
 // where it sits politically and who it pleases directly.
-import type { AreaId, FundId, GroupId, IndicatorId, Lever, Option, PlaceDef } from './types';
+import { GROUP_IDS } from './groups';
+import { MEASURES } from './measures';
+import { PLACES } from './places';
+import type { AreaId, DistrictDef, FundId, GroupId, IndicatorId, Lever, Option, OptionSet, PlaceDef } from './types';
 
 export const AREAS: { id: AreaId; name: string; line: string }[] = [
   { id: 'taxes', name: 'Taxes & fees', line: 'Who pays, and how much.' },
@@ -10,7 +13,8 @@ export const AREAS: { id: AreaId; name: string; line: string }[] = [
   { id: 'housing', name: 'Housing', line: 'What gets built, what rent costs, who can stay.' },
   { id: 'education', name: 'Education & youth', line: 'Schools and what young people do after them.' },
   { id: 'parks', name: 'Parks & culture', line: 'Parks, libraries, nightlife.' },
-  { id: 'streets', name: 'Streets & transit', line: 'Roads, buses, and who the street is for.' },
+  { id: 'streets', name: 'Streets & utilities', line: 'Roads, water, and who the street is for.' },
+  { id: 'transit', name: 'Transit', line: 'Buses, trains and what a ride costs.' },
   { id: 'economy', name: 'Economy', line: 'Rules, incentives and what may be sold.' },
   { id: 'environment', name: 'Environment', line: 'Air, water and the climate.' },
   { id: 'civic', name: 'Civic & edicts', line: 'Curfews, fairness and open government.' },
@@ -148,7 +152,7 @@ export const LEVERS: Lever[] = [
 
   // ---------- streets & transit ----------
   funding('roads', 'streets', 'roads', 'Roads & utilities funding', 'Paving, plowing, water and sewer.', { econ: [0.3, -0.3] }),
-  funding('transit', 'streets', 'transit', 'Transit funding', 'Buses, shuttles, stations.', { econ: [0.7, -0.7], soc: [0.3, -0.3] }),
+  funding('transit', 'transit', 'transit', 'Transit funding', 'Buses, shuttles, stations.', { econ: [0.7, -0.7], soc: [0.3, -0.3] }),
   choice('streets', 'streets', 'Street design', 'Who the street is built for.', [
     { label: 'Cars first', note: 'Wider roads, more parking.', soc: 0.5, ind: { roads: 2, transit: -3, environment: -2 }, appeal: { seniors: 1, business: 1, young: -1.5 } },
     { label: 'Balanced', soc: 0 },
@@ -507,11 +511,148 @@ export const NATION_LEVERS: Lever[] = [
   ], 1),
 ];
 
-export const leversOf = (place: PlaceDef): Lever[] => (place.level === 'nation' ? NATION_LEVERS : place.level === 'state' ? STATE_LEVERS : LEVERS);
+// ---------- districts: offsets, need, and a district's own version of a measure ----------
+
+/** How well-served each group's neighborhoods tend to be. */
+const SERVED: Record<GroupId, number> = { affluent: 1, middle: 0.45, business: 0.3, seniors: 0.25, young: -0.35, workers: -0.9 };
+/** How strongly that shows up in each indicator. Transit runs the other way: dense, poorer districts have more of it. */
+const OFFSET_SCALE: Record<IndicatorId, number> = { economy: 0.8, safety: 1, health: 0.7, schools: 1, roads: 0.6, parks: 0.8, transit: -0.5, environment: 0.6, safetyNet: 0.5, cohesion: 0.3, trust: 0.3, standing: 0 };
+const INDS = Object.keys(OFFSET_SCALE) as IndicatorId[];
+
+const offsetCache = new Map<string, Record<string, Record<IndicatorId, number>>>();
+/** How far each district starts from the place's average on each indicator. The weighted mean is zero. */
+export function districtOffsets(place: PlaceDef): Record<string, Record<IndicatorId, number>> {
+  const hit = offsetCache.get(place.id);
+  if (hit) return hit;
+  const served = (d: DistrictDef) => {
+    const raw = GROUP_IDS.map((g) => place.shares[g] * (d.skew[g] ?? 1));
+    const sum = raw.reduce((a, b) => a + b, 0);
+    return GROUP_IDS.reduce((a, g, i) => a + (raw[i]! / sum) * SERVED[g], 0);
+  };
+  const W = place.districts.reduce((a, d) => a + d.weight, 0);
+  const mean = place.districts.reduce((a, d) => a + d.weight * served(d), 0) / W;
+  const out: Record<string, Record<IndicatorId, number>> = {};
+  for (const d of place.districts) {
+    const x = 22 * (served(d) - mean);
+    out[d.id] = Object.fromEntries(INDS.map((i) => [i, Math.max(-14, Math.min(14, x * OFFSET_SCALE[i]))])) as Record<IndicatorId, number>;
+  }
+  offsetCache.set(place.id, out);
+  return out;
+}
+
+/** The indicator a measure mostly moves. */
+export function primaryInd(l: Lever): IndicatorId | undefined {
+  const o = l.options[l.options.length - 1]!;
+  let best: IndicatorId | undefined;
+  for (const [k, v] of Object.entries(o.ind ?? {})) if (best === undefined || Math.abs(v) > Math.abs(o.ind![best]!)) best = k as IndicatorId;
+  return best;
+}
+
+/** The same program does more where things are worse. Weighted over the districts this averages 1. */
+export function needFactor(place: PlaceDef, districtId: string, ind?: IndicatorId): number {
+  if (!ind) return 1;
+  const off = districtOffsets(place);
+  const raw = (id: string) => Math.max(0.6, Math.min(1.5, 1 - off[id]![ind]! / 22));
+  const W = place.districts.reduce((a, d) => a + d.weight, 0);
+  const mean = place.districts.reduce((a, d) => a + d.weight * raw(d.id), 0) / W;
+  return raw(districtId) / mean;
+}
+
+export const zoneId = (base: string, place: PlaceDef, districtId: string) => `${base}@${place.id}:${districtId}`;
+export function parseZone(id: string): { base: string; placeId: string; districtId: string } | undefined {
+  const at = id.indexOf('@');
+  if (at < 0) return undefined;
+  const colon = id.indexOf(':', at);
+  return { base: id.slice(0, at), placeId: id.slice(at + 1, colon), districtId: id.slice(colon + 1) };
+}
+
+/** An option's effects scaled: `e` for what it does, `c` for what it costs. Positions are dropped. */
+function scaled(o: Option, e: number, c: number, label: string): Option {
+  const mul = <K extends string>(r: Partial<Record<K, number>> | undefined, k: number) => (r ? (Object.fromEntries(Object.entries(r).map(([key, v]) => [key, (v as number) * k])) as Record<K, number>) : undefined);
+  return {
+    label, ind: mul(o.ind, e), set: mul(o.set as Record<string, number> | undefined, e) as OptionSet | undefined, m: mul(o.m, e), appeal: mul(o.appeal, e),
+    stake: mul(o.stake, Math.sign(e) * Math.max(Math.abs(e), 0.35)), cost: o.cost ? o.cost * c : undefined, rev: o.rev ? o.rev * c : undefined, local: o.local,
+  };
+}
+
+/** How a facility is spread over a place at the start: sites per step, the share of the place one step serves, and each district's steps. */
+export function sitePlan(place: PlaceDef, base: Lever) {
+  const total = Math.max(1, Math.round(place.pop / base.per!));
+  const unit = Math.max(1, Math.round(total / (place.districts.length * 2)));
+  const steps = Math.max(1, Math.round(total / unit));
+  const W = place.districts.reduce((a, d) => a + d.weight, 0);
+  // Largest remainders, so the steps add up exactly.
+  const exact = place.districts.map((d) => (d.weight / W) * steps);
+  const levels = exact.map(Math.floor);
+  const order = exact.map((x, i) => ({ i, r: x - Math.floor(x) })).sort((a, b) => b.r - a.r);
+  for (let k = 0, left = steps - levels.reduce((a, b) => a + b, 0); k < left; k++) levels[order[k]!.i]!++;
+  return { unit, share: Math.min(0.5, (unit * base.per!) / place.pop), levels: Object.fromEntries(place.districts.map((d, i) => [d.id, levels[i]!])) as Record<string, number> };
+}
+
+function zoneLever(place: PlaceDef, base: Lever, d: DistrictDef): Lever {
+  const W = place.districts.reduce((a, x) => a + x.weight, 0);
+  const w = d.weight / W;
+  const nf = needFactor(place, d.id, primaryInd(base));
+  const on = base.options[1]!;
+  const common = { id: zoneId(base.id, place, d.id), area: base.area, name: `${base.name} in ${d.name}`, line: base.line, hint: base.hint, purse: base.purse, base: base.id, districtId: d.id, months: base.months };
+  if (base.kind === 'facility') {
+    const plan = sitePlan(place, base);
+    const start = plan.levels[d.id]!;
+    const top = Math.min(6, Math.max(2, start + 2));
+    const options: Option[] = [];
+    for (let k = 0; k <= top; k++) options.push(scaled(on, (k - start) * plan.share * nf, (k - start) * plan.share, String(k * plan.unit)));
+    return { ...common, kind: 'facility', options, def: start, unit: plan.unit, capital: (base.capital ?? 0) * plan.share };
+  }
+  return { ...common, kind: 'program', options: [{ label: 'No' }, scaled(on, w * nf, w, 'Yes')], def: 0 };
+}
+
+/** Whether a place can use a measure at all (size, geography). Returns the reason it cannot. */
+export function unavailable(place: PlaceDef, l: Lever): string | undefined {
+  const b = l.base ? leverDef(l.base) : l;
+  if (b.minPop && place.pop < b.minPop) return `${place.name} is too small for this (it takes about ${b.minPop.toLocaleString()} people)`;
+  if (b.maxPop && place.pop > b.maxPop) return `${place.name} is too big for this`;
+  if (b.tags && !b.tags.some((t) => place.tags.includes(t))) return `Not something ${place.name} needs`;
+  return undefined;
+}
+
+const LOCAL: Lever[] = [...LEVERS, ...MEASURES];
+const byId = new Map<string, Lever>();
+for (const l of [...LOCAL, ...STATE_LEVERS, ...NATION_LEVERS]) byId.set(l.id, l);
+
+const settingCache = new Map<string, Lever[]>();
+/** Every dial a place keeps a setting for: its measures, and each district's version of the zoned ones. */
+export function leversOf(place: PlaceDef): Lever[] {
+  if (place.level === 'nation') return NATION_LEVERS;
+  if (place.level === 'state') return STATE_LEVERS;
+  let out = settingCache.get(place.id);
+  if (!out) {
+    out = [];
+    for (const l of LOCAL) {
+      if (unavailable(place, l) && (l.tags || l.maxPop)) continue;
+      if (l.kind !== 'facility') out.push(l);
+      if (l.zoned) for (const d of place.districts) out.push(leverDef(zoneId(l.id, place, d.id)));
+    }
+    settingCache.set(place.id, out);
+  }
+  return out;
+}
+
+/** The measures as the player sees them: one entry each, districts folded in. */
+export const measuresOf = (place: PlaceDef): Lever[] =>
+  place.level === 'nation' ? NATION_LEVERS : place.level === 'state' ? STATE_LEVERS : LOCAL.filter((l) => !(unavailable(place, l) && (l.tags || l.maxPop)));
+/** A zoned measure's district versions. */
+export const zonesOf = (place: PlaceDef, baseId: string): Lever[] => place.districts.map((d) => leverDef(zoneId(baseId, place, d.id)));
 export const areasOf = (place: PlaceDef) => (place.level === 'nation' ? NATION_AREAS : place.level === 'state' ? STATE_AREAS : AREAS);
 
-export const leverDef = (id: string): Lever => {
-  const l = LEVERS.find((x) => x.id === id) ?? STATE_LEVERS.find((x) => x.id === id) ?? NATION_LEVERS.find((x) => x.id === id);
-  if (!l) throw new Error(`Unknown dial ${id}`);
+export function leverDef(id: string): Lever {
+  let l = byId.get(id);
+  if (l) return l;
+  const z = parseZone(id);
+  const base = z && byId.get(z.base);
+  const place = z && PLACES.find((p) => p.id === z.placeId);
+  const district = place?.districts.find((d) => d.id === z!.districtId);
+  if (!base || !place || !district) throw new Error(`Unknown dial ${id}`);
+  l = zoneLever(place, base, district);
+  byId.set(id, l);
   return l;
-};
+}

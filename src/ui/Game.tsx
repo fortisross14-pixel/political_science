@@ -1,40 +1,37 @@
 import { useEffect, useState } from 'react';
 import { actionDef } from '../data/actions';
-import { formatDay, ymd } from '../engine/calendar';
+import { formatDay, PARTS, slotDay, ymd } from '../engine/calendar';
 import { districtName } from '../engine/campaign';
 import { fundsLabel, placeOf } from '../engine/core';
 import { reelectionChance, takeOffice, TUNING, upcoming } from '../engine/sim';
+import { actionEndDay, booked } from '../engine/schedule';
 import type { GameState } from '../engine/types';
-import { debtRatio, drivers, finances } from '../world/model';
-import { bodyName, cap, isNation, isState, memberTitle, placeDef, placeWord, stateDef, unitName } from '../world/places';
+import { debtRatio, driversOf, finances } from '../world/model';
+import { bodyName, cap, hallName, isNation, isState, memberTitle, placeDef, stateDef, unitName } from '../world/places';
 import { AnimatedStat, money } from './bits';
 import { LegacyCard } from './Legacy';
 import { PendingModal } from './Pending';
 import type { Settings, Speed } from './settings';
-import { ActionsView } from './views/Actions';
 import { CalendarView } from './views/Calendar';
 import { CampaignView } from './views/Campaign';
-import { CityView } from './views/City';
-import { CouncilView } from './views/Council';
+import { CityHallView, type HallOpen, type HallTab } from './views/CityHall';
 import { InboxView } from './views/Inbox';
 import { PeopleView } from './views/People';
-import { PoliciesView } from './views/Policies';
+import { YouView } from './views/You';
 import { TeamView } from './views/Team';
 
 export type Update = (s: GameState) => void;
-type Tab = 'inbox' | 'policies' | 'city' | 'people' | 'council' | 'campaign' | 'actions' | 'calendar' | 'team' | 'legacy';
+type Tab = 'inbox' | 'calendar' | 'hall' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
 
 const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'inbox', name: 'Inbox', key: '1' },
-  { id: 'policies', name: 'Policies', key: '2' },
-  { id: 'city', name: 'City', key: '3' },
+  { id: 'calendar', name: 'Calendar', key: '2' },
+  { id: 'hall', name: 'City Hall', key: '3' },
   { id: 'people', name: 'People', key: '4' },
-  { id: 'council', name: 'Council', key: '5' },
-  { id: 'campaign', name: 'Campaign', key: '6' },
-  { id: 'actions', name: 'Actions', key: '7' },
-  { id: 'calendar', name: 'Calendar', key: '8' },
-  { id: 'team', name: 'Team', key: '9' },
-  { id: 'legacy', name: 'Legacy', key: '0' },
+  { id: 'you', name: 'You', key: '5' },
+  { id: 'team', name: 'My team', key: '6' },
+  { id: 'campaign', name: 'Campaign', key: '7' },
+  { id: 'legacy', name: 'Legacy', key: '8' },
 ];
 
 interface Props {
@@ -51,12 +48,14 @@ interface Props {
 export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit }: Props) {
   const [tab, setTab] = useState<Tab>('inbox');
   const [showSettings, setShowSettings] = useState(false);
+  const [hallTab, setHallTab] = useState<HallTab>('city');
+  const [hallOpen, setHallOpen] = useState<HallOpen | undefined>();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (state.pending || ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
       const t = TABS.find((x) => x.key === e.key);
-      if (t && (t.id !== 'team' || state.team)) setTab(t.id);
+      if (t) setTab(t.id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -70,14 +69,15 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   const unread = state.inbox.filter((m) => !m.read && m.kind !== 'summary' && m.kind !== 'action').length;
   const s = state.stats;
   const pol = state.politics;
-  const fin = finances(place, state.city, drivers(state.city.settings));
+  const fin = finances(place, state.city, driversOf(state.city));
   const blocked = !!state.pending || !!state.gameOver || !!state.career.elect;
   const st = isState(place);
   const body = bodyName(place);
   const nation = isNation(place);
-  const tabs = TABS.filter((t) => t.id !== 'team' || state.team).map((t) => (t.id === 'city' ? { ...t, name: placeWord(place) } : t.id === 'council' ? { ...t, name: cap(body) } : t));
-  const shown: Tab = tab === 'team' && !state.team ? 'inbox' : tab;
-  const vacant = state.team ? Object.values(state.team.posts).filter((a) => !a).length : 0;
+  const tabs = TABS.map((t) => (t.id === 'hall' ? { ...t, name: cap(hallName(place)).replace(/^The /, '') } : t));
+  const deals = (state.offers ?? []).filter((o) => o.accepted).length;
+  const shown: Tab = tab;
+  const vacant = (state.team ? Object.values(state.team.posts).filter((a) => !a).length : 0) + (state.staff?.openings.filter((o) => o.candidates.length).length ?? 0);
   const won = state.career.elect ? placeDef(state.career.elect) : undefined;
   const agenda = state.proposals.filter((p) => p.status === 'pending').length;
 
@@ -131,28 +131,27 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
           <button key={t.id} className={shown === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <span>{t.name}</span>
             {t.id === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
-            {t.id === 'council' && agenda > 0 && <span className="badge">{agenda}</span>}
-            {t.id === 'policies' && pol.requests.length > 0 && <span className="badge ask">{pol.requests.length}</span>}
+            {t.id === 'hall' && agenda > 0 && <span className="badge" title="Votes coming up">{agenda}</span>}
+            {t.id === 'hall' && pol.requests.length + deals > 0 && <span className="badge ask" title="Requests and deals waiting on you">{pol.requests.length + deals}</span>}
+            {t.id === 'you' && state.training && <span className="badge ask" title="A course in progress">●</span>}
             {t.id === 'campaign' && state.race && <span className="badge live">LIVE</span>}
             {t.id === 'team' && vacant > 0 && <span className="badge ask">{vacant}</span>}
             <kbd>{t.key}</kbd>
           </button>
         ))}
         <div className="sidenav-foot">
-          <button className="link" onClick={() => confirm('Abandon this career and start over?') && onQuit()}>New career</button>
+          <button className="link" title="Your career is saved. Come back to it from the home screen." onClick={onQuit}>Home</button>
         </div>
       </nav>
 
       <main className="main">
         {shown === 'inbox' && <InboxView state={state} update={update} />}
-        {shown === 'policies' && <PoliciesView state={state} update={update} />}
-        {shown === 'city' && <CityView state={state} />}
+        {shown === 'hall' && <CityHallView state={state} update={update} tab={hallTab} setTab={setHallTab} open={hallOpen} setOpen={setHallOpen} />}
+        {shown === 'you' && <YouView state={state} update={update} />}
         {shown === 'people' && <PeopleView state={state} />}
-        {shown === 'council' && <CouncilView state={state} update={update} />}
         {shown === 'campaign' && <CampaignView state={state} />}
-        {shown === 'actions' && <ActionsView state={state} update={update} />}
-        {shown === 'calendar' && <CalendarView state={state} />}
-        {shown === 'team' && state.team && <TeamView state={state} update={update} />}
+        {shown === 'calendar' && <CalendarView state={state} update={update} />}
+        {shown === 'team' && <TeamView state={state} update={update} />}
         {shown === 'legacy' && (
           <section className="panel legacy-panel">
             <div className="eyebrow">If you left office today</div>
@@ -175,20 +174,15 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         </section>
         <section>
           <h3>Your schedule</h3>
-          {!state.action && <p className="muted small">Nothing scheduled. Plan something in Actions.</p>}
-          {[state.action, ...state.queue].filter(Boolean).map((a, i) => {
-            const total = a!.end - a!.start + 1;
-            const done = Math.max(0, Math.min(total, state.day - a!.start + 1));
-            return (
-              <div key={i} className="sched">
-                <div className="sched-top">
-                  <strong>{actionDef(a!.defId).name}</strong>
-                  <span className="muted small">{formatDay(a!.start, false)}{total > 1 ? ` – ${formatDay(a!.end, false)}` : ''}</span>
-                </div>
-                <div className="meter"><i style={{ width: `${(done / total) * 100}%` }} /></div>
+          {!booked(state).length && <p className="muted small">Nothing booked. Add something in Calendar.</p>}
+          {booked(state).slice(0, 6).map((a) => (
+            <div key={a.slot} className="sched">
+              <div className="sched-top">
+                <strong>{actionDef(a.defId).name}</strong>
+                <span className="muted small">{formatDay(slotDay(a.slot), false)}{a.slots < 3 ? `, ${PARTS[a.slot % 3]!.toLowerCase()}` : a.slots > 3 ? ` – ${formatDay(actionEndDay(a), false)}` : ''}</span>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </section>
         <section>
           <h3>{cap(place.name)}</h3>
@@ -220,7 +214,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             <h2 className="headline">{state.gameOver}</h2>
             <p className="muted">{state.proposals.filter((p) => p.status === 'passed').length} policy changes took effect on your watch; {pol.decrees} by decree.</p>
             <LegacyCard state={state} compact />
-            <button autoFocus className="btn primary" onClick={onQuit}>Start a new career</button>
+            <button autoFocus className="btn primary" onClick={onQuit}>Back to the home screen</button>
           </div>
         </div>
       )}

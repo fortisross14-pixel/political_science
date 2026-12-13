@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { weekday } from '../engine/calendar';
 import { continueSim, stepDay } from '../engine/sim';
 import type { GameState } from '../engine/types';
-import { clearSave, loadGame, saveGame } from '../storage/save';
+import { adoptOldSave, clearSlot, loadSlot, saveSlot } from '../storage/save';
 import { play } from './audio';
 import { Game } from './Game';
+import { Home } from './Home';
 import { SPEED_MS, useSettings } from './settings';
 import { Start } from './Start';
 
@@ -19,7 +20,13 @@ function stopSound(s: GameState) {
 const stopped = (s: GameState) => !!s.pending || !!s.gameOver || !!s.career.elect || (s.stopReason !== undefined && s.stopReason !== 'Paused');
 
 export function App() {
-  const [state, setState] = useState<GameState | undefined>(() => loadGame());
+  // A career saved before there were slots moves into one, once.
+  useState(() => adoptOldSave());
+  const [state, setState] = useState<GameState | undefined>();
+  /** The slot being played, or being filled by a new career. */
+  const [slot, setSlot] = useState<number>();
+  const slotRef = useRef(slot);
+  slotRef.current = slot;
   const [running, setRunning] = useState(false);
   const [settings, setSettings] = useSettings();
   const stateRef = useRef(state);
@@ -27,7 +34,16 @@ export function App() {
 
   const update = useCallback((next: GameState) => {
     setState(next);
-    saveGame(next);
+    if (slotRef.current !== undefined) saveSlot(slotRef.current, next);
+  }, []);
+
+  /** Back to the front door. The career is saved first, and the clock stops. */
+  const goHome = useCallback(() => {
+    const cur = stateRef.current;
+    if (cur && slotRef.current !== undefined) saveSlot(slotRef.current, { ...cur, stopReason: cur.stopReason ?? 'Paused' });
+    setRunning(false);
+    setState(undefined);
+    setSlot(undefined);
   }, []);
 
   // The live clock: one day per step, stopping when something needs the player.
@@ -82,7 +98,21 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [step, toggleRun]);
 
-  if (!state) return <Start onStart={update} />;
+  if (!state && slot === undefined) {
+    return (
+      <Home
+        onContinue={(i) => {
+          const loaded = loadSlot(i);
+          if (!loaded) return;
+          setSlot(i);
+          setState(loaded);
+        }}
+        onNew={setSlot}
+        onDelete={clearSlot}
+      />
+    );
+  }
+  if (!state) return <Start onStart={update} onBack={goHome} />;
   return (
     <Game
       state={state}
@@ -92,11 +122,7 @@ export function App() {
       onStep={step}
       settings={settings}
       setSettings={setSettings}
-      onQuit={() => {
-        clearSave();
-        setRunning(false);
-        setState(undefined);
-      }}
+      onQuit={goHome}
     />
   );
 }

@@ -1,6 +1,6 @@
 // Legacy: how an office is judged when you leave it, and how the whole career adds up.
 import { INDICATOR_IDS } from '../world/groups';
-import { clamp, debtRatio, drivers, finances } from '../world/model';
+import { clamp, debtRatio, driversOf, finances } from '../world/model';
 import { bodyName, isNation, theBody } from '../world/places';
 import { districtName } from './campaign';
 import { placeOf } from './core';
@@ -11,7 +11,7 @@ const grade = (s: number) => (s >= 74 ? 'A' : s >= 60 ? 'B' : s >= 50 ? 'C' : s 
 /** What you start an office with; the yardstick for what you leave behind. */
 export function setBaseline(state: GameState) {
   const place = placeOf(state);
-  const f = finances(place, state.city, drivers(state.city.settings));
+  const f = finances(place, state.city, driversOf(state.city));
   state.career.base = { day: state.day, ind: { ...state.city.ind }, price: state.city.price, reserve: state.city.reserve / f.revenue, debt: debtRatio(state.city) };
 }
 
@@ -47,7 +47,7 @@ export function officeScore(state: GameState): Score {
     money = clamp(50 - 40 * d - 8 * (pol.emergencies ?? 0), 0, 100);
     parts.push({ label: 'The debt', value: money, line: d > 0.05 ? `Grew by ${(d * 100).toFixed(0)}% of a year’s revenue` : d < -0.05 ? 'Shrank on your watch' : 'About where you found it' });
   } else {
-    const f = finances(place, state.city, drivers(state.city.settings));
+    const f = finances(place, state.city, driversOf(state.city));
     const d = state.city.reserve / f.revenue - base.reserve;
     // Bonds you leave behind and emergencies on your watch count against you.
     const service = state.city.debt / Math.max(1, state.city.s0.rev);

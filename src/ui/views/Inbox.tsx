@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { formatDay } from '../../engine/calendar';
 import { placeOf } from '../../engine/core';
-import type { GameState } from '../../engine/types';
+import type { GameState, Impact } from '../../engine/types';
 import { bodyName, cap } from '../../world/places';
 import type { Update } from '../Game';
 
-const KIND: Record<string, string> = { info: 'Note', vote: 'Council', event: 'Decision', action: 'Done', summary: 'Weekly', result: 'Result', request: 'Request' };
+const KIND: Record<string, string> = { info: 'Note', vote: 'Council', event: 'Decision', action: 'Done', summary: 'Summary', result: 'Result', request: 'Request' };
 
 export function InboxView({ state, update }: { state: GameState; update: Update }) {
   const [sel, setSel] = useState<number | undefined>();
@@ -40,12 +40,32 @@ export function InboxView({ state, update }: { state: GameState; update: Update 
             <div className="eyebrow">{formatDay(msg.day)} · {KIND[msg.kind]}</div>
             <h2>{msg.title}</h2>
             <p className="lead">{msg.line}</p>
+            {msg.impact && <ImpactRows rows={msg.impact} />}
             {msg.body && msg.body.split('\n').map((l, i) => <p key={i}>{l}</p>)}
           </>
         ) : (
           <p className="muted">No messages.</p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** What something changed, as "label: before → after" rows. Green when it went your way, red when it did not. */
+export function ImpactRows({ rows, title = 'What it changed' }: { rows: Impact[]; title?: string }) {
+  if (!rows.length) return null;
+  return (
+    <div className="impact">
+      <h3>{title}</h3>
+      {rows.map((r, i) => (
+        <div key={i} className={`impact-row ${r.tone}`}>
+          <span>{r.label}</span>
+          <span className="impact-vals">
+            {r.before !== undefined && <><span className="muted">{r.before}</span><span className="impact-arrow" aria-label="to">→</span></>}
+            <b>{r.after}</b>
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

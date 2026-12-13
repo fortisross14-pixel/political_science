@@ -5,7 +5,7 @@ export type IndicatorId =
   | 'economy' | 'safety' | 'health' | 'schools' | 'roads' | 'parks'
   | 'transit' | 'environment' | 'safetyNet' | 'cohesion' | 'trust' | 'standing';
 export type FundId = 'police' | 'fire' | 'health' | 'social' | 'housing' | 'schools' | 'culture' | 'parks' | 'roads' | 'transit' | 'econ';
-export type AreaId = 'taxes' | 'safety' | 'health' | 'social' | 'housing' | 'education' | 'parks' | 'streets' | 'economy' | 'environment' | 'civic';
+export type AreaId = 'taxes' | 'safety' | 'health' | 'social' | 'housing' | 'education' | 'parks' | 'streets' | 'transit' | 'economy' | 'environment' | 'civic';
 export type Party = 'D' | 'R' | 'I';
 
 export interface GroupDef {
@@ -61,7 +61,16 @@ export interface Option {
   soc?: number;
   /** Lasting like or dislike, in mood points. `owners`/`renters` spread by home ownership. */
   appeal?: Partial<Record<GroupId | 'owners' | 'renters', number>>;
+  /** Shifts to the area's finer scores (see `AREA_INFO`), on top of what `ind` does. */
+  m?: Record<string, number>;
+  /** What organized interests make of it: lobby id to points, positive pleases them. */
+  stake?: Record<string, number>;
+  /** How the district that gets it feels about having it nearby, in approval points. */
+  local?: number;
 }
+
+/** How a measure is presented and enacted. */
+export type MeasureKind = 'slider' | 'choice' | 'program' | 'project' | 'facility';
 
 export interface Lever {
   id: string;
@@ -70,12 +79,30 @@ export interface Lever {
   line: string;
   /** How the system reacts, for the detail panel. */
   hint?: string;
-  kind: 'slider' | 'choice';
+  kind: MeasureKind;
   options: Option[];
   fund?: FundId;
   /** Taxes and budgets: the council's power of the purse. */
   purse?: boolean;
   def: number;
+  /** Can also be run district by district (programs), or exists only district by district (facilities). */
+  zoned?: boolean;
+  /** Facilities: residents one site serves. */
+  per?: number;
+  /** One-time cost, $ per resident (per resident served, for a facility). */
+  capital?: number;
+  /** Months to build before it does anything. */
+  months?: number;
+  /** Only places at least / at most this big can do it. */
+  minPop?: number;
+  maxPop?: number;
+  /** Only places with one of these tags can do it. */
+  tags?: string[];
+  /** A district's own version of a zoned measure. */
+  base?: string;
+  districtId?: string;
+  /** Facilities: what one step is worth in real sites, for labels. */
+  unit?: number;
 }
 
 export interface Drivers {
@@ -93,6 +120,8 @@ export interface Drivers {
   cost: number;
   rev: number;
   appeal: Record<GroupId, number>;
+  m: Record<string, number>;
+  stake: Record<string, number>;
 }
 
 export interface StateDef {
@@ -199,4 +228,18 @@ export interface City {
   s0: { ind: Record<IndicatorId, number>; price: number; taxProperty: number; taxIncome: number; rev: number; debt: number; rent: number; demandDrv: number; d0: number; hraw: number };
   churn: number;
   years: number;
+  /** Things being built: the setting they switch on, and the day they open. */
+  works: { leverId: string; to: number; done: number }[];
+  /** How well each measure you wrote is being carried out: its good effects grow, its harm shrinks, by this share. */
+  craft?: Record<string, number>;
+  /** The finer scores of each area (`AREA_INFO`), which trail their targets like the indicators do. */
+  met: Record<string, number>;
+  /** Extra housing demand, a year, from how the place ranks in its state. */
+  pull: number;
+  /** Where the place stood among its neighbors at the start, 0..1 by area. */
+  rank0: Record<string, number>;
+  /** Each district's own lift or drag on the indicators, from what is targeted there. */
+  loc: Record<string, Record<IndicatorId, number>>;
+  /** Each district's own feeling about what was put on its doorstep, in approval points. */
+  locMood: Record<string, number>;
 }

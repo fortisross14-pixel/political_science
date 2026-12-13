@@ -1,4 +1,5 @@
 // Bots that play the game, for the balance tests. The game itself never imports this.
+import { answerOffer } from './lobby';
 import { eventDef } from '../data/events';
 import { leversOf } from '../world/levers';
 import { drivers, finances, outlook } from '../world/model';
@@ -8,6 +9,7 @@ import type { IndicatorId } from '../world/types';
 import { answerOpening, chooseDebate, decided, districtIntention, evOf, nightAdvance } from './campaign';
 import { officeScore } from './legacy';
 import { actionError, castVotes, chooseEventOption, continueSim, decree, dismissNotice, districtView, propose, scheduleAction, signOrVeto, takeOffice } from './sim';
+import { busy } from './schedule';
 import { appoint, competenceRange, postsOf } from './team';
 import type { GameState, Vote } from './types';
 
@@ -54,6 +56,7 @@ export function botStep(s: GameState, bot: Bot): GameState {
   if (p?.kind === 'opening') return answerOpening(s, !!bot.run);
   if (p?.kind === 'debate') return chooseDebate(s, 1);
   if (p?.kind === 'night') return nightAdvance(s);
+  if (p?.kind === 'offer') return answerOffer(s, false);
   if (s.career.elect) return takeOffice(s);
   const acted = bot.play?.(s);
   if (acted && acted !== s) return acted;
@@ -118,7 +121,7 @@ const lastOwn = (s: GameState) => s.proposals.reduce((a, p) => (p.sponsor === 'p
 /** Campaign with what you have: TV when you can pay, rallies and doors where it is close and big. */
 export const campaignPlay: Play = (s) => {
   const race = s.race;
-  if (!race || s.action) return undefined;
+  if (!race || busy(s)) return undefined;
   if (s.stats.energy < 30) return scheduleAction(s, 'rest');
   if (!actionError(s, 'tv-ad')) return scheduleAction(s, 'tv-ad');
   const score = (id: string) => {
@@ -168,7 +171,7 @@ export const sensiblePlay: Play = (s) => {
     }
   }
   if (s.race) return campaignPlay(s);
-  if (!s.action && s.stats.energy > 60 && s.day % 9 === 0) return scheduleAction(s, s.day % 2 ? 'press-conf' : 'town-hall', { districtId: place.districts[s.day % place.districts.length]!.id });
+  if (!busy(s) && s.stats.energy > 60 && s.day % 9 === 0) return scheduleAction(s, s.day % 2 ? 'press-conf' : 'town-hall', { districtId: place.districts[s.day % place.districts.length]!.id });
   return undefined;
 };
 
@@ -209,7 +212,7 @@ export const cruelPlay: Play = (s) => {
 
 /** A legislator who shows up at home between votes. */
 export const homePlay: Play = (s) => {
-  if (s.action) return undefined;
+  if (busy(s)) return undefined;
   if (s.race) return campaignPlay(s);
   if (s.stats.energy < 40) return scheduleAction(s, 'rest');
   return s.day % 6 === 0 ? scheduleAction(s, s.day % 12 === 0 ? 'canvass' : 'office-hours') : undefined;

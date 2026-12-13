@@ -1,9 +1,10 @@
 // The linked model of a place (DESIGN §4). Everything is measured against the starting state,
 // so a place sits in balance until a trend, a shock or a policy change moves it.
 import { GROUP_IDS, GROUPS, INDICATOR_IDS } from './groups';
-import { leverDef, leversOf } from './levers';
+import { METRICS, type View } from './areas';
+import { districtOffsets, leverDef, leversOf, needFactor, primaryInd, sitePlan, zonesOf } from './levers';
 import { stateDef } from './places';
-import type { City, Drivers, FundId, GroupId, IndicatorId, PlaceDef } from './types';
+import type { City, Drivers, FundId, GroupId, IndicatorId, Lever, PlaceDef } from './types';
 
 export const FUND_IDS: FundId[] = ['police', 'fire', 'health', 'social', 'housing', 'schools', 'culture', 'parks', 'roads', 'transit', 'econ'];
 /** Relative yearly cost per resident of each service at "Standard". */
@@ -52,28 +53,83 @@ export function startSettings(place: PlaceDef): Record<string, number> {
   return out;
 }
 
+const blank = (): Drivers => ({
+  taxProperty: 0, taxSales: 0, taxBusiness: 0, taxIncome: 0,
+  fund: Object.fromEntries(FUND_IDS.map((f) => [f, 1])) as Record<FundId, number>,
+  build: 0, rentCap: 0, inclusion: 0, demand: 0, homeless: 0,
+  ind: zeros(INDICATOR_IDS), cost: 0, rev: 0, appeal: zeros(GROUP_IDS), m: {}, stake: {},
+});
+
+/** Adds (or, with sign -1, takes away) what one option of one measure feeds into the model. */
+function contribute(d: Drivers, o: Lever['options'][number], q: number, sign: number) {
+  // A measure written by someone who knows the field does more good and less harm.
+  const tune = (v: number) => sign * (q ? (v > 0 ? v * (1 + q) : v * (1 - q)) : v);
+  if (o.m) for (const k in o.m) d.m[k] = (d.m[k] ?? 0) + tune(o.m[k]!);
+  if (o.stake) for (const k in o.stake) d.stake[k] = (d.stake[k] ?? 0) + sign * o.stake[k]!;
+  if (o.set) for (const [k, v] of Object.entries(o.set)) d[k as keyof typeof o.set] += sign * v;
+  if (o.ind) for (const [k, v] of Object.entries(o.ind)) d.ind[k as IndicatorId] += tune(v);
+  d.cost += sign * (o.cost ?? 0);
+  d.rev += sign * (o.rev ?? 0);
+  if (o.appeal)
+    for (const [k, v] of Object.entries(o.appeal)) {
+      if (k === 'owners') for (const g of GROUP_IDS) d.appeal[g] += sign * v * GROUPS[g].owner;
+      else if (k === 'renters') for (const g of GROUP_IDS) d.appeal[g] += sign * v * (1 - GROUPS[g].owner);
+      else d.appeal[k as GroupId] += sign * v;
+    }
+}
+
 /** Everything the current settings feed into the model. */
-export function drivers(settings: Record<string, number>): Drivers {
-  const d: Drivers = {
-    taxProperty: 0, taxSales: 0, taxBusiness: 0, taxIncome: 0,
-    fund: Object.fromEntries(FUND_IDS.map((f) => [f, 1])) as Record<FundId, number>,
-    build: 0, rentCap: 0, inclusion: 0, demand: 0, homeless: 0,
-    ind: zeros(INDICATOR_IDS), cost: 0, rev: 0, appeal: zeros(GROUP_IDS),
-  };
-  for (const id of Object.keys(settings)) {
+export function drivers(settings: Record<string, number>, craft?: Record<string, number>): Drivers {
+  const d = blank();
+  for (const id in settings) {
     const l = leverDef(id);
     const o = l.options[settings[id]!]!;
+    // A district's own program adds nothing once the whole place has it.
+    if (l.base && l.kind === 'program' && (settings[l.base] ?? 0) > 0) continue;
     if (l.fund && o.fund !== undefined) d.fund[l.fund] = o.fund;
-    if (o.set) for (const [k, v] of Object.entries(o.set)) d[k as keyof typeof o.set] += v;
-    if (o.ind) for (const [k, v] of Object.entries(o.ind)) d.ind[k as IndicatorId] += v;
-    d.cost += o.cost ?? 0;
-    d.rev += o.rev ?? 0;
-    if (o.appeal)
-      for (const [k, v] of Object.entries(o.appeal)) {
-        if (k === 'owners') for (const g of GROUP_IDS) d.appeal[g] += v * GROUPS[g].owner;
-        else if (k === 'renters') for (const g of GROUP_IDS) d.appeal[g] += v * (1 - GROUPS[g].owner);
-        else d.appeal[k as GroupId] += v;
-      }
+    contribute(d, o, craft?.[id] ?? 0, 1);
+  }
+  return d;
+}
+
+const memo = new WeakMap<object, Drivers>();
+/**
+ * The drivers of a place as it stands, with how well each measure was written. Treat the result as read-only.
+ * Kept per settings object: whoever changes a setting in place must call `touch`.
+ */
+export function driversOf(city: City): Drivers {
+  let drv = memo.get(city.settings);
+  if (!drv) memo.set(city.settings, (drv = drivers(city.settings, city.craft)));
+  return drv;
+}
+/** Say that a place's settings changed in place. */
+export const touch = (city: City) => {
+  memo.delete(city.settings);
+  fits.delete(city.settings);
+};
+/** A copy of a place starts with the same drivers as the one it was copied from. */
+export function carry(from: City, to: City) {
+  const drv = memo.get(from.settings);
+  if (drv) memo.set(to.settings, drv);
+  const fit = fits.get(from.settings);
+  if (fit) fits.set(to.settings, fit);
+}
+
+/** The drivers after one measure moves, worked out from the ones before. */
+function driversWith(city: City, d0: Drivers, leverId: string, to: number, craft: number): Drivers {
+  const l = leverDef(leverId);
+  if (!(leverId in city.settings)) return drivers({ ...city.settings, [leverId]: to }, { ...city.craft, [leverId]: craft });
+  if (l.base && l.kind === 'program' && (city.settings[l.base] ?? 0) > 0) return d0;
+  const d: Drivers = { ...d0, fund: { ...d0.fund }, ind: { ...d0.ind }, appeal: { ...d0.appeal }, m: { ...d0.m }, stake: { ...d0.stake } };
+  const cur = city.settings[leverId]!;
+  contribute(d, l.options[cur]!, city.craft?.[leverId] ?? 0, -1);
+  const o = l.options[to]!;
+  contribute(d, o, craft, 1);
+  if (l.fund && o.fund !== undefined) d.fund[l.fund] = o.fund;
+  if (l.zoned && l.kind === 'program' && cur > 0 !== to > 0) {
+    // The districts' own versions stop counting once the whole place has it, and count again when it ends.
+    const prefix = leverId + '@';
+    for (const id in city.settings) if (id.startsWith(prefix)) contribute(d, leverDef(id).options[city.settings[id]!]!, city.craft?.[id] ?? 0, to > 0 ? -1 : 1);
   }
   return d;
 }
@@ -124,7 +180,7 @@ export function housingRates(place: PlaceDef, city: City, drv: Drivers) {
   const I = city.ind;
   const s = city.s0;
   const demandGrowth =
-    place.demandTrend / 100 +
+    place.demandTrend / 100 + (city.pull ?? 0) +
     0.0008 * (I.economy - s.ind.economy) + 0.0005 * (I.parks - s.ind.parks) + 0.0005 * (I.schools - s.ind.schools) + 0.0006 * (I.safety - s.ind.safety) -
     (0.006 * (drv.taxProperty - s.taxProperty)) / 0.2 -
     0.0012 * (drv.taxIncome - s.taxIncome) -
@@ -138,6 +194,11 @@ export function housingRates(place: PlaceDef, city: City, drv: Drivers) {
 
 const homelessRaw = (city: City, drv: Drivers) => 0.5 * rentIndex(city, drv) - 0.4 * city.ind.safetyNet - 0.5 * fundEffect(drv.fund.housing) + drv.homeless;
 const displacementOf = (city: City, drv: Drivers) => clamp((rentIndex(city, drv) - 105 - 6 * drv.inclusion) * 1.2, 0, 100);
+
+/** Yearly payment on a dollar borrowed to build. */
+export const BOND_RATE = 0.065;
+/** One-time cost of one step of a measure, $ per resident of the place. */
+export const capitalOf = (_place: PlaceDef, l: Lever): number => l.capital ?? 0;
 
 export interface Finances {
   property: number; income: number; sales: number; business: number; other: number; aid: number; revenue: number; interest: number;
@@ -173,7 +234,14 @@ export function groupIdeal(place: PlaceDef, g: GroupId) {
   return { econ: clamp(GROUPS[g].econ + 0.35 * place.lean, -1, 1), soc: clamp(GROUPS[g].soc + 0.45 * place.lean, -1, 1) };
 }
 
+const fits = new WeakMap<object, { place: string; fit: Partial<Record<GroupId, number>> }>();
+/** How well the rules in force sit with a group's politics. Kept per settings object, like the drivers. */
 function ideologyFit(place: PlaceDef, settings: Record<string, number>, g: GroupId): number {
+  let hit = fits.get(settings);
+  if (!hit || hit.place !== place.id) fits.set(settings, (hit = { place: place.id, fit: {} }));
+  return (hit.fit[g] ??= ideologyFitRaw(place, settings, g));
+}
+function ideologyFitRaw(place: PlaceDef, settings: Record<string, number>, g: GroupId): number {
   const ideal = groupIdeal(place, g);
   let fit = 0;
   for (const id of Object.keys(settings)) {
@@ -212,7 +280,9 @@ export function newCity(place: PlaceDef): City {
     mood: Object.fromEntries(GROUP_IDS.map((g) => [g, place.moods?.[g] ?? place.mood])) as Record<GroupId, number>,
     raw0: zeros(GROUP_IDS),
     s0: { ind: { ...place.ind }, price: place.price, taxProperty: drv.taxProperty, taxIncome: drv.taxIncome, rev: 0, debt: 0, rent: 0, demandDrv: drv.demand, d0: 0, hraw: 0 },
-    churn: 0, years: 0,
+    churn: 0, years: 0, works: [], met: {}, pull: 0, rank0: {},
+    loc: Object.fromEntries(place.districts.map((x) => [x.id, zeros(INDICATOR_IDS)])),
+    locMood: Object.fromEntries(place.districts.map((x) => [x.id, 0])),
   };
   city.s0.rent = rentIndex(city, drv);
   city.s0.d0 = city.demand;
@@ -229,12 +299,107 @@ export function newCity(place: PlaceDef): City {
   const raw = rawTargets(place, city, drv);
   for (const i of INDICATOR_IDS) city.off[i] = place.ind[i] - raw[i] - drv.ind[i];
   for (const g of GROUP_IDS) city.raw0[g] = rawMood(place, city, drv, g);
+  city.met = metricTargets(place, city, drv);
+  const L = localTargets(place, city.settings);
+  for (const x of place.districts) {
+    city.loc[x.id] = L.ind[x.id]!;
+    city.locMood[x.id] = L.mood[x.id]!;
+  }
   return city;
+}
+
+// ---------- finer scores, and districts ----------
+
+export const viewOf = (city: City, drv: Drivers): View => ({
+  ind: city.ind, price: city.price, rent: rentIndex(city, drv), homeless: city.homeless,
+  taxProperty: drv.taxProperty, taxSales: drv.taxSales, taxBusiness: drv.taxBusiness, taxIncome: drv.taxIncome,
+});
+
+/** Where each finer score is heading: its base, what the area's programs add, and the place's own quirk (fixed at the start). */
+export function metricTargets(place: PlaceDef, city: City, drv: Drivers): Record<string, number> {
+  const v = viewOf(city, drv);
+  const out: Record<string, number> = {};
+  for (const k of METRICS) out[k.id] = clamp(k.base(v) + placeQuirk(place, k.id) + (drv.m[k.id] ?? 0), 1, 99);
+  return out;
+}
+
+const quirks = new Map<string, number>();
+/** A place's standing difference on one finer score, -6..6. */
+export function placeQuirk(place: PlaceDef, metricId: string): number {
+  const key = `${place.id}|${metricId}`;
+  let q = quirks.get(key);
+  if (q === undefined) {
+    let h = 2166136261;
+    for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    q = (((h >>> 0) % 1000) / 1000) * 12 - 6;
+    quirks.set(key, q);
+  }
+  return q;
+}
+
+/**
+ * What targeting does district by district: each district's lift or drag on the indicators
+ * next to the place's average, and how it feels about what landed on its doorstep.
+ */
+export function localTargets(place: PlaceDef, settings: Record<string, number>) {
+  const ind: Record<string, Record<IndicatorId, number>> = {};
+  const mood: Record<string, number> = {};
+  for (const d of place.districts) {
+    ind[d.id] = zeros(INDICATOR_IDS);
+    mood[d.id] = 0;
+  }
+  if (place.level) return { ind, mood };
+  const W = place.districts.reduce((a, d) => a + d.weight, 0);
+  const seen = new Set<string>();
+  for (const l of leversOf(place)) {
+    if (!l.base || seen.has(l.base)) continue;
+    seen.add(l.base);
+    const base = leverDef(l.base);
+    if (base.kind === 'program' && (settings[base.id] ?? 0) > 0) continue;
+    const on = base.options[1]!;
+    const pi = primaryInd(base);
+    const plan = base.kind === 'facility' ? sitePlan(place, base) : undefined;
+    const x: Record<string, number> = {};
+    let mean = 0;
+    let any = false;
+    for (const z of zonesOf(place, base.id)) {
+      const d = place.districts.find((k) => k.id === z.districtId)!;
+      const level = settings[z.id] ?? z.def;
+      const nf = needFactor(place, d.id, pi);
+      const v = plan ? clamp(((level - z.def) * plan.share * nf) / (d.weight / W), -1.5, 1.5) : level * nf;
+      x[d.id] = v;
+      mean += (d.weight / W) * v;
+      if (v) any = true;
+    }
+    if (!any) continue;
+    for (const d of place.districts) {
+      const dev = x[d.id]! - mean;
+      for (const [i, v] of Object.entries(on.ind ?? {})) ind[d.id]![i as IndicatorId] += v * dev;
+      mood[d.id]! += (on.local ?? 0) * x[d.id]!;
+    }
+  }
+  return { ind, mood };
+}
+
+/** An indicator as one district lives it. */
+export function districtInd(place: PlaceDef, city: City, districtId: string, i: IndicatorId): number {
+  if (place.level) return city.ind[i];
+  return clamp(city.ind[i] + (districtOffsets(place)[districtId]?.[i] ?? 0) + (city.loc[districtId]?.[i] ?? 0), 0, 100);
+}
+
+/** What targeting adds to (or takes from) your approval in one district. */
+export function districtBonus(place: PlaceDef, city: City, districtId: string): number {
+  const loc = city.loc?.[districtId];
+  if (place.level || !loc) return 0;
+  const sh = districtShares(place, city, districtId);
+  let x = city.locMood[districtId] ?? 0;
+  for (const g of GROUP_IDS) for (const [i, w] of Object.entries(GROUPS[g].care)) x += sh[g] * 1.5 * w * loc[i as IndicatorId];
+  return x;
 }
 
 /** One day. `noise` returns 0..1. */
 export function tickCity(place: PlaceDef, city: City, noise: () => number, extra: Partial<Record<IndicatorId, number>> = {}) {
-  const drv = drivers(city.settings);
+  const drv = driversOf(city);
   const T = targets(place, city, drv, extra);
   for (const i of INDICATOR_IDS) {
     const rate = i === 'economy' ? 0.0025 : i === 'cohesion' || i === 'trust' ? 0.002 : 0.005;
@@ -264,6 +429,17 @@ export function tickCity(place: PlaceDef, city: City, noise: () => number, extra
   }
   city.churn *= 0.995;
   city.years += 1 / 365;
+  // The finer scores and the districts trail their targets.
+  const M = metricTargets(place, city, drv);
+  for (const k of Object.keys(M)) city.met[k] = (city.met[k] ?? M[k]!) + (M[k]! - (city.met[k] ?? M[k]!)) * 0.012;
+  if (!place.level) {
+    const L = localTargets(place, city.settings);
+    for (const d of place.districts) {
+      const cur = (city.loc[d.id] ??= zeros(INDICATOR_IDS));
+      for (const i of INDICATOR_IDS) cur[i] += (L.ind[d.id]![i] - cur[i]) * 0.01;
+      city.locMood[d.id] = (city.locMood[d.id] ?? 0) + (L.mood[d.id]! - (city.locMood[d.id] ?? 0)) * 0.02;
+    }
+  }
 }
 
 /** Group shares of the whole place, after people have moved in and out. */
@@ -281,6 +457,12 @@ export function districtShares(place: PlaceDef, city: City, districtId: string):
 }
 
 export interface Outlook {
+  /** One-time cost to build, $ thousands, paid with bonds. */
+  capital: number;
+  /** Months before it does anything. */
+  months: number;
+  /** Shifts to the finer scores. */
+  dM: Record<string, number>;
   dT: Record<IndicatorId, number>;
   dBalance: number;
   dBuild: number;
@@ -290,20 +472,26 @@ export interface Outlook {
 }
 
 /** First-order effect of moving one dial: what advisers (and voters) expect. */
-export function outlook(place: PlaceDef, city: City, leverId: string, to: number): Outlook {
-  leverDef(leverId);
-  const d0 = drivers(city.settings);
-  const next = { ...city, settings: { ...city.settings, [leverId]: to } };
-  const d1 = drivers(next.settings);
+export function outlook(place: PlaceDef, city: City, leverId: string, to: number, craft = 0): Outlook {
+  const lever = leverDef(leverId);
+  const from = city.settings[leverId] ?? lever.def;
+  const d0 = driversOf(city);
+  // Nothing below reads the settings themselves, only what they drive, so the place as it stands will do.
+  const next = city;
+  const d1 = driversWith(city, d0, leverId, to, craft);
   const t0 = targets(place, city, d0);
   const t1 = targets(place, next, d1);
   const dT = {} as Record<IndicatorId, number>;
   for (const i of INDICATOR_IDS) dT[i] = t1[i] - t0[i];
   const h0 = housingRates(place, city, d0);
   const h1 = housingRates(place, next, d1);
+  const dM: Record<string, number> = {};
+  for (const k of new Set([...Object.keys(d0.m), ...Object.keys(d1.m)])) if ((d1.m[k] ?? 0) !== (d0.m[k] ?? 0)) dM[k] = (d1.m[k] ?? 0) - (d0.m[k] ?? 0);
+  const capital = to > from ? (capitalOf(place, lever) * (to - from) * city.pop) / 1000 : 0;
   return {
+    capital, months: to > from ? (lever.months ?? 0) : 0, dM,
     dT,
-    dBalance: finances(place, next, d1).balance - finances(place, city, d0).balance,
+    dBalance: finances(place, next, d1).balance - finances(place, city, d0).balance - capital * BOND_RATE,
     dBuild: h1.build - h0.build,
     dDemand: h1.demandGrowth - h0.demandGrowth,
     dRent: rentIndex(next, d1) - rentIndex(city, d0),

@@ -6,6 +6,8 @@ import { cap, memberTitle, placeDef, tierOf } from '../world/places';
 import type { PlaceDef } from '../world/types';
 import { dayOf, electionDay, formatDay, weekday, ymd } from './calendar';
 import { addRecord, districtApproval, dollars, finish, gain, message, moneyScale, nudgeFav, nudgeRec, ownerOf, placeOf, push, recognizeAll, sharesIn, syncRecognition } from './core';
+import { endorsements } from './lobby';
+import { ageOn, minAgeFor } from './skills';
 import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 
@@ -176,9 +178,17 @@ const debateDayOf = (year: number) => {
   return thursday + 14;
 };
 
+/** Too young for the next office, if you are: the age the law asks for. */
+export function tooYoung(state: GameState): number | undefined {
+  if (!state.career.target) return undefined;
+  const need = minAgeFor(placeDef(state.career.target).level, true);
+  // You would be sworn in on 1 January after the election.
+  return ageOn(state, dayOf(state.career.mayorYear + 1, 0, 1)) < need ? need : undefined;
+}
+
 export function canDeclare(state: GameState): boolean {
   return (
-    !!state.career.target && !state.race && !state.career.elect &&
+    !!state.career.target && !state.race && !state.career.elect && !tooYoung(state) &&
     ymd(state.day).y === state.career.mayorYear && state.day <= filingDeadline(state) &&
     !state.career.history.some((h) => h.office === 'mayor' && h.year === state.career.mayorYear)
   );
@@ -190,7 +200,24 @@ function startRace(state: GameState, rng: Rng, race: Omit<Race, 'polls' | 'token
   const to = moneyScale(placeDef(race.placeId));
   state.race = { ...race, polls: [], tokens: 2, log: [] };
   const note = to !== from ? `A race this size runs on bigger money. Donors across ${placeDef(race.placeId).name} now give to your committee: your war chest reads ${dollars(state.stats.funds * to)}, and everything on the trail is priced to match.` : '';
-  message(state, { title, line, body: [body, note].filter(Boolean).join('\n\n') || undefined, kind: 'info' });
+  // Interest groups you delivered for stand with you; the ones you crossed back someone else.
+  const ends = endorsements(state);
+  let backing = '';
+  if (ends.length) {
+    const sh = (d: string) => sharesIn(state, d);
+    for (const e of ends) {
+      gain(state, { funds: e.funds });
+      for (const d of race.districts) {
+        const s = sh(d);
+        const lift = GROUP_IDS.reduce((a, g) => a + s[g] * (e.groups[g] ?? 0), 0);
+        if (lift) nudgeFav(state, d, lift);
+      }
+    }
+    const pro = ends.filter((e) => e.rel > 0).map((e) => e.name);
+    const con = ends.filter((e) => e.rel < 0).map((e) => e.name);
+    backing = [pro.length ? `Endorsing you: ${pro.join(', ')}.` : '', con.length ? `Working against you: ${con.join(', ')}.` : ''].filter(Boolean).join(' ');
+  }
+  message(state, { title, line, body: [body, note, backing].filter(Boolean).join('\n\n') || undefined, kind: 'info' });
   pollNow(state, rng);
 }
 

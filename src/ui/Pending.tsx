@@ -13,6 +13,7 @@ import { cap, isState, placeDef, theBody, unitName } from '../world/places';
 import { play } from './audio';
 import { FxChips, pct, ViewTag, WhipBar } from './bits';
 import type { Update } from './Game';
+import { answerOffer, offerText, relWord } from '../engine/lobby';
 import { NightModal } from './Night';
 
 export function PendingModal({ state, update }: { state: GameState; update: Update }) {
@@ -44,6 +45,21 @@ export function PendingModal({ state, update }: { state: GameState; update: Upda
     }
     case 'debate':
       return <Choice state={state} eyebrow="The debate" headline="Ninety minutes, live" line="Every candidate on one stage. How do you play it?" options={DEBATE_OPTIONS} onPick={(i) => update(chooseDebate(state, i))} />;
+    case 'offer': {
+      const o = (state.offers ?? []).find((x) => x.id === p.offerId);
+      if (!o) return <Choice state={state} eyebrow="Interest groups" headline="They changed their minds" line="The offer is no longer on the table." options={[{ label: 'Carry on', line: '' }]} onPick={() => update(answerOffer(state, false))} />;
+      const t = offerText(state, o);
+      return (
+        <Choice state={state} eyebrow={`${t.name} · ${relWord(t.rel).toLowerCase()} toward you`}
+          headline={o.block ? '“Make sure this does not pass.”' : `“${cap(t.ask)}. Can you get it done?”`}
+          line={`${t.line} They want it ${o.block ? 'still stopped' : 'in force'} by ${t.by} (${t.change}). ${t.people}% of people support the change itself. They will never know how you did it, or what you spent: only whether it happened.`}
+          options={[
+            { label: 'Take the deal', line: `${t.funds} for your war chest and ${t.pc} political capital, today. Deliver and they stand with you at the next election. Fail and they tell everyone.`, extra: <div className="chips"><span className="chip up">War chest +{t.funds}</span><span className="chip up">Political capital +{t.pc}</span><span className="chip down">A promise due {t.by}</span></div> },
+            { label: 'Decline', line: 'No money, no promise. They leave a little cooler.' },
+          ]}
+          onPick={(i) => update(answerOffer(state, i === 0))} />
+      );
+    }
     case 'notice':
       return (
         <div className="modal-back">

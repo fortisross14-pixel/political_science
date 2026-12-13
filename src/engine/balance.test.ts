@@ -8,7 +8,7 @@ import { drivers, finances, outlook } from '../world/model';
 import { nationPlace, PLACES, placeDef, statePlace, STATES } from '../world/places';
 import { chamber, councilForecast, fiscalStress, support } from '../world/politics';
 import type { PlaceDef } from '../world/types';
-import { loadGame, saveGame } from '../storage/save';
+import { adoptOldSave, loadSlot } from '../storage/save';
 import { BOTS, botRun, botStep, type Bot } from './bots';
 import { decided, raceIntention } from './campaign';
 import { dollars, fundsLabel, moneyScale } from './core';
@@ -300,9 +300,11 @@ describe('saves', () => {
     delete old.politics.decreeDays;
     delete old.politics.loans;
     delete old.politics.emergencies;
-    saveGame(old as unknown as GameState);
-    expect([...store.keys()]).toEqual(['political-science.save.v2']);
-    let s = loadGame()!;
+    // It was saved under the single key older versions used; opening the game moves it into the first slot.
+    store.set('political-science.save.v2', JSON.stringify(old));
+    adoptOldSave();
+    expect([...store.keys()]).toEqual(['political-science.slot.1']);
+    let s = loadSlot(1)!;
     expect(s.eventLast).toEqual({});
     expect(s.politics.decreeDays).toEqual([]);
     expect(s.politics.loans).toBe(0);

@@ -1,8 +1,9 @@
 // Who supports a change (DESIGN §5.1): the people, group by group, and the council, member by member.
 import type { GameState, Member } from '../engine/types';
 import { GROUP_IDS, GROUPS } from './groups';
-import { leverDef, leversOf } from './levers';
-import { clamp, debtRatio, districtShares, drivers, finances, groupIdeal, lockOf, outlook, shares, type Outlook } from './model';
+import { billBonus } from '../engine/skills';
+import { leverDef, leversOf, parseZone, unavailable } from './levers';
+import { clamp, debtRatio, districtShares, driversOf, finances, groupIdeal, lockOf, outlook, shares, type Outlook } from './model';
 import { placeDef } from './places';
 import type { City, GroupId, IndicatorId, Option, PlaceDef } from './types';
 
@@ -42,7 +43,7 @@ const MONEY_CARE: Record<GroupId, number> = { seniors: 1.4, middle: 1.25, afflue
 
 /** How visibly broke the place is, 0 (fine) to 2 (everyone knows). */
 export function fiscalStress(place: PlaceDef, city: City): number {
-  const f = finances(place, city, drivers(city.settings));
+  const f = finances(place, city, driversOf(city));
   if (place.level === 'nation') return clamp((debtRatio(city) - 4) / 4, 0, 2);
   return clamp(Math.max(0, -f.balance / f.revenue) / 0.06 + Math.max(0, 0.05 - city.reserve / f.revenue) / 0.05, 0, 2);
 }
@@ -53,7 +54,7 @@ export function fiscalStress(place: PlaceDef, city: City): number {
  * Spending a surplus is free.
  */
 export function moneyPoints(place: PlaceDef, city: City, dBalance: number): number {
-  const f = finances(place, city, drivers(city.settings));
+  const f = finances(place, city, driversOf(city));
   const usual = place.level === 'nation' ? MONEY.nationUsual : 0;
   const bal0 = f.balance / f.revenue + usual;
   const bal1 = bal0 + dBalance / f.revenue;
@@ -137,7 +138,7 @@ export function memberChance(state: GameState, m: Member, c: Change, sup?: Suppo
   // Lawmakers read the budget office too; the ones who lean toward saving read it twice.
   score += (s.money * (0.3 + 0.6 * Math.max(0, m.econ))) / 2.5;
   if (c.sponsor === 'player') {
-    score += m.rel / 50 + (state.seat === 'mayor' ? 0.2 : 0) - (state.politics.censured ? 0.6 : 0);
+    score += m.rel / 50 + (state.seat === 'mayor' ? 0.2 : 0) - (state.politics.censured ? 0.6 : 0) + billBonus(state, l.area);
     if ((state.deals[m.id]?.theyOwe ?? 0) > 0) score += 4;
   } else if (c.sponsor === m.id) score += 3;
   else if (c.sponsor === 'mayor') score += m.party === place.mayor.party ? 0.4 : -0.2;
@@ -160,12 +161,18 @@ export function chamber(state: GameState) {
 }
 
 /** Every one-step move that state law allows and that isn't already on the agenda. */
-export function possibleMoves(state: GameState): { leverId: string; to: number }[] {
+/**
+ * Every single step someone could propose right now. With `zone`, district-level measures are
+ * limited to that district (a member looks after their own); with null, to none (citywide only).
+ */
+export function possibleMoves(state: GameState, zone?: string | null): { leverId: string; to: number }[] {
   const place = placeDef(state.placeId);
   const busy = new Set(state.proposals.filter((p) => p.status === 'pending' || p.status === 'desk').map((p) => p.leverId));
   const out: { leverId: string; to: number }[] = [];
+  for (const w of state.city.works ?? []) busy.add(w.leverId);
   for (const l of leversOf(place)) {
-    if (busy.has(l.id)) continue;
+    if (busy.has(l.id) || unavailable(place, l)) continue;
+    if (zone !== undefined && l.base && parseZone(l.id)?.districtId !== zone) continue;
     const cur = state.city.settings[l.id] ?? l.def;
     for (const to of [cur - 1, cur + 1]) {
       if (to < 0 || to >= l.options.length || lockOf(place, l.id, to)) continue;
@@ -187,5 +194,12 @@ export function askLabel(leverId: string, from: number, to: number): string {
   const name = l.name.charAt(0).toLowerCase() + l.name.slice(1);
   if (l.fund) return `${to > from ? 'more' : 'less'} ${name.replace(' funding', '')} funding`;
   if (!l.fund && Object.keys(l.options[0]!.set ?? {}).some((k) => k.startsWith('tax'))) return `a ${to > from ? 'higher' : 'lower'} ${name}`;
+  const base = l.base ? leverDef(l.base) : l;
+  const bname = base.name.charAt(0).toLowerCase() + base.name.slice(1);
+  const where = l.districtId ? ` in ${placeDef(parseZone(l.id)!.placeId).districts.find((d) => d.id === l.districtId)?.name ?? 'one district'}` : '';
+  if (base.kind === 'facility') return `${to > from ? 'more' : 'fewer'} ${bname}${where}`;
+  if (base.kind === 'project') return to > from ? `the ${bname} project` : `the ${bname} closed`;
+  if (base.kind === 'program') return to > from ? `${bname}${where}` : `an end to ${bname}${where}`;
+  if (base.options[0]?.label === 'Hold the line') return `${bname}: ${l.options[to]!.label.charAt(0).toLowerCase()}${l.options[to]!.label.slice(1)}`;
   return `${name}: “${l.options[to]!.label}”`;
 }

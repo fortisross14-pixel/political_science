@@ -1,3 +1,4 @@
+import { answerOffer } from './lobby';
 import { describe, expect, it } from 'vitest';
 import { nationPlace, PLACES, placeDef, statePlace, STATES } from '../world/places';
 import { GROUP_IDS, INDICATOR_IDS } from '../world/groups';
@@ -8,6 +9,7 @@ import { careerLegacy, officeScore } from './legacy';
 import { appoint, competenceRange, postsOf, teamExtra } from './team';
 import { formatDay, nextMeeting } from './calendar';
 import { castVotes, changeError, chooseEventOption, continueSim, decree, dismissNotice, districtView, newGame, propose, scheduleAction, signOrVeto, takeOffice } from './sim';
+import { busy as booked } from './schedule';
 import type { GameState, Vote } from './types';
 
 type Play = (s: GameState) => GameState | undefined;
@@ -32,6 +34,7 @@ export function step(s: GameState, play?: Play, opts: { runForMayor?: boolean; s
   if (p?.kind === 'opening') return answerOpening(s, !!opts.runForMayor);
   if (p?.kind === 'debate') return chooseDebate(s, 1);
   if (p?.kind === 'night') return nightAdvance(s);
+  if (p?.kind === 'offer') return answerOffer(s, false);
   if (s.career.elect) return takeOffice(s);
   const acted = play?.(s);
   if (acted && acted !== s) return acted;
@@ -102,7 +105,9 @@ describe('the housing loop', () => {
   });
 
   it('slashing the property tax by decree empties the reserve', () => {
-    const s = run(decree(mayorOf('port-sterling'), 'propertyTax', 0), (st) => st.inbox.some((m) => m.title === 'Fiscal emergency') || st.day > 900);
+    // A judge may strike the decree down; this mayor signs it again each time.
+    const again = (st: GameState) => (st.city.settings.propertyTax !== 0 && !changeError(st, 'propertyTax', 0) ? decree(st, 'propertyTax', 0) : undefined);
+    const s = run(decree(mayorOf('port-sterling'), 'propertyTax', 0), (st) => st.inbox.some((m) => m.title === 'Fiscal emergency') || st.day > 900, again);
     expect(s.inbox.some((m) => m.title === 'Fiscal emergency')).toBe(true);
   });
 });
@@ -174,7 +179,7 @@ describe('the council seat', () => {
   it('plays a full term in every place and can win the mayoralty', () => {
     for (const p of PLACES.filter((_, i) => i % 3 === 0)) {
       let s = newGame({ name: 'Bot', party: 'D', placeId: p.id, districtId: p.districts[1]!.id, seat: 'council', seed: 11 });
-      const busy: Play = (st) => (st.action ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : st.race ? 'doors' : st.day % 2 ? 'office-hours' : 'press', { districtId: st.race?.districts[st.day % (st.race?.districts.length ?? 1)] }));
+      const busy: Play = (st) => (booked(st) ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : st.race ? 'doors' : st.day % 2 ? 'office-hours' : 'press', { districtId: st.race?.districts[st.day % (st.race?.districts.length ?? 1)] }));
       s = run(s, (st) => st.seat === 'mayor' || st.day > 365 * 2.2, busy, { runForMayor: true });
       expect(s.career.history.some((h) => h.office === 'mayor')).toBe(true);
       expect(s.proposals.some((x) => x.playerVote)).toBe(true);
@@ -239,7 +244,7 @@ describe('the state level', () => {
 
   it('a state senator can run for governor in 2030 and keeps the seat on losing', () => {
     let s = newGame({ name: 'Sen', party: 'R', placeId: 'state-OH', districtId: 'oh-farm', seat: 'council', seed: 9 });
-    const busy: Play = (st) => (st.action ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : st.race ? 'doors' : st.day % 3 ? 'office-hours' : 'canvass', { districtId: st.race?.districts[st.day % (st.race?.districts.length ?? 1)] }));
+    const busy: Play = (st) => (booked(st) ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : st.race ? 'doors' : st.day % 3 ? 'office-hours' : 'canvass', { districtId: st.race?.districts[st.day % (st.race?.districts.length ?? 1)] }));
     s = run(s, (st) => st.career.history.some((h) => h.office === 'mayor') && !st.pending && !st.career.elect, busy, { runForMayor: true });
     expect(s.gameOver).toBeUndefined();
     expect(s.career.history.some((x) => x.office === 'council' && x.year === 2028 && x.result === 'won')).toBe(true);
@@ -271,7 +276,7 @@ describe('the state level', () => {
 
   it('a mayor can campaign statewide', () => {
     let s = newGame({ name: 'Mayor', party: 'D', placeId: 'oakmont', districtId: 'downtown', seat: 'mayor', seed: 6 });
-    const busy: Play = (st) => (st.action || !st.race || st.race.placeId === st.placeId ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : 'doors', { districtId: st.race.districts[st.day % st.race.districts.length] }));
+    const busy: Play = (st) => (booked(st) || !st.race || st.race.placeId === st.placeId ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : 'doors', { districtId: st.race.districts[st.day % st.race.districts.length] }));
     let sawStateRace = false;
     s = run(s, (st) => { sawStateRace ||= st.race?.placeId === 'state-GA'; return st.career.history.some((h) => h.year === 2030) && !st.pending && !st.career.elect; }, busy, { runForMayor: true });
     if (!s.gameOver) {
@@ -308,7 +313,7 @@ describe('the presidency', () => {
 
   it('is elected by electoral votes, and leaves after two terms', () => {
     let s = president(3);
-    const busy: Play = (st) => (st.action || !st.race ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : 'rally', { districtId: st.race.districts[(st.day * 7) % st.race.districts.length] }));
+    const busy: Play = (st) => (booked(st) || !st.race ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : 'rally', { districtId: st.race.districts[(st.day * 7) % st.race.districts.length] }));
     s = run(s, (st) => st.career.history.length > 0 && !st.pending, busy);
     const h = s.career.history[0]!;
     expect(h.year).toBe(2028);
@@ -325,7 +330,7 @@ describe('the presidency', () => {
     let s = newGame({ name: 'Gov', party: 'R', placeId: 'state-GA', districtId: 'ga-suburbs', seat: 'mayor', seed: 5 });
     expect(s.career.target).toBe('usa');
     let sawRace = false;
-    const busy: Play = (st) => (st.action || !st.race ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : 'rally', { districtId: st.race.districts[(st.day * 7) % st.race.districts.length] }));
+    const busy: Play = (st) => (booked(st) || !st.race ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : 'rally', { districtId: st.race.districts[(st.day * 7) % st.race.districts.length] }));
     s = run(s, (st) => {
       if (st.race?.ec) {
         sawRace = true;

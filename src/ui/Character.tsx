@@ -1,0 +1,101 @@
+// Character creation: who you were before politics, and what you are good at.
+import { useState } from 'react';
+import { GENDERS, minAgeFor, PROFILES, profileSkills, SKILL_IDS, SKILLS, spareFor, START_MAX, type Gender, type Skills } from '../engine/skills';
+import type { Party, Seat } from '../engine/types';
+import type { PlaceDef } from '../world/types';
+import { SkillBar } from './views/You';
+
+const PARTIES: { id: Party; name: string }[] = [{ id: 'D', name: 'Democrat' }, { id: 'R', name: 'Republican' }, { id: 'I', name: 'Independent' }];
+
+export interface Who { name: string; party: Party; age: number; gender: Gender; profile: string; skills: Skills }
+
+export function Character({ place, seat, seatName, onBack, onDone }: { place: PlaceDef; seat: Seat; seatName: string; onBack: () => void; onDone: (w: Who) => void }) {
+  const youngest = minAgeFor(place.level, seat === 'mayor');
+  const [name, setName] = useState('');
+  const [party, setParty] = useState<Party>('D');
+  const [age, setAge] = useState(Math.max(34, youngest));
+  const [gender, setGender] = useState<Gender>('woman');
+  const [profile, setProfile] = useState(PROFILES[0]!.id);
+  const [added, setAdded] = useState<Partial<Skills>>({});
+  const base = profileSkills(profile);
+  const prof = PROFILES.find((p) => p.id === profile)!;
+  const spent = SKILL_IDS.reduce((a, s) => a + (added[s] ?? 0), 0);
+  const spare = spareFor(profile) - spent;
+  const value = (s: keyof Skills) => base[s] + (added[s] ?? 0);
+  const skills = Object.fromEntries(SKILL_IDS.map((s) => [s, value(s)])) as Skills;
+  const pick = (id: string) => {
+    setProfile(id);
+    setAdded({});
+  };
+  const okAge = age >= youngest && age <= 85;
+  return (
+    <div className="start character">
+      <header className="start-head">
+        <div className="eyebrow"><button className="link" onClick={onBack}>Back to where</button> · New career · {seatName}, {place.name}</div>
+        <h1>Who are you?</h1>
+      </header>
+      <div className="char-cols">
+        <section className="panel">
+          <h2>1 · You</h2>
+          <label className="field">
+            <span>Name</span>
+            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" maxLength={28} />
+          </label>
+          <div className="field-row">
+            <label className="field">
+              <span>Age</span>
+              <input type="number" min={youngest} max={85} value={age} onChange={(e) => setAge(Number(e.target.value))} />
+            </label>
+            <div className="field">
+              <span>Gender</span>
+              <div className="seg">{GENDERS.map((g) => <button key={g.id} className={gender === g.id ? 'on' : ''} onClick={() => setGender(g.id)}>{g.name}</button>)}</div>
+            </div>
+          </div>
+          {!okAge && <p className="small bad-text">You must be at least {youngest} to hold this office.</p>}
+          {okAge && <p className="muted small">The law asks for 30 to be governor or U.S. senator, and 35 to be president. You age as the years pass.</p>}
+          <div className="field">
+            <span>Party</span>
+            <div className="seg">{PARTIES.map((p) => <button key={p.id} className={party === p.id ? 'on' : ''} onClick={() => setParty(p.id)}>{p.name}</button>)}</div>
+          </div>
+        </section>
+
+        <section className="panel">
+          <h2>2 · Before politics</h2>
+          <div className="profile-list">
+            {PROFILES.map((p) => (
+              <button key={p.id} className={`choice profile ${profile === p.id ? 'on' : ''}`} onClick={() => pick(p.id)}>
+                <strong>{p.name}</strong>
+                <small>{p.note}</small>
+                <small className="profile-skills">{Object.entries(p.skills).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SKILLS.find((s) => s.id === k)!.name} +${v}`).join(' · ')}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="eyebrow">{prof.name}{prof.perk ? ` · ${prof.perk}` : ''}</div>
+          <h2>3 · Your skills <span className={`spare ${spare ? 'gold-text' : 'muted'}`}>{spare} point{spare === 1 ? '' : 's'} to place</span></h2>
+          <div className="skills build">
+            {SKILLS.map((s) => (
+              <div key={s.id} className="skill-row" title={s.note}>
+                <strong>{s.name}</strong>
+                <SkillBar value={value(s.id)} />
+                <span className="skill-step">
+                  <button className="btn small" disabled={(added[s.id] ?? 0) <= 0} onClick={() => setAdded({ ...added, [s.id]: (added[s.id] ?? 0) - 1 })} aria-label={`Less ${s.name}`}>−</button>
+                  <b>{value(s.id)}</b>
+                  <button className="btn small" disabled={spare <= 0 || value(s.id) >= START_MAX} onClick={() => setAdded({ ...added, [s.id]: (added[s.id] ?? 0) + 1 })} aria-label={`More ${s.name}`}>+</button>
+                </span>
+                <span className="muted small">{s.note}</span>
+              </div>
+            ))}
+          </div>
+          <p className="muted small">Five is ordinary; eight is the most you can start with, ten the most you can ever reach.</p>
+          <button className="btn primary big" disabled={!name.trim() || !okAge} title={!name.trim() ? 'Give yourself a name' : ''} onClick={() => onDone({ name: name.trim(), party, age, gender, profile, skills })}>
+            Take the oath
+            {spare > 0 && <small>{spare} point{spare === 1 ? '' : 's'} unspent</small>}
+          </button>
+        </section>
+      </div>
+    </div>
+  );
+}

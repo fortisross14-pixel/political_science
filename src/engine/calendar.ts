@@ -57,3 +57,13 @@ export function electionDay(year: number): number {
   while (weekday(d) !== 1) d++;
   return d + 1;
 }
+
+// ---------- times of day ----------
+
+/** Every day has three slots you can book. */
+export const PARTS = ['Morning', 'Afternoon', 'Evening'] as const;
+export const slotOf = (day: number, part: number) => day * 3 + part;
+export const slotDay = (slot: number) => Math.floor(slot / 3);
+export const slotPart = (slot: number) => ((slot % 3) + 3) % 3;
+/** "Tue 5 Jan, morning". */
+export const formatSlot = (slot: number, withYear = false) => `${formatDay(slotDay(slot), withYear)}, ${PARTS[slotPart(slot)]!.toLowerCase()}`;

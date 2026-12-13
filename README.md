@@ -26,6 +26,11 @@ votes by seats, and a ladder from mayor to governor.
 College. Governors can run for president. Every executive now names a team of appointees, and
 every office is graded for its legacy. See the requirements check at the end of the design.
 
+**The depth pass** adds three save slots and a day-part calendar; an area window for every
+part of government with its trend, state ranking and about 85 further measures (programs by
+district, facilities, building projects); interest groups that pay for results; a character
+with eight skills and courses to raise them; and a staff you create positions for, hire and pay.
+
 Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
 
 ## Development

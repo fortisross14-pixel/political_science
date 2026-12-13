@@ -567,3 +567,89 @@ wide bands so later changes cannot quietly undo this.
 - The harshest event options at state and national level cost 8–10 approval points.
 - An idle local legislator gets about two decisions a month, the low end of the target.
 
+
+## 17. Depth pass: areas, measures, interest groups, you and your staff (December 2026)
+
+Built after the first full play-through. The layout changed with it.
+
+### Layout
+
+- **Home.** Three save slots. "Home" in the corner of the game goes back there at any time;
+  the career is saved as you leave.
+- **Tabs.** Inbox, Calendar, City Hall (the Capitol, the White House), People, You, My team,
+  Campaign, Legacy.
+- **Calendar.** Replaces the old Actions list. Three parts to a day (morning, afternoon,
+  evening). Pick a day, click a free part, choose what to do. Activities started from other
+  screens take the next free part.
+- **City Hall.** Three sheets: *The city* (area cards and the comparison with the other towns
+  in the state), *Legislation* (the council's patience, what is on the agenda, members, recent
+  votes) and *Interest groups*.
+- **Inbox impact.** A finished activity lists what it changed, before and after.
+
+### Areas and measures (towns and cities)
+
+- Clicking an area opens its window: score, month-by-month trend, rank in the state, the finer
+  scores it is made of, who is content, who has a stake, and every measure in the area.
+- About 85 measures on top of the 34 dials, in seven kinds: budget, tax rates, rules,
+  contracts, programs, facilities and building projects.
+- **Programs** can run citywide or in chosen districts. A citywide program replaces the
+  district ones.
+- **Facilities** (schools, clinics, stations...) are counted per district.
+- **Building projects** (a rail line, a subway, a college campus) are borrowed for at once and
+  open after their months of construction. Availability and cost depend on the size of the place.
+- **Districts** see what is put on their doorstep: a district's approval includes its own
+  programs and facilities.
+- **Ranking.** Each area is ranked against the other towns of the state. A place near the top
+  for schools or safety draws people in, which lifts home prices, rents and the tax base.
+- **Credit.** Proposing something a group wants earns a little with them; getting it enacted
+  earns the rest.
+- State and national area windows show their existing dials; the deeper measures are local.
+
+### Interest groups
+
+- 22 named groups across the three tiers (unions, business, a hospital system, landlords,
+  tenants, civic groups...), each with things it wants and a standing with you.
+- They approach with money and political capital for a result by a deadline. The money is
+  yours when you accept; they judge only the outcome. Deliver and they remember it at the next
+  election (endorsement, money); fail and it costs standing and integrity.
+- "Take a meeting" on the calendar hears a proposal from a group, a set of voters or a district.
+- Lobbying a colleague can push for or against a bill, and can be backed with your own money.
+
+### You
+
+- Character: name, age (the law's minimums apply: 30 for governor or U.S. senator, 35 for
+  president), gender, party, one of ten backgrounds.
+- Eight skills from 1 to 10 (5 is ordinary): charisma, oratory, attractiveness, intelligence,
+  negotiation, legal, social and economic knowledge. The background sets them; spare points
+  finish them.
+- What they do: bigger lobby deals (intelligence, negotiation); voters warm faster (charisma,
+  negotiation); your bills start likelier (knowledge of the area, oratory); fundraisers raise
+  more (charisma, oratory); lobbying lands harder (charisma, attractiveness); measures you
+  write do more good and less harm (intelligence, knowledge of the area).
+- Courses take a part of every weekday for two to four weeks, cost money, and raise a skill.
+
+### My team
+
+- No positions at the start. **Create new position**: kind (manager, advisor, assistant,
+  temporary contract), job, seniority (junior, experienced, senior). Résumés arrive within a
+  week; you see a star range, the salary asked and any group of voters the person is trusted by.
+- Several people can hold the same job. The second adds about 60% of the first, the third
+  about a third.
+- Salaries are paid from the war chest on the 1st. Someone you cannot pay leaves.
+- Jobs: chief of staff (lifts everyone else), campaign manager, finance director, legislative
+  director, press secretary; legal, economic, social and policy advisors; personal assistant,
+  community liaison, speechwriter; personal trainer and stylist, speech coach (three-month
+  contracts that leave half a point behind).
+- Advisors add to your skills; a person's own standing adds approval among their voters.
+- An office has room for 3, 6, 9 or 12 positions (council member, mayor or state senator,
+  governor or U.S. senator, president). Most jobs open from mayor or state senator.
+- **People you served with.** Every colleague is known for one skill (shown on the Legislation
+  sheet). When you move to a bigger office they go into your address book, and the ones you
+  got on with can be hired directly, at a known quality, with no posting.
+- Executives still appoint department heads or a cabinet on the same page.
+
+### Not yet
+
+- Voters are grouped by the six groups, not by gender, so a hire's pull is with one of those groups.
+- Skills are on a 1 to 10 scale.
+- Colleagues can be hired only after you leave the office you shared.

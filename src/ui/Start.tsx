@@ -1,21 +1,20 @@
 // Choose where to start: a town or city, a whole state, or the country; then a seat and who you are.
 import { useState } from 'react';
 import { newGame } from '../engine/sim';
-import type { GameState, Party, Seat } from '../engine/types';
+import type { GameState, Seat } from '../engine/types';
 import { GROUP_IDS, GROUPS } from '../world/groups';
 import { leverDef } from '../world/levers';
 import { startSettings } from '../world/model';
 import { isNation, isState, nationPlace, PLACES, statePlace, STATES } from '../world/places';
 import type { PlaceDef } from '../world/types';
+import { Character } from './Character';
 
-const PARTIES: { id: Party; name: string }[] = [{ id: 'D', name: 'Democrat' }, { id: 'R', name: 'Republican' }, { id: 'I', name: 'Independent' }];
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 const people = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} million` : n.toLocaleString());
 const seatsOf = (p: PlaceDef) => (p.caucuses ?? p.districts).reduce((a, d) => a + (d.seats ?? 1), 0);
 
-export function Start({ onStart }: { onStart: (s: GameState) => void }) {
-  const [name, setName] = useState('');
-  const [party, setParty] = useState<Party>('D');
+export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; onBack?: () => void }) {
+  const [step, setStep] = useState<'where' | 'who'>('where');
   const [seat, setSeat] = useState<Seat>('council');
   const [stateId, setStateId] = useState('NY');
   const [placeId, setPlaceId] = useState('maple-hollow');
@@ -50,10 +49,13 @@ export function Start({ onStart }: { onStart: (s: GameState) => void }) {
       ? 'Straight to running the state. The presidential race is in 2028.'
       : 'Straight to governing. Every dial is yours; the governor’s race is in 2030.';
 
+  if (step === 'who')
+    return <Character place={place} seat={seat} seatName={seat === 'mayor' ? place.title : legSeat} onBack={() => setStep('where')} onDone={(w) => onStart(newGame({ ...w, placeId: place.id, districtId, seat }))} />;
+
   return (
     <div className="start">
       <header className="start-head">
-        <div className="eyebrow">January 2027</div>
+        <div className="eyebrow">{onBack && <><button className="link" onClick={onBack}>Home</button> · </>}New career · January 2027</div>
         <h1>Political Science</h1>
         <p>Start in a town, a state, or the White House. Own the dials. Keep the people and the lawmakers with you, and climb.</p>
       </header>
@@ -134,17 +136,7 @@ export function Start({ onStart }: { onStart: (s: GameState) => void }) {
         </section>
 
         <section className="panel">
-          <h2>2 · Who</h2>
-          <label className="field">
-            <span>Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" maxLength={28} />
-          </label>
-          <div className="field">
-            <span>Party</span>
-            <div className="seg">
-              {PARTIES.map((p) => <button key={p.id} className={party === p.id ? 'on' : ''} onClick={() => setParty(p.id)}>{p.name}</button>)}
-            </div>
-          </div>
+          <h2>2 · Your first office</h2>
           <div className="field">
             <span>Start as</span>
             <div className="choice-row">
@@ -158,8 +150,8 @@ export function Start({ onStart }: { onStart: (s: GameState) => void }) {
               </button>
             </div>
           </div>
-          <button className="btn primary big" disabled={!name.trim()} onClick={() => onStart(newGame({ name: name.trim(), party, placeId: place.id, districtId, seat }))}>
-            Take the oath
+          <button className="btn primary big" onClick={() => setStep('who')}>
+            Next: who you are
           </button>
         </section>
       </div>
