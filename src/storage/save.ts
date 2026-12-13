@@ -1,4 +1,5 @@
 import type { GameState } from '../engine/types';
+import { CAMPAIGN, initWardOpinion } from '../engine/campaign';
 
 const KEY = 'political-science.save.v1';
 
@@ -19,6 +20,8 @@ export function loadGame(): GameState | undefined {
     s.lastDone ??= {};
     s.deals ??= {};
     s.projects ??= [];
+    if (!s.wardOpinion || !Object.keys(s.wardOpinion).length) initWardOpinion(s);
+    s.career ??= { office: 'council', history: [], mayorRaceYear: CAMPAIGN.mayorYear };
     return s;
   } catch {
     return undefined;

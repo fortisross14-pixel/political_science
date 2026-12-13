@@ -5,12 +5,14 @@ import {
   chooseEventOption,
   continueSim,
   newGame,
-  resolveElection,
   scheduleAction,
   wardView,
   whipCount,
 } from './sim';
+import { answerOpening, chooseDebate, nightAdvance } from './campaign';
 import type { GameState, Vote } from './types';
+
+let runForMayor = false;
 
 /** A simple bot: votes with its ward, answers events with the first option, keeps busy. */
 function botStep(s: GameState): GameState {
@@ -23,9 +25,15 @@ function botStep(s: GameState): GameState {
     return castVotes(s, votes);
   }
   if (s.pending?.kind === 'event') return chooseEventOption(s, 0);
-  if (s.pending?.kind === 'election') return resolveElection(s);
+  if (s.pending?.kind === 'opening') return answerOpening(s, runForMayor);
+  if (s.pending?.kind === 'debate') return chooseDebate(s, 1);
+  if (s.pending?.kind === 'night') return nightAdvance(s);
   if (!s.action) {
     if (s.stats.energy < 40) return scheduleAction(s, 'rest');
+    if (s.race && s.race.office === 'mayor') {
+      const ward = s.race.wards[s.day % s.race.wards.length]!;
+      return continueSim(scheduleAction(s, s.day % 2 ? 'doors' : 'rally', { wardId: ward }));
+    }
     return continueSim(scheduleAction(s, s.day % 3 === 0 ? 'canvass' : 'office-hours'));
   }
   return continueSim(s);
@@ -128,3 +136,30 @@ describe('vote deals', () => {
 function ymdMonth(day: number) {
   return new Date(Date.UTC(2027, 0, 1 + day)).getUTCMonth();
 }
+
+describe('campaigns', () => {
+  it('runs the council re-election as a race with an election night', () => {
+    runForMayor = false;
+    let s = newGame('Bot', 'D', 'downtown', 21);
+    let sawNight = false;
+    for (let guard = 0; s.term.number === 1 && !s.gameOver && guard < 6000; guard++) {
+      if (s.pending?.kind === 'night') sawNight = true;
+      s = botStep(s);
+    }
+    expect(sawNight).toBe(true);
+    expect(s.career.history.some((h) => h.office === 'council')).toBe(true);
+  });
+
+  it('a mayoral run plays out in 2028 and either wins the chapter or keeps the seat', () => {
+    runForMayor = true;
+    let s = newGame('Bot', 'R', 'drum', 8);
+    let guard = 0;
+    while (!s.career.history.some((h) => h.office === 'mayor') && !s.gameOver && guard++ < 6000) s = botStep(s);
+    runForMayor = false;
+    const h = s.career.history.find((x) => x.office === 'mayor')!;
+    expect(h).toBeDefined();
+    expect(h.year).toBe(2028);
+    if (h.result === 'won') expect(s.career.chapterDone).toBe('Mayor of Watertown');
+    else expect(s.career.office).toBe('council');
+  });
+});

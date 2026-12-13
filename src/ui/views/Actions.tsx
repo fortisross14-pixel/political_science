@@ -1,73 +1,131 @@
 import { useState } from 'react';
-import { ACTIONS } from '../../data/actions';
+import { ACTIONS, actionDef } from '../../data/actions';
 import { IDEAS, billDef } from '../../data/bills';
-import { actionError, cancelAction, scheduleAction, wardView } from '../../engine/sim';
 import { PROJECTS } from '../../data/projects';
+import { WARDS } from '../../data/watertown';
 import { formatDay } from '../../engine/calendar';
-import { actionDef } from '../../data/actions';
-import type { GameState } from '../../engine/types';
+import { canDeclareForMayor } from '../../engine/campaign';
+import { actionError, budgetOpen, cancelAction, scheduleAction, wardView } from '../../engine/sim';
+import type { ActionDef, GameState } from '../../engine/types';
 import type { Update } from '../Game';
 import { WardViewTag } from '../bits';
 
+const GROUPS: { name: string; ids: string[] }[] = [
+  { name: 'Campaign', ids: ['rally', 'doors', 'tv-ad', 'attack-ad'] },
+  { name: 'Your ward', ids: ['office-hours', 'canvass', 'budget-ask'] },
+  { name: 'City Hall', ids: ['coffee', 'lobby', 'deal', 'draft', 'declare'] },
+  { name: 'Yourself', ids: ['press', 'fundraiser', 'rest'] },
+];
+
 export function ActionsView({ state, update }: { state: GameState; update: Update }) {
   const [memberId, setMemberId] = useState(state.members[0]!.id);
-  const open = state.bills.filter((b) => b.status === 'committee' && b.sponsor !== 'player');
+  const open = state.bills.filter((b) => b.status === 'committee' && b.sponsor !== 'player' && b.defId !== 'city-budget');
   const [billUid, setBillUid] = useState<number | undefined>(open[0]?.uid);
   const usedIdeas = new Set(state.bills.filter((b) => b.sponsor === 'player' && b.status !== 'failed').map((b) => b.defId));
   const ideas = IDEAS.filter((i) => !usedIdeas.has(i.id));
   const [ideaId, setIdeaId] = useState(ideas[0]?.id);
   const projects = PROJECTS.filter((p) => !state.budget?.tried.includes(p.id) && !state.budget?.projects.includes(p.id));
   const [projectId, setProjectId] = useState(projects[0]?.id);
+  const raceWards = state.race?.wards ?? [];
+  const [wardId, setWardId] = useState(raceWards[0] ?? state.player.wardId);
   const sched = [state.action, ...state.queue].filter(Boolean);
+
+  // Seasonal actions only show when they can be used.
+  const visible = (a: ActionDef) => {
+    if (a.campaign) return !!state.race;
+    if (a.id === 'budget-ask') return budgetOpen(state);
+    if (a.special === 'declare') return canDeclareForMayor(state);
+    return true;
+  };
+
+  const card = (a: ActionDef) => {
+    const err =
+      actionError(state, a.id) ??
+      (a.targetBill && !open.find((b) => b.uid === billUid) ? 'No bill to lobby on' : undefined) ??
+      (a.targetIdea && !ideas.find((i) => i.id === ideaId) ? 'No ideas left' : undefined) ??
+      (a.targetProject && !projects.find((p) => p.id === projectId) ? 'No projects left' : undefined);
+    return (
+      <div key={a.id} className={`action panel ${a.campaign ? 'campaign' : ''}`}>
+        <div className="action-top">
+          <strong>{a.name}</strong>
+          <span className="muted small">{a.days} day{a.days > 1 ? 's' : ''}</span>
+        </div>
+        <p className="muted small">{a.line}</p>
+        <div className="chips">
+          {a.energy > 0 && <span className="chip down">Energy −{a.energy}</span>}
+          {a.energy < 0 && <span className="chip up">Energy +{-a.energy}</span>}
+          {a.pc > 0 && <span className="chip down">Capital −{a.pc}</span>}
+          {a.funds > 0 && <span className="chip down">−${a.funds.toLocaleString()}</span>}
+        </div>
+        {a.targetWard && (
+          <select value={wardId} onChange={(e) => setWardId(e.target.value)}>
+            {(raceWards.length ? raceWards : [state.player.wardId]).map((id) => {
+              const o = state.wardOpinion[id]!;
+              return (
+                <option key={id} value={id}>
+                  {WARDS.find((w) => w.id === id)!.name} · known {Math.round(o.rec * 100)}%
+                </option>
+              );
+            })}
+          </select>
+        )}
+        {a.targetMember && (
+          <select value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+            {state.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        )}
+        {a.targetBill && (
+          <select value={billUid} onChange={(e) => setBillUid(Number(e.target.value))}>
+            {open.map((b) => <option key={b.uid} value={b.uid}>{billDef(b.defId).title}</option>)}
+          </select>
+        )}
+        {a.targetProject && projects.length > 0 && (
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name} (${p.cost}k)</option>)}
+          </select>
+        )}
+        {a.targetIdea && (
+          <>
+            <select value={ideaId} onChange={(e) => setIdeaId(e.target.value)}>
+              {ideas.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
+            </select>
+            {ideaId && <div className="small"><WardViewTag v={wardView(state, ideaId)} /></div>}
+          </>
+        )}
+        <button
+          className="btn primary"
+          disabled={!!err}
+          title={err}
+          onClick={() =>
+            update(
+              scheduleAction(state, a.id, {
+                memberId: a.targetMember ? memberId : undefined,
+                billUid: a.targetBill ? billUid : undefined,
+                ideaId: a.targetIdea ? ideaId : undefined,
+                projectId: a.targetProject ? projectId : undefined,
+                wardId: a.targetWard ? wardId : undefined,
+              }),
+            )
+          }
+        >
+          {err ?? 'Schedule'}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="actions">
-      <div className="action-grid">
-        {ACTIONS.map((a) => {
-          const err = actionError(state, a.id) ?? (a.targetBill && !open.find((b) => b.uid === billUid) ? 'No bill to lobby on' : undefined) ?? (a.targetIdea && !ideas.find((i) => i.id === ideaId) ? 'No ideas left' : undefined) ?? (a.targetProject && !projects.find((p) => p.id === projectId) ? 'No projects left' : undefined);
-          return (
-            <div key={a.id} className="action panel">
-              <div className="action-top">
-                <strong>{a.name}</strong>
-                <span className="muted small">{a.days} day{a.days > 1 ? 's' : ''}</span>
-              </div>
-              <p className="muted small">{a.line}</p>
-              <div className="chips">
-                {a.energy > 0 && <span className="chip down">Energy −{a.energy}</span>}
-                {a.energy < 0 && <span className="chip up">Energy +{-a.energy}</span>}
-                {a.pc > 0 && <span className="chip down">Capital −{a.pc}</span>}
-              </div>
-              {a.targetMember && (
-                <select value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-                  {state.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
-              )}
-              {a.targetBill && (
-                <select value={billUid} onChange={(e) => setBillUid(Number(e.target.value))}>
-                  {open.map((b) => <option key={b.uid} value={b.uid}>{billDef(b.defId).title}</option>)}
-                </select>
-              )}
-              {a.targetProject && projects.length > 0 && (
-                <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name} (${p.cost}k)</option>)}
-                </select>
-              )}
-              {a.targetIdea && (
-                <>
-                  <select value={ideaId} onChange={(e) => setIdeaId(e.target.value)}>
-                    {ideas.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
-                  </select>
-                  {ideaId && <div className="small"><WardViewTag v={wardView(state, ideaId)} /></div>}
-                </>
-              )}
-              <button className="btn primary" disabled={!!err} title={err}
-                onClick={() => update(scheduleAction(state, a.id, { memberId: a.targetMember ? memberId : undefined, billUid: a.targetBill ? billUid : undefined, ideaId: a.targetIdea ? ideaId : undefined, projectId: a.targetProject ? projectId : undefined }))}>
-                {err ?? 'Schedule'}
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      {GROUPS.map((g) => {
+        const items = g.ids.map((id) => ACTIONS.find((a) => a.id === id)!).filter(visible);
+        if (!items.length) return null;
+        return (
+          <section key={g.name}>
+            <h3 className="group-title">{g.name}</h3>
+            <div className="action-grid">{items.map(card)}</div>
+          </section>
+        );
+      })}
       <section className="panel">
         <h2>Scheduled</h2>
         {!sched.length && <p className="muted">Nothing yet. Actions run while the days pass.</p>}

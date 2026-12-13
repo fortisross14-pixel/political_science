@@ -108,6 +108,11 @@ export interface ActionDef {
   targetIdea?: boolean;
   /** Needs a ward project (budget season only). */
   targetProject?: boolean;
+  /** Needs a ward (campaign actions). */
+  targetWard?: boolean;
+  /** Only while you are in a race. */
+  campaign?: boolean;
+  special?: 'declare';
 }
 
 export interface ScheduledAction {
@@ -118,6 +123,7 @@ export interface ScheduledAction {
   billUid?: number;
   ideaId?: string;
   projectId?: string;
+  wardId?: string;
 }
 
 export interface EventOption {
@@ -152,7 +158,10 @@ export interface Stats {
 export type Pending =
   | { kind: 'meeting'; billUids: number[] }
   | { kind: 'event'; eventId: string; memberId?: string }
-  | { kind: 'election' };
+  | { kind: 'election' }
+  | { kind: 'opening' }
+  | { kind: 'debate' }
+  | { kind: 'night' };
 
 export interface GameState {
   version: 1;
@@ -188,6 +197,11 @@ export interface GameState {
   budget?: Budget;
   /** Ward projects funded and when they open. */
   projects: { id: string; opens: number; done: boolean }[];
+  /** How every ward sees you (your own ward's job approval is stats.approval). */
+  wardOpinion: Record<string, WardOpinion>;
+  race?: Race;
+  night?: Night;
+  career: Career;
 }
 
 export interface Budget {
@@ -208,4 +222,73 @@ export interface WardProject {
   cost: number;
   approval: number;
   indicator?: { id: IndicatorId; delta: number };
+}
+
+/** How a ward sees the player: recognition 0..1, favorability -1..1. */
+export interface WardOpinion {
+  rec: number;
+  fav: number;
+}
+
+export interface Candidate {
+  id: string;
+  name: string;
+  party: Party;
+  /** -1 left .. +1 right, used for party/ideology fit with each ward. */
+  lean: number;
+  player?: boolean;
+  incumbent?: boolean;
+  /** Opponents only; the player's come from GameState.wardOpinion. */
+  rec: Record<string, number>;
+  fav: Record<string, number>;
+  funds: number;
+  /** Short line for the field card. */
+  blurb: string;
+}
+
+export type OfficeKind = 'council' | 'mayor';
+
+export interface Race {
+  office: OfficeKind;
+  wards: string[];
+  electionDay: number;
+  debateDay?: number;
+  candidates: Candidate[];
+  polls: { day: number; shares: number[] }[];
+  /** Get-out-the-vote tokens for election night. */
+  tokens: number;
+  /** Last campaign move per opponent, for the news feed. */
+  log: { day: number; text: string }[];
+}
+
+export interface NightWard {
+  id: string;
+  /** True final shares per candidate (sum 1). */
+  shares: number[];
+  /** Step at which counting starts, and steps to finish. */
+  start: number;
+  length: number;
+  /** Early-count skew per candidate that fades as the count fills. */
+  skew: number[];
+  turnout: number;
+}
+
+export interface Night {
+  step: number;
+  wards: NightWard[];
+  tokens: number;
+  /** Wards where you spent a token. */
+  mobilized: string[];
+}
+
+export interface Career {
+  office: OfficeKind;
+  /** Set when a chapter ends (e.g. elected mayor) until the next chapter exists. */
+  chapterDone?: string;
+  history: { year: number; office: OfficeKind; result: 'won' | 'lost'; share: number }[];
+  /** The mayor's seat: open or not, and whether you passed on it. */
+  mayorRaceYear: number;
+  declinedMayor?: boolean;
+  /** Decided at the opening in January of the mayoral year. */
+  mayorRetires?: boolean;
 }

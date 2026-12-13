@@ -18,11 +18,43 @@ import type { Bill, GameState, Vote } from '../engine/types';
 import { play } from './audio';
 import type { Update } from './Game';
 import { EffectChips, WardViewTag, WhipBar } from './bits';
+import { NightModal } from './Night';
+import { answerOpening, chooseDebate, DEBATE_OPTIONS } from '../engine/campaign';
 
 export function PendingModal({ state, update }: { state: GameState; update: Update }) {
   const p = state.pending!;
   if (p.kind === 'meeting') return <Meeting state={state} update={update} uids={p.billUids} />;
   if (p.kind === 'event') return <EventModal state={state} update={update} eventId={p.eventId} memberId={p.memberId} />;
+  if (p.kind === 'night') return <NightModal state={state} update={update} />;
+  if (p.kind === 'opening') {
+    const retires = state.career.mayorRetires;
+    return (
+      <Choice
+        state={state}
+        eyebrow="The mayor’s race · November 2028"
+        headline={retires ? 'DeLuca won’t run again' : 'DeLuca wants another term'}
+        line={retires
+          ? 'The mayor’s seat is open. A colleague and a wealthy car dealer are already calling donors. If you run and lose, you keep your council seat.'
+          : 'Beating a sitting mayor is hard: everyone knows him. But not everyone likes him. If you run and lose, you keep your council seat.'}
+        options={[
+          { label: 'Run for mayor', line: 'Campaign until November, while still doing your council job.' },
+          { label: 'Not this time', line: 'Stay on the council. You can still file until 1 June.' },
+        ]}
+        onPick={(i) => update(answerOpening(state, i === 0))}
+      />
+    );
+  }
+  if (p.kind === 'debate')
+    return (
+      <Choice
+        state={state}
+        eyebrow="Mayoral debate · WWNY studio"
+        headline="Ninety minutes, live"
+        line="Every candidate on one stage. How do you play it?"
+        options={DEBATE_OPTIONS}
+        onPick={(i) => update(chooseDebate(state, i))}
+      />
+    );
   return <Election state={state} update={update} />;
 }
 
@@ -58,6 +90,43 @@ function EventModal({ state, update, eventId, memberId }: { state: GameState; up
               </div>
               <span>{o.line}</span>
               <EffectChips fx={o.effects} who={who} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Choice({ state, eyebrow, headline, line, options, onPick }: {
+  state: GameState;
+  eyebrow: string;
+  headline: string;
+  line: string;
+  options: { label: string; line: string }[];
+  onPick: (i: number) => void;
+}) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    first.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      const n = Number(e.key);
+      if (n >= 1 && n <= options.length) onPick(n - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  return (
+    <div className="modal-back">
+      <div className="modal pop-in" role="dialog" aria-modal="true">
+        <div className="eyebrow">{formatDay(state.day)} · {eyebrow}</div>
+        <h2 className="headline">{headline}</h2>
+        <p>{line}</p>
+        <div className="options">
+          {options.map((o, i) => (
+            <button key={i} ref={i === 0 ? first : undefined} className="option" onClick={() => { play('click'); onPick(i); }}>
+              <div className="option-top"><strong>{o.label}</strong><kbd>{i + 1}</kbd></div>
+              <span>{o.line}</span>
             </button>
           ))}
         </div>

@@ -19,6 +19,9 @@ actions, answer events, and face re-election in November 2030.
 M2 adds the live clock (watch the days pass, pause any time), vote deals with colleagues,
 the yearly city budget with projects for your ward, more events, sound and animation.
 
+M3 adds the first campaign: run for mayor in 2028 (or defend your seat in 2030) with
+rallies, ads, polls, a debate and a live election night.
+
 Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
 
 ## Development

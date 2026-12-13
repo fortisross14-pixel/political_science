@@ -5,6 +5,24 @@ import { projectDef } from '../data/projects';
 import { EVENTS, eventDef } from '../data/events';
 import { ISSUES, MAYOR, MEMBER_SEEDS, WARDS } from '../data/watertown';
 import { dayOf, electionDay, formatDay, isMeetingDay, nextMeeting, weekday, ymd } from './calendar';
+import {
+  CAMPAIGN,
+  canDeclareForMayor,
+  declareForMayor,
+  decayOpinion,
+  finishCampaignAction,
+  gainRecognitionEverywhere,
+  initWardOpinion,
+  nudgeFav,
+  opponentsAct,
+  pollNow,
+  raceIntention,
+  decided,
+  startCouncilRace,
+  startNight,
+  voteEchoes,
+  winChance,
+} from './campaign';
 import { clamp, makeRng, pick, weighted, type Rng } from './rng';
 import type {
   Bill,
@@ -61,9 +79,12 @@ export function newGame(name: string, party: Party, wardId: string, seed = Date.
     lastDone: {},
     deals: {},
     projects: [],
+    wardOpinion: {},
+    career: { office: 'council', history: [], mayorRaceYear: CAMPAIGN.mayorYear },
     history: [{ day: 0, approval: 52 }],
     term: { start: 0, electionDay: electionDay(2030), number: 1 },
   };
+  initWardOpinion(state);
   const rng = makeRng(seed);
   const first = nextMeeting(-1);
   introduceBill(state, rng, 'pothole-blitz', 'mayor', first);
@@ -100,27 +121,26 @@ export function sponsorName(state: GameState, sponsor: string): string {
   return member(state, sponsor).name;
 }
 
-function message(state: GameState, m: Omit<Message, 'id' | 'day' | 'read'>): GameState {
+export function message(state: GameState, m: Omit<Message, 'id' | 'day' | 'read'>): GameState {
   const id = (state.inbox[0]?.id ?? 0) + 1;
   state.inbox.unshift({ ...m, id, day: state.day, read: false });
   if (state.inbox.length > 200) state.inbox.length = 200;
   return state;
 }
 
-function applyStats(state: GameState, fx: Partial<Stats>) {
+export function applyStats(state: GameState, fx: Partial<Stats>) {
   const s = state.stats;
   // Moves get harder near the extremes.
   const a = fx.approval ?? 0;
   s.approval = clamp(s.approval + a * (a > 0 ? (100 - s.approval) / 50 : s.approval / 50), 0, 100);
-  const r = fx.recognition ?? 0;
-  s.recognition = clamp(s.recognition + r * (r > 0 ? (100 - s.recognition) / 80 : 1), 0, 100);
+  if (fx.recognition) gainRecognitionEverywhere(state, fx.recognition);
   s.pc = clamp(s.pc + (fx.pc ?? 0), 0, 100);
   s.energy = clamp(s.energy + (fx.energy ?? 0), 0, 100);
   s.funds = Math.max(0, s.funds + (fx.funds ?? 0));
   s.integrity = clamp(s.integrity + (fx.integrity ?? 0), 0, 100);
 }
 
-function addRecord(state: GameState, x: number) {
+export function addRecord(state: GameState, x: number) {
   state.record = clamp(state.record + x, -TUNING.recordCap, TUNING.recordCap);
 }
 
@@ -233,6 +253,7 @@ export function castVotes(prev: GameState, votes: Record<number, Vote>): GameSta
     const wardDelta = pv === 'yes' ? view * 1.2 : pv === 'no' ? -view * 0.8 : -Math.abs(view) * 0.3 - 0.2;
     applyStats(state, { approval: wardDelta });
     addRecord(state, wardDelta * 1.5);
+    voteEchoes(state, billPositions(state, bill.defId), pv === 'yes' ? 1 : pv === 'no' ? -1 : 0);
     if (bill.sponsor === 'mayor') applyStats(state, { pc: pv === 'yes' ? 2 : pv === 'no' ? -2 : 0 });
     if (bill.sponsor === 'player' && bill.status === 'passed') applyStats(state, { recognition: 4, approval: 1 });
     lines.push(`${def.title}: ${bill.status === 'passed' ? 'PASSED' : 'FAILED'} ${yes}–${no} (you: ${pv})`);
@@ -353,12 +374,15 @@ export function actionError(state: GameState, defId: string): string | undefined
   if (defId === 'budget-ask' && !budgetOpen(state)) return 'Budget season opens in April';
   const committedEnergy = [state.action, ...state.queue].reduce((s, a) => s + Math.max(0, a ? actionDef(a.defId).energy : 0), 0);
   if (def.energy > 0 && state.stats.energy - committedEnergy < def.energy) return 'Not enough energy';
+  if (def.campaign && !state.race) return 'Only during a campaign';
+  if (def.special === 'declare' && !canDeclareForMayor(state)) return state.race ? 'Already running' : 'Only in 2028, before June';
+  if (state.stats.funds < def.funds) return 'Not enough money';
   if (state.stats.pc < def.pc) return 'Not enough political capital';
   if (state.queue.length >= 4) return 'Your calendar is full';
   return undefined;
 }
 
-export function scheduleAction(prev: GameState, defId: string, target: { memberId?: string; billUid?: number; ideaId?: string; projectId?: string } = {}): GameState {
+export function scheduleAction(prev: GameState, defId: string, target: { memberId?: string; billUid?: number; ideaId?: string; projectId?: string; wardId?: string } = {}): GameState {
   const err = actionError(prev, defId);
   if (err) return prev;
   const state = structuredClone(prev);
@@ -366,7 +390,7 @@ export function scheduleAction(prev: GameState, defId: string, target: { memberI
   const last = state.queue[state.queue.length - 1] ?? state.action;
   const start = Math.max(state.day + 1, (last?.end ?? state.day) + 1);
   const action: ScheduledAction = { defId, start, end: start + def.days - 1, ...target };
-  applyStats(state, { pc: -def.pc });
+  applyStats(state, { pc: -def.pc, funds: -def.funds });
   if (!state.action) state.action = action;
   else state.queue.push(action);
   return state;
@@ -377,7 +401,7 @@ export function cancelAction(prev: GameState, index: number): GameState {
   const all = [state.action, ...state.queue].filter(Boolean) as ScheduledAction[];
   const victim = all[index];
   if (!victim || victim.start <= state.day) return prev; // started actions can't be cancelled
-  applyStats(state, { pc: actionDef(victim.defId).pc });
+  applyStats(state, { pc: actionDef(victim.defId).pc, funds: actionDef(victim.defId).funds });
   all.splice(index, 1);
   // Re-pack the rest.
   let cursor = state.day + 1;
@@ -442,6 +466,13 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
       introduceBill(state, rng, idea.id, 'player', voteDay);
       return `${idea.title} is introduced. It goes to a vote on ${formatDay(voteDay, false)}. Line up your votes.`;
     }
+    case 'rally':
+    case 'doors':
+    case 'tv-ad':
+    case 'attack-ad':
+      return finishCampaignAction(state, a.defId, a.wardId);
+    case 'declare':
+      return declareForMayor(state, rng);
     case 'deal': {
       const m = member(state, a.memberId!);
       if (rng.next() < clamp(0.5 + m.relationship / 100, 0.1, 0.95)) {
@@ -509,6 +540,7 @@ export function chooseEventOption(prev: GameState, index: number): GameState {
 // ---------- elections ----------
 
 export function reelectionChance(state: GameState): number {
+  if (state.race) return winChance(state, state.race);
   const money = Math.min(state.stats.funds / 15000, 1) * 0.4;
   return sigmoid((state.stats.approval - 54) / 5 + money);
 }
@@ -545,12 +577,26 @@ function tick(state: GameState, rng: Rng): string | undefined {
   }
   for (const law of state.laws) state.city.reserve -= billDef(law.defId).cost / 365;
   state.record *= TUNING.recordDecay;
+  decayOpinion(state);
   s.approval = clamp(s.approval + (approvalTarget(state) - s.approval) * TUNING.approvalPull, 0, 100);
   s.recognition = clamp(s.recognition - (s.recognition - 5) * 0.004, 0, 100);
   s.pc = clamp(s.pc + TUNING.pcPerDay, 0, 100);
   if (!state.action || state.action.start > state.day) s.energy = clamp(s.energy + TUNING.energyPerDay, 0, 100);
 
   // Mondays: small donations and the weekly summary.
+  if (weekday(state.day) === 1 && state.race) {
+    opponentsAct(state, rng);
+    pollNow(state, rng);
+    const race = state.race;
+    const d = decided(raceIntention(state, race).shares);
+    const lead = race.candidates.map((c, i) => [c, d[i]!] as const).sort((a, b) => b[1] - a[1]);
+    message(state, {
+      title: 'New poll',
+      line: lead.map(([c, x]) => `${c.player ? 'You' : c.name} ${(x * 100).toFixed(0)}%`).join(' · '),
+      body: race.log.slice(0, 3).map((l) => l.text).join('\n'),
+      kind: 'summary',
+    });
+  }
   if (weekday(state.day) === 1) {
     s.funds += Math.round(s.recognition * 4);
     const last = state.history[state.history.length - 1]!;
@@ -586,16 +632,35 @@ function tick(state: GameState, rng: Rng): string | undefined {
     p.done = true;
     const def = projectDef(p.id);
     applyStats(state, { approval: def.approval, recognition: 1 });
+    nudgeFav(state, state.player.wardId, 0.05);
     addRecord(state, def.approval * 0.8);
     if (def.indicator) state.city.indicators[def.indicator.id] = clamp(state.city.indicators[def.indicator.id] + def.indicator.delta, 0, 100);
     message(state, { title: `Ribbon cutting: ${def.name}`, line: 'You cut the ribbon in front of your neighbors. They remember who fought for it.', kind: 'result' });
     stop = `Ribbon cutting: ${def.name}`;
   }
 
-  // Election Day.
-  if (state.day === state.term.electionDay) {
-    state.pending = { kind: 'election' };
-    return 'Election Day';
+  // The mayor's seat opens (or not) in January of the mayoral year.
+  if (state.day === CAMPAIGN.openingDay && state.career.office === 'council' && !state.race) {
+    state.career.mayorRetires = rng.next() < (state.inbox.some((m) => m.title === 'A rumor about the mayor') ? 0.85 : 0.6);
+    state.pending = { kind: 'opening' };
+    return 'The mayor’s race';
+  }
+
+  // Your council seat: the challenger appears on 1 September of the election year.
+  const elec = ymd(state.term.electionDay);
+  if (!state.race && state.day === dayOf(elec.y, 8, 1)) {
+    startCouncilRace(state, rng);
+    stop = 'A challenger for your seat';
+  }
+
+  // Debate night and Election Day.
+  if (state.race?.debateDay === state.day) {
+    state.pending = { kind: 'debate' };
+    return 'Debate night';
+  }
+  if (state.race && state.day === state.race.electionDay) {
+    startNight(state, rng);
+    return 'Election night';
   }
 
   // Council meeting.
@@ -626,7 +691,7 @@ function tick(state: GameState, rng: Rng): string | undefined {
 
 /** Run the days until something needs the player. */
 export function continueSim(prev: GameState): GameState {
-  if (prev.pending || prev.gameOver) return prev;
+  if (prev.pending || prev.gameOver || prev.career.chapterDone) return prev;
   const state = structuredClone(prev);
   const rng = makeRng(state.seed);
   let reason: string | undefined;
@@ -638,7 +703,7 @@ export function continueSim(prev: GameState): GameState {
 
 /** Advance exactly one day (stops early if something happens). */
 export function stepDay(prev: GameState): GameState {
-  if (prev.pending || prev.gameOver) return prev;
+  if (prev.pending || prev.gameOver || prev.career.chapterDone) return prev;
   const state = structuredClone(prev);
   const rng = makeRng(state.seed);
   state.stopReason = tick(state, rng) ?? 'Paused';
@@ -649,12 +714,15 @@ export function stepDay(prev: GameState): GameState {
 /** Known upcoming milestones, soonest first. */
 export function upcoming(state: GameState, limit = 6) {
   const items: { day: number; title: string; kind: 'meeting' | 'action' | 'election' }[] = [];
+  if (state.race?.debateDay) items.push({ day: state.race.debateDay, title: 'Mayoral debate', kind: 'election' });
+  if (state.day < CAMPAIGN.openingDay && state.career.office === 'council') items.push({ day: CAMPAIGN.openingDay, title: 'Mayor’s race opens', kind: 'election' });
+  if (canDeclareForMayor(state)) items.push({ day: CAMPAIGN.filingDeadline, title: 'Last day to run for mayor', kind: 'election' });
   const voteDays = new Set(state.bills.filter((b) => b.status === 'committee').map((b) => b.voteDay));
   for (const d of voteDays) {
     const n = billsDueOn(state, d).length;
     items.push({ day: d, title: `Council meeting: ${n} vote${n > 1 ? 's' : ''}`, kind: 'meeting' });
   }
   for (const a of [state.action, ...state.queue]) if (a) items.push({ day: a.end, title: `${actionDef(a.defId).name} ends`, kind: 'action' });
-  items.push({ day: state.term.electionDay, title: 'Election Day', kind: 'election' });
+  items.push(state.race ? { day: state.race.electionDay, title: state.race.office === 'mayor' ? 'Mayoral election' : 'Election Day', kind: 'election' } : { day: state.term.electionDay, title: 'Your seat is up', kind: 'election' });
   return items.filter((i) => i.day > state.day).sort((a, b) => a.day - b.day).slice(0, limit);
 }

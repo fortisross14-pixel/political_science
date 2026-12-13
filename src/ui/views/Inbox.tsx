@@ -16,6 +16,11 @@ export function InboxView({ state, update }: { state: GameState; update: Update 
   return (
     <div className="inbox">
       <div className="inbox-list">
+        {state.inbox.some((m) => !m.read) && (
+          <button className="btn small ghost" onClick={() => update({ ...state, inbox: state.inbox.map((m) => ({ ...m, read: true })) })}>
+            Mark all read
+          </button>
+        )}
         {state.inbox.map((m) => (
           <button key={m.id} className={`msg ${m.id === msg?.id ? 'on' : ''} ${m.read ? '' : 'unread'}`} onClick={() => open(m.id)}>
             <div className="msg-top">

@@ -384,6 +384,25 @@ UI follow the vendored game-dev skills in `.claude/skills/`: votes revealed seat
 stamped result, stats that tween and float their change, synthesized sounds on buses with a
 volume slider, number keys for choices, a Reduce motion setting, and 15 px base text.
 
+**M3 as built (Dec 2026): the first campaign.**
+- *Standing across the city.* Every ward tracks how well it knows you and whether it likes
+  you. Council votes echo citywide (each ward judges them by its own opinions); press,
+  projects and campaign work move it. The Campaign tab shows it on a schematic ward map.
+- *The mayor's race (November 2028).* On 12 January 2028 the mayor either retires (open seat:
+  a council colleague and a self-funding car dealer run) or seeks another term. You can run
+  then, or file until 1 June. Losing keeps your council seat.
+- *Campaigning.* Rallies and door-knocking per ward, TV ads, attack ads (cost integrity).
+  Weekly polls; opponents pick a move each week by utility scoring (rally where they're
+  unknown, TV when they have money, attack when behind), mostly from September.
+  A live televised debate in October with three styles.
+- *Election night.* Wards report in half-hour waves from 8 pm with early returns that drift,
+  calls per ward, a needle, and up to 6 volunteer teams to send where little is counted yet.
+- *Council re-election (2030)* is now a real race: a challenger appears on 1 September.
+- *Winning the mayoralty* ends the chapter (saved). The mayor's office is the next milestone.
+- Measured: council re-election odds ~89% careful / ~40% random voting / ~7% idle; a
+  campaigning council member wins an open mayoral seat about 5 times in 7, rarely against
+  the incumbent.
+
 Still open: whether to copy Chronicle's engine code into this repo (my suggestion) or share
 it, and the final name.
 

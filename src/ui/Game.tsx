@@ -4,6 +4,7 @@ import { formatDay } from '../engine/calendar';
 import { budgetOpen, playerWard, reelectionChance, upcoming } from '../engine/sim';
 import type { GameState } from '../engine/types';
 import { ActionsView } from './views/Actions';
+import { CampaignView } from './views/Campaign';
 import { CalendarView } from './views/Calendar';
 import { CityView } from './views/City';
 import { CouncilView } from './views/Council';
@@ -14,7 +15,7 @@ import { AnimatedStat } from './bits';
 import type { Settings, Speed } from './settings';
 
 export type Update = (s: GameState) => void;
-type Tab = 'inbox' | 'calendar' | 'council' | 'ward' | 'city' | 'actions';
+type Tab = 'inbox' | 'calendar' | 'council' | 'ward' | 'city' | 'campaign' | 'actions';
 
 const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'inbox', name: 'Inbox', key: '1' },
@@ -22,7 +23,8 @@ const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'council', name: 'Council', key: '3' },
   { id: 'ward', name: 'My ward', key: '4' },
   { id: 'city', name: 'City', key: '5' },
-  { id: 'actions', name: 'Actions', key: '6' },
+  { id: 'campaign', name: 'Campaign', key: '6' },
+  { id: 'actions', name: 'Actions', key: '7' },
 ];
 
 interface Props {
@@ -52,7 +54,8 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   }, [state.pending]);
   const ward = playerWard(state);
   const next = upcoming(state, 1)[0];
-  const unread = state.inbox.filter((m) => !m.read).length;
+  // Weekly summaries and polls don't count as unread mail.
+  const unread = state.inbox.filter((m) => !m.read && m.kind !== 'summary' && m.kind !== 'action').length;
   const s = state.stats;
   const chance = reelectionChance(state);
 
@@ -86,7 +89,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
 
       <div className="statbar">
         <AnimatedStat label="Ward approval" value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 45 ? 'bad' : undefined} quiet={running} />
-        <AnimatedStat label="Re-election odds" value={chance * 100} format={(v) => `${Math.round(v)}%`} quiet={running} />
+        <AnimatedStat label={state.race ? (state.race.office === 'mayor' ? 'Mayor: win chance' : 'Win chance') : 'Re-election odds'} value={chance * 100} format={(v) => `${Math.round(v)}%`} quiet={running} />
         <AnimatedStat label="Citywide recognition" value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} />
         <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} />
         <AnimatedStat label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} />
@@ -99,6 +102,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <span>{t.name}</span>
             {t.id === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
+            {t.id === 'campaign' && state.race && <span className="badge live">LIVE</span>}
             <kbd>{t.key}</kbd>
           </button>
         ))}
@@ -115,6 +119,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         {tab === 'council' && <CouncilView state={state} update={update} goActions={() => setTab('actions')} />}
         {tab === 'ward' && <WardView state={state} />}
         {tab === 'city' && <CityView state={state} />}
+        {tab === 'campaign' && <CampaignView state={state} />}
         {tab === 'actions' && <ActionsView state={state} update={update} />}
       </main>
 
@@ -160,6 +165,23 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </aside>
 
       {state.pending && <PendingModal state={state} update={update} />}
+      {state.career.chapterDone && !state.pending && (
+        <div className="modal-back">
+          <div className="modal pop-in chapter">
+            <div className="eyebrow">Chapter complete</div>
+            <h2 className="headline">Mayor-elect of Watertown</h2>
+            <p className="lead">From a council seat in {ward.name} to City Hall.</p>
+            <div className="kv">
+              <div><span>Years on the council</span><b>{(state.day / 365).toFixed(1)}</b></div>
+              <div><span>Laws passed while you served</span><b>{state.laws.length}</b></div>
+              <div><span>Known citywide</span><b>{state.stats.recognition.toFixed(0)}%</b></div>
+              <div><span>Integrity</span><b>{state.stats.integrity.toFixed(0)}</b></div>
+            </div>
+            <p className="muted">Running the city as mayor (budget, departments, the council across the table) is the next chapter. Your career is saved and will continue from here.</p>
+            <button className="btn ghost" onClick={() => confirm('Start a new career? This one will be lost.') && onQuit()}>Start a new career</button>
+          </div>
+        </div>
+      )}
       {state.gameOver && (
         <div className="modal-back">
           <div className="modal">
