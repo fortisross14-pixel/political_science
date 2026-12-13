@@ -22,6 +22,9 @@ the yearly city budget with projects for your ward, more events, sound and anima
 M3 adds the first campaign: run for mayor in 2028 (or defend your seat in 2030) with
 rallies, ads, polls, a debate and a live election night.
 
+M4 adds the mayor's office: write the city budget, run five departments and their heads,
+sign or veto the council's bills, issue directives, and keep the books out of the red.
+
 Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
 
 ## Development

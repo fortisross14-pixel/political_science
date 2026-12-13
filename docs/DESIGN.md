@@ -403,6 +403,36 @@ volume slider, number keys for choices, a Reduce motion setting, and 15 px base 
   campaigning council member wins an open mayoral seat about 5 times in 7, rarely against
   the incumbent.
 
+**M4 as built (Dec 2026): the mayor's office.** Winning the mayoralty no longer ends the
+game: you take the oath on 1 January.
+- *Departments.* Police, Public Works, Parks & Recreation, Planning & Housing and Economic
+  Development each have a yearly budget, a *need* (what keeps service steady) and a head.
+  Every day each indicator drifts toward what its department can deliver:
+  `50 + 30 × (funding/need − 1)` (capped), `+ 4.5 × (head competence − 3)`, minus a tax drag
+  on jobs and affordability. Underfunding shows up over months, not overnight.
+- *Money.* Property tax (mills × $1.3M), sales tax (tracks jobs), state aid and fees, against
+  departments, fixed costs (pensions, debt, insurance), the running cost of every law and any
+  borrowing. The reserve absorbs the balance daily; when it runs dry a fiscal emergency
+  forces a choice: an emergency tax, across-the-board cuts or borrowing (adds yearly payments).
+- *The budget.* On 1 April you write it: fund each department (±2.5% steps), set the tax rate,
+  and watch the balance, each service's direction and the council forecast live. Blocs judge
+  it by their priorities (progressives: parks and housing; business: development and low
+  taxes; neighborhood: police, streets and low taxes) and their ward's priorities, and dislike
+  deficits. A failed budget leaves the city on last year's numbers and marks your record.
+- *The council across the table.* You no longer vote. You send bills (5 days of staff work),
+  lobby and trade; members pass their own bills, which land on your desk: sign (the city judges
+  the law; the sponsor owes you) or veto (5 of 7 override).
+- *Directives.* Seven one-time mayoral directives act without the council; some draw lawsuits.
+- *Team.* Heads have competence (1–5), loyalty and a hidden scandal risk. Candidates show only a
+  range of stars. Scandals and resignations arrive as events; appointing costs 10 capital.
+- *Approval* is tracked in every ward from how the city is doing (weighted by what each ward
+  cares about), taxes, the reserve, your record and integrity. It feeds re-election in 2031.
+- *15 mayor events* (main breaks, record snow, state aid cuts, a police incident, union talks,
+  a riverfront developer, a credit review, an employer shopping for a site, and more).
+- Measured over a term (6 seeds each): a steady mayor (funds departments, hires well, proposes
+  what the city wants, vetoes what it doesn't) ends at ~57% approval and is always re-elected;
+  an austerity mayor whose budgets keep failing ~50% (83%); an idle mayor ~48% (33%).
+
 Still open: whether to copy Chronicle's engine code into this repo (my suggestion) or share
 it, and the final name.
 

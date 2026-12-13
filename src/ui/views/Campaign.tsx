@@ -22,7 +22,7 @@ export function CampaignView({ state }: { state: GameState }) {
 }
 
 function Standing({ state }: { state: GameState }) {
-  const nextRace = state.day < CAMPAIGN.openingDay ? `The mayor’s seat is up in November ${CAMPAIGN.mayorYear}. The race opens ${formatDay(CAMPAIGN.openingDay)}.` : `Your council seat is up ${formatDay(state.term.electionDay)}.`;
+  const nextRace = state.cityHall ? `You are up for re-election on ${formatDay(state.term.electionDay)}.` : state.day < CAMPAIGN.openingDay ? `The mayor’s seat is up in November ${CAMPAIGN.mayorYear}. The race opens ${formatDay(CAMPAIGN.openingDay)}.` : `Your council seat is up ${formatDay(state.term.electionDay)}.`;
   return (
     <div className="two">
       <section className="panel">
@@ -37,8 +37,8 @@ function Standing({ state }: { state: GameState }) {
             return (
               <div key={w.id} className={`wtile ${w.id === state.player.wardId ? 'home' : ''}`} style={{ gridRow: r, gridColumn: c }}>
                 <strong>{w.name}</strong>
-                <div className="wtile-big">{Math.round(o.rec * 100)}%</div>
-                <div className="muted small">know you</div>
+                <div className="wtile-big">{state.cityHall ? `${Math.round(state.cityHall.approval[w.id]!)}%` : `${Math.round(o.rec * 100)}%`}</div>
+                <div className="muted small">{state.cityHall ? 'approve of you' : 'know you'}</div>
                 <div className={`small ${tone}-text`}>{o.fav > 0.08 ? 'Like you' : o.fav < -0.05 ? 'Cool on you' : 'Neutral'}</div>
               </div>
             );

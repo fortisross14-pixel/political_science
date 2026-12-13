@@ -340,3 +340,37 @@ kbd { font: 11px var(--sans); color: var(--muted); border: 1px solid var(--line)
 .night-final { text-align: center; }
 .stamp.big { display: inline-block; font-size: 44px; margin: 16px 0; padding: 8px 24px; border-width: 5px; }
 .modal.chapter .kv { flex-wrap: wrap; margin: 14px 0; }
+
+/* ---------- mayor ---------- */
+.team { display: flex; flex-direction: column; gap: 12px; }
+.dept-card { display: grid; grid-template-columns: 1fr 1.6fr; gap: 18px; align-items: center; }
+.dept-head { display: flex; justify-content: space-between; gap: 12px; }
+.dept-head h2 { margin: 2px 0; font-size: 20px; }
+.dept-target { text-align: right; }
+.stars { color: var(--gold); letter-spacing: 2px; font-size: 16px; }
+.stars.small { font-size: 13px; }
+.cands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cand-card { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.cand-card .btn { justify-self: start; margin-top: 4px; }
+
+.budget-modal { width: 1040px; }
+.budget-top { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; }
+.balance { text-align: right; min-width: 200px; }
+.balance-big { font-family: var(--serif); font-size: 34px; }
+.balance.good .balance-big { color: var(--good); }
+.balance.bad .balance-big { color: var(--bad); }
+.budget-rows { display: grid; gap: 6px; margin-top: 10px; }
+.brow { display: grid; grid-template-columns: 1.6fr 220px 170px 110px; gap: 12px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.brow.tax { border-color: #7b6229; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper .btn { width: 34px; font-size: 16px; }
+.step-val { min-width: 110px; text-align: center; font-family: var(--serif); font-size: 18px; }
+
+.fin { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.fin-head { display: flex; justify-content: space-between; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+.fin-head b { color: var(--ink); font-size: 16px; }
+.fin-row { position: relative; display: flex; justify-content: space-between; padding: 5px 8px; margin-bottom: 3px; font-size: 14px; z-index: 0; }
+.fin-row i { position: absolute; left: 0; top: 0; bottom: 0; background: #1f4a3a; border-radius: 4px; z-index: -1; }
+.fin-row.out i { background: #4a2a28; }
+.stars-maybe { color: var(--gold); opacity: 0.4; }
+.stars-empty { color: var(--line); }

@@ -104,6 +104,11 @@ function recFav(state: GameState, race: Race, c: Candidate, wardId: string): [nu
   const o = state.wardOpinion[wardId]!;
   let fav = o.fav + (state.stats.integrity - 60) / 200;
   let rec = o.rec;
+  if (state.cityHall) {
+    // An incumbent mayor is judged on the job, ward by ward.
+    fav = 0.4 * fav + 0.6 * clamp((state.cityHall.approval[wardId]! - 50) / 30, -1, 1);
+    return [Math.max(rec, 0.8), clamp(fav, -1, 1)];
+  }
   if (wardId === state.player.wardId) {
     fav = 0.5 * fav + 0.5 * clamp((state.stats.approval - 50) / 30, -1, 1);
     rec = Math.max(rec, 0.6);
@@ -116,7 +121,11 @@ function utility(state: GameState, race: Race, c: Candidate, wardId: string): nu
   const [rec, fav] = recFav(state, race, c, wardId);
   const fit = 1 - Math.abs(c.lean - wardPos(wardById(wardId))) / 1.2;
   let u = 1.6 * fav * rec + 0.6 * rec + 0.4 * fit;
-  if (c.incumbent) u += c.player && race.office === 'council' ? 3 * (state.stats.approval / 100 - 0.5) : 0.3;
+  if (c.incumbent) {
+    if (c.player && race.office === 'council') u += 3 * (state.stats.approval / 100 - 0.5);
+    else if (c.player && state.cityHall) u += 3 * (state.cityHall.approval[wardId]! / 100 - 0.5);
+    else u += 0.3;
+  }
   return u;
 }
 
@@ -217,6 +226,34 @@ export function startMayorRace(state: GameState, rng: Rng) {
     body:
       'Campaign actions are now in the Actions tab: rallies and door-knocking in any ward, TV ads, attack ads. Watch the Campaign tab for polls. ' +
       'If you lose, you keep your council seat.',
+    kind: 'info',
+  });
+  pollNow(state, rng);
+}
+
+export function startMayorReelection(state: GameState, rng: Rng) {
+  const year = ymd(state.term.electionDay).y;
+  let thursday = dayOf(year, 9, 1);
+  while (weekday(thursday) !== 4) thursday++;
+  const you = playerAsCandidate(state, 'mayor');
+  you.incumbent = true;
+  const rivals = state.members.filter((m) => m.relationship < 10);
+  const m = rivals.length ? pick(rng, rivals) : pick(rng, state.members);
+  const challenger = opponent(m.id, m.name, m.party, `Council member from ${wardById(m.wardId).name}. Says City Hall has lost its way.`, 18000, 0.35, 0.08, m.wardId);
+  state.race = {
+    office: 'mayor',
+    wards: WARDS.map((w) => w.id),
+    electionDay: state.term.electionDay,
+    debateDay: thursday + 14,
+    candidates: [you, challenger],
+    polls: [],
+    tokens: 2,
+    log: [],
+  };
+  message(state, {
+    title: `${m.name} is running for mayor`,
+    line: `Your record is on the ballot on ${formatDay(state.race.electionDay, false)}.`,
+    body: 'As the incumbent, voters judge you ward by ward on how the city is doing. Campaigning still helps; neglecting the city while you campaign does not.',
     kind: 'info',
   });
   pollNow(state, rng);
@@ -516,7 +553,16 @@ function finishNight(state: GameState): GameState {
   state.race = undefined;
   state.stopReason = undefined;
   const pct = `${(totals[0]! * 100).toFixed(1)}%`;
-  if (race.office === 'mayor') {
+  if (race.office === 'mayor' && state.cityHall) {
+    if (won) {
+      state.term = { start: state.day, electionDay: electionDay(year + 4), number: state.term.number + 1 };
+      addRecord(state, 2);
+      message(state, { title: 'Four more years!', line: `Watertown re-elects you with ${pct}.`, kind: 'result' });
+    } else {
+      state.gameOver = `Watertown voted you out with ${pct}.`;
+      message(state, { title: 'Defeated', line: state.gameOver, kind: 'result' });
+    }
+  } else if (race.office === 'mayor') {
     if (won) {
       state.career.chapterDone = 'Mayor of Watertown';
       message(state, { title: 'You are the next mayor of Watertown!', line: `You won with ${pct}.`, kind: 'result' });

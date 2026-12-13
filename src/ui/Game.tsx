@@ -5,6 +5,8 @@ import { budgetOpen, playerWard, reelectionChance, upcoming } from '../engine/si
 import type { GameState } from '../engine/types';
 import { ActionsView } from './views/Actions';
 import { CampaignView } from './views/Campaign';
+import { TeamView } from './views/Team';
+import { finances, takeOffice } from '../engine/mayor';
 import { CalendarView } from './views/Calendar';
 import { CityView } from './views/City';
 import { CouncilView } from './views/Council';
@@ -15,15 +17,24 @@ import { AnimatedStat } from './bits';
 import type { Settings, Speed } from './settings';
 
 export type Update = (s: GameState) => void;
-type Tab = 'inbox' | 'calendar' | 'council' | 'ward' | 'city' | 'campaign' | 'actions';
+type Tab = 'inbox' | 'calendar' | 'council' | 'ward' | 'city' | 'team' | 'campaign' | 'actions';
 
-const TABS: { id: Tab; name: string; key: string }[] = [
+const COUNCIL_TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'inbox', name: 'Inbox', key: '1' },
   { id: 'calendar', name: 'Calendar', key: '2' },
   { id: 'council', name: 'Council', key: '3' },
   { id: 'ward', name: 'My ward', key: '4' },
   { id: 'city', name: 'City', key: '5' },
   { id: 'campaign', name: 'Campaign', key: '6' },
+  { id: 'actions', name: 'Actions', key: '7' },
+];
+const MAYOR_TABS: { id: Tab; name: string; key: string }[] = [
+  { id: 'inbox', name: 'Inbox', key: '1' },
+  { id: 'calendar', name: 'Calendar', key: '2' },
+  { id: 'city', name: 'City Hall', key: '3' },
+  { id: 'team', name: 'Team', key: '4' },
+  { id: 'council', name: 'Council', key: '5' },
+  { id: 'campaign', name: 'Wards & campaign', key: '6' },
   { id: 'actions', name: 'Actions', key: '7' },
 ];
 
@@ -40,6 +51,7 @@ interface Props {
 
 export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit }: Props) {
   const [tab, setTab] = useState<Tab>('inbox');
+  const TABS = state.cityHall ? MAYOR_TABS : COUNCIL_TABS;
   const [showSettings, setShowSettings] = useState(false);
 
   // Number keys switch views (not while a decision is open).
@@ -51,7 +63,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state.pending]);
+  }, [state.pending, TABS]);
   const ward = playerWard(state);
   const next = upcoming(state, 1)[0];
   // Weekly summaries and polls don't count as unread mail.
@@ -65,7 +77,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         <div className="brand">
           <div className="brand-name">Political Science</div>
           <div className="brand-role">
-            {state.player.name} · Council Member, {ward.name}
+            {state.player.name} · {state.cityHall ? 'Mayor of Watertown' : `Council Member, ${ward.name}`}
           </div>
         </div>
         <div className="clock">
@@ -88,7 +100,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </header>
 
       <div className="statbar">
-        <AnimatedStat label="Ward approval" value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 45 ? 'bad' : undefined} quiet={running} />
+        <AnimatedStat label={state.cityHall ? 'City approval' : 'Ward approval'} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 45 ? 'bad' : undefined} quiet={running} />
         <AnimatedStat label={state.race ? (state.race.office === 'mayor' ? 'Mayor: win chance' : 'Win chance') : 'Re-election odds'} value={chance * 100} format={(v) => `${Math.round(v)}%`} quiet={running} />
         <AnimatedStat label="Citywide recognition" value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} />
         <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} />
@@ -120,6 +132,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         {tab === 'ward' && <WardView state={state} />}
         {tab === 'city' && <CityView state={state} />}
         {tab === 'campaign' && <CampaignView state={state} />}
+        {tab === 'team' && state.cityHall && <TeamView state={state} update={update} />}
         {tab === 'actions' && <ActionsView state={state} update={update} />}
       </main>
 
@@ -133,6 +146,16 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             </div>
           ))}
         </section>
+        {state.cityHall && (
+          <section className="budget-box">
+            <h3>City finances</h3>
+            <div className="budget-big">{(state.city.reserve / 1000).toFixed(2)}M reserve</div>
+            <div className={`small ${finances(state).balance >= 0 ? 'good-text' : 'bad-text'}`}>
+              {finances(state).balance >= 0 ? 'Surplus' : 'Deficit'} {(Math.abs(finances(state).balance) / 1000).toFixed(2)}M a year
+            </div>
+            {state.cityHall.proposal && <div className="muted small">Your budget is before the council.</div>}
+          </section>
+        )}
         {budgetOpen(state) && state.budget && (
           <section className="budget-box">
             <h3>Budget season · FY{state.budget.year + 1}</h3>
@@ -177,8 +200,11 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
               <div><span>Known citywide</span><b>{state.stats.recognition.toFixed(0)}%</b></div>
               <div><span>Integrity</span><b>{state.stats.integrity.toFixed(0)}</b></div>
             </div>
-            <p className="muted">Running the city as mayor (budget, departments, the council across the table) is the next chapter. Your career is saved and will continue from here.</p>
-            <button className="btn ghost" onClick={() => confirm('Start a new career? This one will be lost.') && onQuit()}>Start a new career</button>
+            <p className="muted">Next: running the city. Five departments, a $30 million budget, and the council across the table.</p>
+            <div className="row-gap">
+              <button autoFocus className="btn primary big" onClick={() => update(takeOffice(state))}>Take the oath as mayor →</button>
+              <button className="btn ghost" onClick={() => confirm('Start a new career? This one will be lost.') && onQuit()}>Start a new career</button>
+            </div>
           </div>
         </div>
       )}

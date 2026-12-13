@@ -11,7 +11,13 @@ export function WardViewTag({ v }: { v: number }) {
 
 const LEAN_CLASS: Record<string, string> = { Yes: 'y', 'Lean yes': 'ly', Undecided: 'u', 'Lean no': 'ln', No: 'n' };
 
-export function WhipBar({ rows, expected }: { rows: { member: CouncilMember; p: number }[]; expected: number }) {
+export function CityTag({ v }: { v: number }) {
+  if (v > 0.3) return <span className="tag good">The city wants it</span>;
+  if (v < -0.3) return <span className="tag bad">The city is against it</span>;
+  return <span className="tag">The city is split</span>;
+}
+
+export function WhipBar({ rows, expected, mayor }: { rows: { member: CouncilMember; p: number }[]; expected: number; mayor?: boolean }) {
   const sorted = rows.slice().sort((a, b) => b.p - a.p);
   return (
     <div className="whip">
@@ -20,10 +26,10 @@ export function WhipBar({ rows, expected }: { rows: { member: CouncilMember; p: 
           const l = leanLabel(r.p);
           return <span key={r.member.id} className={`seat s-${LEAN_CLASS[l]}`} title={`${r.member.name}: ${l} (${Math.round(r.p * 100)}%)`} />;
         })}
-        <span className="seat s-you" title="You" />
+        {!mayor && <span className="seat s-you" title="You" />}
       </div>
       <span className="whip-label">
-        ~{expected.toFixed(1)} of 6 colleagues yes · needs 4 of 7
+        {mayor ? `~${expected.toFixed(1)} of 7 yes · needs 4` : `~${expected.toFixed(1)} of 6 colleagues yes · needs 4 of 7`}
       </span>
     </div>
   );

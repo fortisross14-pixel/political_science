@@ -113,6 +113,10 @@ export interface ActionDef {
   /** Only while you are in a race. */
   campaign?: boolean;
   special?: 'declare';
+  /** Which office can use it (default: council member). */
+  office?: 'council' | 'mayor' | 'any';
+  /** Needs a directive (mayor). */
+  targetDirective?: boolean;
 }
 
 export interface ScheduledAction {
@@ -124,12 +128,30 @@ export interface ScheduledAction {
   ideaId?: string;
   projectId?: string;
   wardId?: string;
+  directiveId?: string;
 }
 
 export interface EventOption {
   label: string;
   line: string;
-  effects: Partial<Stats> & { relationship?: number; deal?: boolean; followUp?: { eventId: string; inDays: number } };
+  effects: Partial<Stats> & {
+    relationship?: number;
+    deal?: boolean;
+    followUp?: { eventId: string; inDays: number };
+    /** Mayor: permanent nudges to indicator bases. */
+    indicators?: Partial<Record<IndicatorId, number>>;
+    /** Mayor: one-off cost to the city, $k. */
+    cityCost?: number;
+    /** Mayor: the department head involved — fire them, or their loyalty moves. */
+    fireHead?: boolean;
+    headLoyalty?: number;
+    /** Mayor: everyone on the council warms or cools. */
+    council?: number;
+    /** Mayor: property tax change (mills), cut every department by a share, or borrow $k. */
+    taxChange?: number;
+    deptCut?: number;
+    borrow?: number;
+  };
 }
 
 export interface EventDef {
@@ -143,6 +165,10 @@ export interface EventDef {
   chainOnly?: boolean;
   /** Involves a council member (picked at random). */
   member?: boolean;
+  /** Which office sees it (default: council member). */
+  office?: 'council' | 'mayor' | 'any';
+  /** Involves a department head (mayor): {head} and {dept} in the text. */
+  dept?: boolean;
   options: EventOption[];
 }
 
@@ -157,11 +183,13 @@ export interface Stats {
 
 export type Pending =
   | { kind: 'meeting'; billUids: number[] }
-  | { kind: 'event'; eventId: string; memberId?: string }
+  | { kind: 'event'; eventId: string; memberId?: string; deptId?: DeptId }
   | { kind: 'election' }
   | { kind: 'opening' }
   | { kind: 'debate' }
-  | { kind: 'night' };
+  | { kind: 'night' }
+  | { kind: 'mayor-budget' }
+  | { kind: 'sign'; billUid: number };
 
 export interface GameState {
   version: 1;
@@ -202,6 +230,8 @@ export interface GameState {
   race?: Race;
   night?: Night;
   career: Career;
+  /** Present once you are mayor. */
+  cityHall?: CityHall;
 }
 
 export interface Budget {
@@ -291,4 +321,49 @@ export interface Career {
   declinedMayor?: boolean;
   /** Decided at the opening in January of the mayoral year. */
   mayorRetires?: boolean;
+}
+
+export type DeptId = 'police' | 'works' | 'parks' | 'housing' | 'econ';
+
+export interface Appointee {
+  id: string;
+  name: string;
+  /** 1..5. Shown to the player as stars, only roughly before hiring. */
+  competence: number;
+  /** 0..1: low loyalty leaks, quits or goes rogue. */
+  loyalty: number;
+  /** 0..1, hidden: chance-weight of a scandal. */
+  scandal: number;
+  since: number;
+}
+
+export interface Department {
+  id: DeptId;
+  /** $k per year. */
+  funding: number;
+  head?: Appointee;
+}
+
+export interface CityHall {
+  depts: Record<DeptId, Department>;
+  /** Property tax rate, mills (dollars per $1,000 of value). */
+  taxRate: number;
+  stateAid: number;
+  /** Approval in each ward, 0..100. */
+  approval: Record<string, number>;
+  /** People who'd take a department job, per department. */
+  candidates: Record<DeptId, Appointee[]>;
+  /** Directives issued (id, day) — each only once. */
+  directives: { id: string; day: number; struck?: boolean }[];
+  /** Bills the council passed that wait for your signature or veto. */
+  toSign: number[];
+  vetoes: number;
+  /** Your budget proposal for the coming fiscal year, if one is before the council. */
+  proposal?: { funding: Record<DeptId, number>; taxRate: number; billUid: number; year: number };
+  /** Budgets that failed (the city runs on last year's numbers). */
+  budgetFailures: number;
+  /** Yearly payments on money borrowed, $k. */
+  debtService: number;
+  /** Last day the fiscal-emergency alarm went off. */
+  lastCrisis?: number;
 }

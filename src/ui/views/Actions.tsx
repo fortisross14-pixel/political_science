@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { ACTIONS, actionDef } from '../../data/actions';
-import { IDEAS, billDef } from '../../data/bills';
+import { IDEAS, POOL, billDef } from '../../data/bills';
+import { DIRECTIVES, directiveDef } from '../../data/cityhall';
+import { cityView } from '../../engine/mayor';
+import { CityTag } from '../bits';
 import { PROJECTS } from '../../data/projects';
 import { WARDS } from '../../data/watertown';
 import { formatDay } from '../../engine/calendar';
@@ -12,6 +15,7 @@ import { WardViewTag } from '../bits';
 
 const GROUPS: { name: string; ids: string[] }[] = [
   { name: 'Campaign', ids: ['rally', 'doors', 'tv-ad', 'attack-ad'] },
+  { name: 'Mayor', ids: ['propose', 'directive', 'press-conf', 'town-hall'] },
   { name: 'Your ward', ids: ['office-hours', 'canvass', 'budget-ask'] },
   { name: 'City Hall', ids: ['coffee', 'lobby', 'deal', 'draft', 'declare'] },
   { name: 'Yourself', ids: ['press', 'fundraiser', 'rest'] },
@@ -22,7 +26,10 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
   const open = state.bills.filter((b) => b.status === 'committee' && b.sponsor !== 'player' && b.defId !== 'city-budget');
   const [billUid, setBillUid] = useState<number | undefined>(open[0]?.uid);
   const usedIdeas = new Set(state.bills.filter((b) => b.sponsor === 'player' && b.status !== 'failed').map((b) => b.defId));
-  const ideas = IDEAS.filter((i) => !usedIdeas.has(i.id));
+  const busy = new Set([...state.laws.map((l) => l.defId), ...state.bills.filter((b) => b.status === 'committee').map((b) => b.defId)]);
+  const ideas = state.cityHall ? [...POOL, ...IDEAS].filter((i) => !busy.has(i.id)) : IDEAS.filter((i) => !usedIdeas.has(i.id));
+  const directives = DIRECTIVES.filter((d) => !state.cityHall?.directives.some((x) => x.id === d.id));
+  const [directiveId, setDirectiveId] = useState(directives[0]?.id);
   const [ideaId, setIdeaId] = useState(ideas[0]?.id);
   const projects = PROJECTS.filter((p) => !state.budget?.tried.includes(p.id) && !state.budget?.projects.includes(p.id));
   const [projectId, setProjectId] = useState(projects[0]?.id);
@@ -33,6 +40,8 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
   // Seasonal actions only show when they can be used.
   const visible = (a: ActionDef) => {
     if (a.campaign) return !!state.race;
+    const office = a.office ?? 'council';
+    if (office !== 'any' && office !== state.career.office) return false;
     if (a.id === 'budget-ask') return budgetOpen(state);
     if (a.special === 'declare') return canDeclareForMayor(state);
     return true;
@@ -43,7 +52,8 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
       actionError(state, a.id) ??
       (a.targetBill && !open.find((b) => b.uid === billUid) ? 'No bill to lobby on' : undefined) ??
       (a.targetIdea && !ideas.find((i) => i.id === ideaId) ? 'No ideas left' : undefined) ??
-      (a.targetProject && !projects.find((p) => p.id === projectId) ? 'No projects left' : undefined);
+      (a.targetProject && !projects.find((p) => p.id === projectId) ? 'No projects left' : undefined) ??
+      (a.targetDirective && directiveId && state.stats.pc < directiveDef(directiveId).pc ? 'Not enough political capital' : undefined);
     return (
       <div key={a.id} className={`action panel ${a.campaign ? 'campaign' : ''}`}>
         <div className="action-top">
@@ -59,15 +69,23 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
         </div>
         {a.targetWard && (
           <select value={wardId} onChange={(e) => setWardId(e.target.value)}>
-            {(raceWards.length ? raceWards : [state.player.wardId]).map((id) => {
+            {(raceWards.length ? raceWards : state.cityHall ? WARDS.map((w) => w.id) : [state.player.wardId]).map((id) => {
               const o = state.wardOpinion[id]!;
               return (
                 <option key={id} value={id}>
-                  {WARDS.find((w) => w.id === id)!.name} · known {Math.round(o.rec * 100)}%
+                  {WARDS.find((w) => w.id === id)!.name} · {state.cityHall && !state.race ? `approval ${Math.round(state.cityHall.approval[id]!)}%` : `known ${Math.round(o.rec * 100)}%`}
                 </option>
               );
             })}
           </select>
+        )}
+        {a.targetDirective && directives.length > 0 && (
+          <>
+            <select value={directiveId} onChange={(e) => setDirectiveId(e.target.value)}>
+              {directives.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.pc} capital)</option>)}
+            </select>
+            {directiveId && <div className="small muted">{directiveDef(directiveId).line}</div>}
+          </>
         )}
         {a.targetMember && (
           <select value={memberId} onChange={(e) => setMemberId(e.target.value)}>
@@ -89,7 +107,7 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
             <select value={ideaId} onChange={(e) => setIdeaId(e.target.value)}>
               {ideas.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
             </select>
-            {ideaId && <div className="small"><WardViewTag v={wardView(state, ideaId)} /></div>}
+            {ideaId && <div className="small">{state.cityHall ? <CityTag v={cityView(state, billDef(ideaId).positions)} /> : <WardViewTag v={wardView(state, ideaId)} />}</div>}
           </>
         )}
         <button
@@ -104,6 +122,7 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
                 ideaId: a.targetIdea ? ideaId : undefined,
                 projectId: a.targetProject ? projectId : undefined,
                 wardId: a.targetWard ? wardId : undefined,
+                directiveId: a.targetDirective ? directiveId : undefined,
               }),
             )
           }

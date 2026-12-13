@@ -1,6 +1,8 @@
 import { INDICATORS } from '../../data/watertown';
 import { formatDay } from '../../engine/calendar';
 import { indicator, lawContribution, pendingEffects } from '../../engine/sim';
+import { DEPTS } from '../../data/cityhall';
+import { deptTarget, finances } from '../../engine/mayor';
 import { projectDef } from '../../data/projects';
 import type { GameState } from '../../engine/types';
 
@@ -9,7 +11,7 @@ export function CityView({ state }: { state: GameState }) {
   return (
     <div className="city">
       <section className="panel">
-        <div className="eyebrow">City of Watertown · {state.mayor.name}</div>
+        <div className="eyebrow">City of Watertown · {state.cityHall ? `Mayor ${state.player.name}` : state.mayor.name}</div>
         <h2>How the city is doing</h2>
         <div className="indicators">
           {INDICATORS.map((i) => {
@@ -20,7 +22,13 @@ export function CityView({ state }: { state: GameState }) {
                 <div className="ind-name">{i.name}</div>
                 <div className={`ind-value ${v >= 55 ? 'good' : v < 45 ? 'bad' : ''}`}>{v.toFixed(0)}</div>
                 <div className="meter"><i style={{ width: `${v}%` }} /></div>
-                <div className="muted small">{laws ? `Laws so far: ${laws > 0 ? '+' : ''}${laws.toFixed(1)}` : i.line}</div>
+                <div className="muted small">
+                  {state.cityHall ? (() => {
+                    const d = DEPTS.find((x) => x.indicator === i.id)!;
+                    const t = deptTarget(state, d.id) + laws;
+                    return <>Heading to <b className={t > v + 1 ? 'good-text' : t < v - 1 ? 'bad-text' : ''}>{t.toFixed(0)}</b> · {d.name}</>;
+                  })() : laws ? `Laws so far: ${laws > 0 ? '+' : ''}${laws.toFixed(1)}` : i.line}
+                </div>
               </div>
             );
           })}
@@ -31,6 +39,7 @@ export function CityView({ state }: { state: GameState }) {
           </div>
         </div>
       </section>
+      {state.cityHall && <Finances state={state} />}
       {state.projects.length > 0 && (
         <section className="panel">
           <h2>Ward projects</h2>
@@ -59,5 +68,40 @@ export function CityView({ state }: { state: GameState }) {
         ))}
       </section>
     </div>
+  );
+}
+
+function Finances({ state }: { state: GameState }) {
+  const f = finances(state);
+  const ch = state.cityHall!;
+  const m = (k: number) => `$${(k / 1000).toFixed(2)}M`;
+  const rows: [string, number][] = [
+    ['Property tax', f.property],
+    ['Sales tax', f.sales],
+    ['State aid', f.aid],
+    ['Fees', f.fees],
+  ];
+  const out: [string, number][] = [
+    ...DEPTS.map((d) => [d.name, ch.depts[d.id].funding] as [string, number]),
+    ['Pensions, debt, insurance', f.fixed + f.debt],
+    ['Laws you have passed', f.lawCost],
+  ];
+  const max = Math.max(f.revenue, f.spending);
+  return (
+    <section className="panel">
+      <div className="eyebrow">Property tax {ch.taxRate.toFixed(2)} mills{ch.vetoes ? ` · ${ch.vetoes} veto${ch.vetoes > 1 ? 'es' : ''}` : ''}</div>
+      <h2>The money</h2>
+      <div className="fin">
+        <div>
+          <div className="fin-head"><span>Coming in</span><b>{m(f.revenue)}</b></div>
+          {rows.map(([k, v]) => <div key={k} className="fin-row"><span>{k}</span><span>{m(v)}</span><i style={{ width: `${(v / max) * 100}%` }} /></div>)}
+        </div>
+        <div>
+          <div className="fin-head"><span>Going out</span><b>{m(f.spending)}</b></div>
+          {out.map(([k, v]) => <div key={k} className="fin-row out"><span>{k}</span><span>{m(v)}</span><i style={{ width: `${(v / max) * 100}%` }} /></div>)}
+        </div>
+      </div>
+      <p className={`lead ${f.balance >= 0 ? 'good-text' : 'bad-text'}`}>{f.balance >= 0 ? 'Surplus' : 'Deficit'} of {m(Math.abs(f.balance))} a year · reserve {m(state.city.reserve)}</p>
+    </section>
   );
 }

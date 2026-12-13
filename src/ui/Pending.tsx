@@ -14,18 +14,23 @@ import {
   wardView,
   whipCount,
 } from '../engine/sim';
-import type { Bill, GameState, Vote } from '../engine/types';
+import type { Bill, DeptId, GameState, Vote } from '../engine/types';
+import { deptDef } from '../data/cityhall';
 import { play } from './audio';
 import type { Update } from './Game';
-import { EffectChips, WardViewTag, WhipBar } from './bits';
+import { CityTag, EffectChips, WardViewTag, WhipBar } from './bits';
 import { NightModal } from './Night';
+import { BudgetModal, SignModal } from './Mayor';
+import { cityView } from '../engine/mayor';
 import { answerOpening, chooseDebate, DEBATE_OPTIONS } from '../engine/campaign';
 
 export function PendingModal({ state, update }: { state: GameState; update: Update }) {
   const p = state.pending!;
   if (p.kind === 'meeting') return <Meeting state={state} update={update} uids={p.billUids} />;
-  if (p.kind === 'event') return <EventModal state={state} update={update} eventId={p.eventId} memberId={p.memberId} />;
+  if (p.kind === 'event') return <EventModal state={state} update={update} eventId={p.eventId} memberId={p.memberId} deptId={p.deptId} />;
   if (p.kind === 'night') return <NightModal state={state} update={update} />;
+  if (p.kind === 'mayor-budget') return <BudgetModal state={state} update={update} />;
+  if (p.kind === 'sign') return <SignModal state={state} update={update} billUid={p.billUid} />;
   if (p.kind === 'opening') {
     const retires = state.career.mayorRetires;
     return (
@@ -58,9 +63,13 @@ export function PendingModal({ state, update }: { state: GameState; update: Upda
   return <Election state={state} update={update} />;
 }
 
-function EventModal({ state, update, eventId, memberId }: { state: GameState; update: Update; eventId: string; memberId?: string }) {
-  const ev = eventDef(eventId);
+function EventModal({ state, update, eventId, memberId, deptId }: { state: GameState; update: Update; eventId: string; memberId?: string; deptId?: DeptId }) {
+  const raw = eventDef(eventId);
   const who = memberId ? member(state, memberId).name : '';
+  const head = deptId ? (state.cityHall?.depts[deptId].head?.name ?? 'The department head') : '';
+  const dept = deptId ? deptDef(deptId).name : '';
+  const fill = (t: string) => t.replaceAll('{member}', who).replaceAll('{head}', head).replaceAll('{dept}', dept);
+  const ev = { ...raw, title: fill(raw.title), headline: fill(raw.headline), line: fill(raw.line), options: raw.options.map((o) => ({ ...o, label: fill(o.label) })) };
   const first = useRef<HTMLButtonElement>(null);
   const choose = (i: number) => {
     play('click');
@@ -158,7 +167,8 @@ function Meeting({ state, update, uids }: { state: GameState; update: Update; ui
   const [votes, setVotes] = useState<Record<number, Vote>>({});
   const [after, setAfter] = useState<GameState | undefined>();
   const bills = uids.map((u) => state.bills.find((b) => b.uid === u)!);
-  const ready = bills.every((b) => b.sponsor === 'player' || votes[b.uid]);
+  const mayor = !!state.cityHall;
+  const ready = mayor || bills.every((b) => b.sponsor === 'player' || votes[b.uid]);
 
   if (after) return <Reveal before={state} after={after} uids={uids} onDone={() => update(after)} />;
 
@@ -166,7 +176,7 @@ function Meeting({ state, update, uids }: { state: GameState; update: Update; ui
     <div className="modal-back">
       <div className="modal wide pop-in" role="dialog" aria-modal="true">
         <div className="eyebrow">{formatDay(state.day)} · City Council, 7 pm</div>
-        <h2>Tonight’s votes</h2>
+        <h2>{mayor ? 'Your bill comes to a vote' : 'Tonight’s votes'}</h2>
         <div className="votes">
           {bills.map((b) => (
             <VoteRow key={b.uid} state={state} bill={b} vote={votes[b.uid]} setVote={(v) => {
@@ -176,12 +186,12 @@ function Meeting({ state, update, uids }: { state: GameState; update: Update; ui
           ))}
         </div>
         <div className="modal-foot">
-          <span className="muted">Your ward remembers every vote. Colleagues remember whether you stood with them.</span>
+          <span className="muted">{mayor ? 'As mayor you don’t vote. Seven members decide; four is a majority.' : 'Your ward remembers every vote. Colleagues remember whether you stood with them.'}</span>
           <button className="btn primary big" disabled={!ready} onClick={() => {
             play('gavel');
             setAfter(castVotes(state, votes));
           }}>
-            Cast votes
+            {mayor ? 'Watch the vote' : 'Cast votes'}
           </button>
         </div>
       </div>
@@ -200,7 +210,7 @@ function VoteRow({ state, bill, vote, setVote }: { state: GameState; bill: Bill;
       <div className="vote-info">
         <div className="vote-title">
           <strong>{budget ? `FY${state.budget!.year + 1} city budget (${state.budget!.change >= 0 ? '+' : ''}${state.budget!.change}%)` : def.title}</strong>
-          <WardViewTag v={wardView(state, bill.defId)} />
+          {state.cityHall ? <CityTag v={cityView(state, def.positions)} /> : <WardViewTag v={wardView(state, bill.defId)} />}
           {owe && <span className="tag gold">You promised {sponsorName(state, bill.sponsor)} a Yes</span>}
         </div>
         <div className="muted">{budget ? `${state.budget!.projects.length} project(s) for your ward are in it.` : def.line}</div>
@@ -208,10 +218,12 @@ function VoteRow({ state, bill, vote, setVote }: { state: GameState; bill: Bill;
           Sponsor: {sponsorName(state, bill.sponsor)}
           {!budget && ` · ${def.cost >= 0 ? `costs $${def.cost}k/yr` : `saves $${-def.cost}k/yr`}`}
         </div>
-        <WhipBar rows={whip.rows} expected={whip.expectedYes} />
+        <WhipBar rows={whip.rows} expected={whip.expectedYes} mayor={!!state.cityHall} />
       </div>
       <div className="vote-buttons">
-        {mine ? (
+        {state.cityHall ? (
+          <span className="tag gold">{mine ? 'Your bill' : 'The council decides'}</span>
+        ) : mine ? (
           <span className="tag gold">Your bill: you vote Yes</span>
         ) : (
           (['yes', 'no', 'abstain'] as Vote[]).map((v) => (
@@ -251,7 +263,7 @@ function Reveal({ before, after, uids, onDone }: { before: GameState; after: Gam
     if (done) btn.current?.focus();
   }, [done]);
 
-  const order = ['you', ...before.members.map((m) => m.id)];
+  const order = [...(bills[0]?.result?.votes.you ? ['you'] : []), ...before.members.map((m) => m.id)];
   const name = (id: string) => (id === 'you' ? 'You' : before.members.find((m) => m.id === id)!.name.split(' ')[1]);
   const news = after.inbox.find((m) => m.title === 'Council votes')?.body?.split('\n').filter((l) => !/PASSED|FAILED/.test(l)) ?? [];
 
