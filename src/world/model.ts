@@ -1,7 +1,7 @@
 // The linked model of a place (DESIGN §4). Everything is measured against the starting state,
 // so a place sits in balance until a trend, a shock or a policy change moves it.
 import { GROUP_IDS, GROUPS, INDICATOR_IDS } from './groups';
-import { LEVERS, leverDef } from './levers';
+import { leverDef, leversOf } from './levers';
 import { stateDef } from './places';
 import type { City, Drivers, FundId, GroupId, IndicatorId, PlaceDef } from './types';
 
@@ -13,12 +13,21 @@ export const FUND_NAMES: Record<FundId, string> = {
   schools: 'Schools', culture: 'Libraries & culture', parks: 'Parks', roads: 'Roads & utilities', transit: 'Transit', econ: 'Business incentives',
 };
 
+const STATE_FUND_COST: Record<FundId, number> = { police: 350, fire: 40, health: 1500, social: 400, housing: 60, schools: 1400, culture: 500, parks: 80, roads: 400, transit: 150, econ: 60 };
+const STATE_FUND_NAMES: Record<FundId, string> = {
+  police: 'State police & prisons', fire: 'Emergency management', health: 'Hospitals & public health', social: 'Welfare & child care', housing: 'Housing programs',
+  schools: 'School aid', culture: 'Public universities', parks: 'State parks & land', roads: 'Highways & bridges', transit: 'Transit aid', econ: 'Business incentives',
+};
+export const fundCost = (place: PlaceDef) => (place.level === 'state' ? STATE_FUND_COST : FUND_COST);
+export const fundNames = (place: PlaceDef) => (place.level === 'state' ? STATE_FUND_NAMES : FUND_NAMES);
+const locksOf = (place: PlaceDef) => (place.level === 'state' ? (place.locks ?? {}) : stateDef(place.state).locks);
+
 export const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const zeros = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
 
 /** State law may forbid an option. Returns the reason, or undefined. */
 export function lockOf(place: PlaceDef, leverId: string, idx: number): string | undefined {
-  const lock = stateDef(place.state).locks[leverId];
+  const lock = locksOf(place)[leverId];
   if (!lock) return undefined;
   if ((lock.max !== undefined && idx > lock.max) || (lock.min !== undefined && idx < lock.min)) return lock.why;
   return undefined;
@@ -26,9 +35,9 @@ export function lockOf(place: PlaceDef, leverId: string, idx: number): string | 
 
 export function startSettings(place: PlaceDef): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const l of LEVERS) {
+  for (const l of leversOf(place)) {
     let v = place.settings[l.id] ?? l.def;
-    const lock = stateDef(place.state).locks[l.id];
+    const lock = locksOf(place)[l.id];
     if (lock?.max !== undefined) v = Math.min(v, lock.max);
     if (lock?.min !== undefined) v = Math.max(v, lock.min);
     out[l.id] = v;
@@ -39,13 +48,14 @@ export function startSettings(place: PlaceDef): Record<string, number> {
 /** Everything the current settings feed into the model. */
 export function drivers(settings: Record<string, number>): Drivers {
   const d: Drivers = {
-    taxProperty: 0, taxSales: 0, taxBusiness: 0,
+    taxProperty: 0, taxSales: 0, taxBusiness: 0, taxIncome: 0,
     fund: Object.fromEntries(FUND_IDS.map((f) => [f, 1])) as Record<FundId, number>,
     build: 0, rentCap: 0, inclusion: 0, demand: 0, homeless: 0,
     ind: zeros(INDICATOR_IDS), cost: 0, rev: 0, appeal: zeros(GROUP_IDS),
   };
-  for (const l of LEVERS) {
-    const o = l.options[settings[l.id] ?? l.def]!;
+  for (const id of Object.keys(settings)) {
+    const l = leverDef(id);
+    const o = l.options[settings[id]!]!;
     if (l.fund && o.fund !== undefined) d.fund[l.fund] = o.fund;
     if (o.set) for (const [k, v] of Object.entries(o.set)) d[k as keyof typeof o.set] += v;
     if (o.ind) for (const [k, v] of Object.entries(o.ind)) d.ind[k as IndicatorId] += v;
@@ -72,7 +82,7 @@ function rawTargets(place: PlaceDef, city: City, drv: Drivers): Record<Indicator
   const rentPain = Math.max(0, rentIndex(city, drv) - 100);
   const growth = (city.pop / place.pop - 1) * 100;
   return {
-    economy: 0.5 * f('econ') + 0.1 * I.roads + 0.08 * I.schools + 0.08 * I.safety + 0.06 * I.parks + 0.05 * I.transit - 36 * (drv.taxBusiness - 1) - 5 * drv.taxProperty,
+    economy: 0.5 * f('econ') + 0.1 * I.roads + 0.08 * I.schools + 0.08 * I.safety + 0.06 * I.parks + 0.05 * I.transit - 36 * (drv.taxBusiness - 1) - 5 * drv.taxProperty - 1.2 * drv.taxIncome,
     safety: f('police') + 0.25 * f('fire') + 0.12 * I.economy + 0.1 * I.safetyNet + 0.1 * I.cohesion + 0.05 * I.schools - 0.08 * city.homeless,
     health: f('health') + 0.25 * f('fire') + 0.1 * I.environment + 0.1 * I.safetyNet,
     schools: f('schools') + 0.15 * f('culture') + 0.05 * I.safetyNet - 0.2 * growth,
@@ -107,6 +117,7 @@ export function housingRates(place: PlaceDef, city: City, drv: Drivers) {
     place.demandTrend / 100 +
     0.0008 * (I.economy - s.ind.economy) + 0.0005 * (I.parks - s.ind.parks) + 0.0005 * (I.schools - s.ind.schools) + 0.0006 * (I.safety - s.ind.safety) -
     (0.006 * (drv.taxProperty - s.taxProperty)) / 0.2 -
+    0.0012 * (drv.taxIncome - s.taxIncome) -
     0.0004 * (city.price - s.price) +
     (drv.demand - s.demandDrv) / 100;
   const signal = clamp((city.price / 100) ** 2, 0.2, 2.5);
@@ -119,7 +130,7 @@ const homelessRaw = (city: City, drv: Drivers) => 0.5 * rentIndex(city, drv) - 0
 const displacementOf = (city: City, drv: Drivers) => clamp((rentIndex(city, drv) - 105 - 6 * drv.inclusion) * 1.2, 0, 100);
 
 export interface Finances {
-  property: number; sales: number; business: number; other: number; aid: number; revenue: number;
+  property: number; income: number; sales: number; business: number; other: number; aid: number; revenue: number;
   depts: Record<FundId, number>; policies: number; fixed: number; debt: number; spending: number; balance: number;
 }
 
@@ -131,17 +142,18 @@ export function finances(place: PlaceDef, city: City, drv: Drivers): Finances {
   const sales = (pop * 20000 * Math.sqrt(econ / 50) * drv.taxSales) / 100 / 1000;
   const business = (pop * 110 * drv.taxBusiness * (econ / 50)) / 1000;
   const other = (pop * drv.rev) / 1000;
-  const aid = (pop * stateDef(place.state).aid) / 1000;
-  const revenue = property + sales + business + other + aid;
+  const income = place.level === 'state' ? (pop * place.value * (econ / 50) ** 0.7 * drv.taxIncome) / 100 / 1000 : 0;
+  const aid = (pop * (place.aid ?? stateDef(place.state).aid)) / 1000;
+  const revenue = property + income + sales + business + other + aid;
   const depts = {} as Record<FundId, number>;
   let deptTotal = 0;
   for (const f of FUND_IDS) {
-    depts[f] = (drv.fund[f] * FUND_COST[f] * (place.needs[f] ?? 1) * city.costScale * pop) / 1000;
+    depts[f] = (drv.fund[f] * fundCost(place)[f] * (place.needs[f] ?? 1) * city.costScale * pop) / 1000;
     deptTotal += depts[f];
   }
   const policies = (pop * drv.cost) / 1000;
   const spending = deptTotal + policies + city.fixed + city.debt;
-  return { property, sales, business, other, aid, revenue, depts, policies, fixed: city.fixed, debt: city.debt, spending, balance: revenue - spending };
+  return { property, income, sales, business, other, aid, revenue, depts, policies, fixed: city.fixed, debt: city.debt, spending, balance: revenue - spending };
 }
 
 /** Where a group stands on the two axes in this place. */
@@ -152,8 +164,9 @@ export function groupIdeal(place: PlaceDef, g: GroupId) {
 function ideologyFit(place: PlaceDef, settings: Record<string, number>, g: GroupId): number {
   const ideal = groupIdeal(place, g);
   let fit = 0;
-  for (const l of LEVERS) {
-    const o = l.options[settings[l.id] ?? l.def]!;
+  for (const id of Object.keys(settings)) {
+    const l = leverDef(id);
+    const o = l.options[settings[id]!]!;
     if (o.econ !== undefined) fit -= Math.abs(o.econ - ideal.econ);
     if (o.soc !== undefined) fit -= Math.abs(o.soc - ideal.soc);
   }
@@ -167,6 +180,7 @@ function rawMood(place: PlaceDef, city: City, drv: Drivers, g: GroupId): number 
   x += 0.1 * G.owner * city.price - 0.3 * (1 - G.owner) * rentIndex(city, drv);
   x -= G.owner * (drv.taxProperty / 0.2) * 2.5 * (g === 'seniors' ? 1.5 : 1);
   x -= G.sales * (drv.taxSales / 0.5) * 1.2;
+  x -= G.income * drv.taxIncome * 1.6;
   if (g === 'business') x -= (drv.taxBusiness / 0.25) * 4;
   x += ideologyFit(place, city.settings, g) + drv.appeal[g];
   x -= 0.06 * city.homeless + (g === 'workers' ? 0.15 : 0.03) * city.displacement;
@@ -185,7 +199,7 @@ export function newCity(place: PlaceDef): City {
     reserve: 0, fixed: 0, debt: 0, costScale: 1,
     mood: Object.fromEntries(GROUP_IDS.map((g) => [g, place.moods?.[g] ?? place.mood])) as Record<GroupId, number>,
     raw0: zeros(GROUP_IDS),
-    s0: { ind: { ...place.ind }, price: place.price, taxProperty: drv.taxProperty, rent: 0, demandDrv: drv.demand, d0: 0, hraw: 0 },
+    s0: { ind: { ...place.ind }, price: place.price, taxProperty: drv.taxProperty, taxIncome: drv.taxIncome, rent: 0, demandDrv: drv.demand, d0: 0, hraw: 0 },
     churn: 0, years: 0,
   };
   city.s0.rent = rentIndex(city, drv);

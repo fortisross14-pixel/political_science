@@ -8,7 +8,8 @@ import { castVotes, chooseEventOption, dismissNotice, eventText, proposalTitle, 
 import type { GameState, Proposal, Vote } from '../engine/types';
 import { GROUP_IDS } from '../world/groups';
 import { leverDef } from '../world/levers';
-import { support } from '../world/politics';
+import { chamber, support } from '../world/politics';
+import { bodyName, isState, placeDef, unitName } from '../world/places';
 import { play } from './audio';
 import { FxChips, pct, ViewTag, WhipBar } from './bits';
 import type { Update } from './Game';
@@ -32,11 +33,12 @@ export function PendingModal({ state, update }: { state: GameState; update: Upda
     }
     case 'opening': {
       const retires = state.career.mayorRetires;
+      const up = placeDef(state.career.target || state.placeId);
       return (
-        <Choice state={state} eyebrow={`The race for ${place.title.toLowerCase()} · November ${state.career.mayorYear}`}
-          headline={retires ? `${place.mayor.name} won’t run again` : `${place.mayor.name} wants another term`}
-          line={retires ? 'The seat is open. A colleague and a wealthy outsider are already calling donors. If you run and lose, you keep your council seat.' : 'Beating an incumbent is hard: everyone knows them. If you run and lose, you keep your council seat.'}
-          options={[{ label: `Run for ${place.title.toLowerCase()}`, line: 'Campaign until November while still doing your council job.' }, { label: 'Not this time', line: 'Stay on the council. You can still file until 1 June.' }]}
+        <Choice state={state} eyebrow={`The race for ${up.title.toLowerCase()}${up.id !== place.id ? ` of ${up.name}` : ''} · November ${state.career.mayorYear}`}
+          headline={retires ? `${up.mayor.name} won’t run again` : `${up.mayor.name} wants another term`}
+          line={retires ? 'The seat is open. Others are already calling donors. If you run and lose, you keep the job you have.' : 'Beating an incumbent is hard: everyone knows them. If you run and lose, you keep the job you have.'}
+          options={[{ label: `Run for ${up.title.toLowerCase()}`, line: up.id !== place.id ? `A statewide campaign, while you still run ${place.name}.` : 'Campaign until November while still doing your job.' }, { label: 'Not this time', line: 'Stay where you are. You can still file until 1 June.' }]}
           onPick={(i) => update(answerOpening(state, i === 0))} />
       );
     }
@@ -107,14 +109,14 @@ function Sign({ state, update, uid }: { state: GameState; update: Update; uid: n
   const p = state.proposals.find((x) => x.uid === uid)!;
   const { share } = viewsOf(state, p);
   const yes = p.result?.yes ?? 0;
-  const need = Math.ceil((state.members.length * 2) / 3);
+  const need = chamber(state).twoThirds;
   const l = leverDef(p.leverId);
   return (
     <Choice state={state} eyebrow="On your desk" headline={proposalTitle(p)}
-      line={`${sponsorName(state, p.sponsor)} got it through the council ${yes}–${p.result?.no ?? 0}. ${pct(share)} of ${placeOf(state).name} is in favor. ${l.options[p.to]!.note ?? l.hint ?? ''}`}
+      line={`${sponsorName(state, p.sponsor)} got it through the ${bodyName(placeOf(state))} ${yes}–${p.result?.no ?? 0}. ${pct(share)} of ${placeOf(state).name} is in favor. ${l.options[p.to]!.note ?? l.hint ?? ''}`}
       options={[
         { label: 'Sign it', line: 'It takes effect. The sponsor will remember.' },
-        { label: 'Veto', line: yes >= need ? `They have ${yes} votes: enough to override you.` : `It dies: an override needs ${need} votes and they have ${yes}. The council will resent it.` },
+        { label: 'Veto', line: yes >= need ? `They have ${yes} votes: enough to override you.` : `It dies: an override needs ${need} votes and they have ${yes}. They will resent it.` },
       ]}
       onPick={(i) => update(signOrVeto(state, i === 0))} />
   );
@@ -130,13 +132,13 @@ function Meeting({ state, update, uids }: { state: GameState; update: Update; ui
   return (
     <div className="modal-back">
       <div className="modal wide pop-in" role="dialog" aria-modal="true">
-        <div className="eyebrow">{formatDay(state.day)} · Council meeting, 7 pm</div>
+        <div className="eyebrow">{formatDay(state.day)} · {isState(placeOf(state)) ? 'The legislature in session' : 'Council meeting, 7 pm'}</div>
         <h2>{council ? 'Tonight’s votes' : 'Your proposal comes to a vote'}</h2>
         <div className="votes">
           {props.map((p) => <VoteRow key={p.uid} state={state} p={p} vote={votes[p.uid]} setVote={(v) => { play('click'); setVotes({ ...votes, [p.uid]: v }); }} />)}
         </div>
         <div className="modal-foot">
-          <span className="muted">{council ? 'Your district judges every vote. Colleagues remember whether you stood with them.' : 'You don’t vote. The members decide; a majority passes it.'}</span>
+          <span className="muted">{council ? `Your ${unitName(placeOf(state))} judges every vote. Colleagues remember whether you stood with them.` : 'You don’t vote. The members decide; a majority passes it.'}</span>
           <button autoFocus={!council} className="btn primary big" disabled={!ready} onClick={() => { play('gavel'); setAfter(castVotes(state, votes)); }}>
             {council ? 'Cast votes' : 'Watch the vote'}
           </button>
@@ -158,12 +160,12 @@ function VoteRow({ state, p, vote, setVote }: { state: GameState; p: Proposal; v
       <div className="vote-info">
         <div className="vote-title">
           <strong>{proposalTitle(p)}</strong>
-          <ViewTag v={view} who={council ? 'Your district' : placeOf(state).name} />
+          <ViewTag v={view} who={council ? `Your ${unitName(placeOf(state))}` : placeOf(state).name} />
           {owe && <span className="tag gold">You promised {sponsorName(state, p.sponsor)} a Yes</span>}
         </div>
         <div className="muted small">{l.options[p.to]!.note ?? l.hint ?? l.line}</div>
-        <div className="muted small">Proposed by {sponsorName(state, p.sponsor)} · {pct(share)} of {council ? 'your district' : 'the people'} in favor</div>
-        <WhipBar rows={w.rows} expected={w.expectedYes} you={council} />
+        <div className="muted small">Proposed by {sponsorName(state, p.sponsor)} · {pct(share)} of {council ? `your ${unitName(placeOf(state))}` : 'the people'} in favor</div>
+        <WhipBar rows={w.rows} expected={w.expectedYes} you={council} total={w.total} need={w.majority} />
       </div>
       <div className="vote-buttons">
         {!council ? <span className="tag gold">Your proposal</span> : mine ? <span className="tag gold">Yours: you vote Yes</span> : (
@@ -200,7 +202,8 @@ function Reveal({ before, after, uids, onDone }: { before: GameState; after: Gam
     if (done) btn.current?.focus();
   }, [done]);
   const name = (id: string) => (id === 'you' ? 'You' : before.members.find((m) => m.id === id)!.name.split(' ').pop());
-  const news = after.inbox.find((m) => m.title === 'Council votes')?.body?.split('\n').filter((l) => !/PASSED|FAILED/.test(l)) ?? [];
+  const seatsOf = (id: string) => before.members.find((m) => m.id === id)?.seats ?? 1;
+  const news = after.inbox.find((m) => m.title === 'The votes')?.body?.split('\n').filter((l) => !/PASSED|FAILED/.test(l)) ?? [];
   return (
     <div className="modal-back">
       <div className="modal wide" role="dialog" aria-modal="true">
@@ -218,7 +221,7 @@ function Reveal({ before, after, uids, onDone }: { before: GameState; after: Gam
                     return (
                       <div key={id} className={`rseat ${v === 'yes' ? 'y' : v === 'no' ? 'n' : 'a'} ${id === 'you' ? 'me' : ''}`} style={{ animationDelay: reduce ? '0ms' : `${bi * perBill + si * SEAT_MS}ms` }}>
                         <span>{v === 'yes' ? 'Yes' : v === 'no' ? 'No' : '—'}</span>
-                        <small>{name(id)}</small>
+                        <small>{name(id)}{seatsOf(id) > 1 ? ` · ${seatsOf(id)}` : ''}</small>
                       </div>
                     );
                   })}

@@ -1,6 +1,6 @@
 // The policy dials: 34 in 11 areas. Each option says what it does to the model, what it costs,
 // where it sits politically and who it pleases directly.
-import type { AreaId, FundId, Lever, Option } from './types';
+import type { AreaId, FundId, GroupId, IndicatorId, Lever, Option, PlaceDef } from './types';
 
 export const AREAS: { id: AreaId; name: string; line: string }[] = [
   { id: 'taxes', name: 'Taxes & fees', line: 'Who pays, and how much.' },
@@ -22,7 +22,7 @@ const FUND_LABELS = ['Bare bones', 'Lean', 'Standard', 'Generous', 'Lavish'];
 
 function funding(
   id: string, area: AreaId, fund: FundId, name: string, line: string,
-  x: { econ?: [number, number]; soc?: [number, number]; hint?: string; business?: number[] } = {},
+  x: { econ?: [number, number]; soc?: [number, number]; hint?: string; business?: number[]; ind?: Partial<Record<IndicatorId, number[]>>; appeal?: Partial<Record<GroupId, number[]>> } = {},
 ): Lever {
   const options: Option[] = FUND_LEVELS.map((lv, i) => {
     const t = i / 4;
@@ -30,6 +30,8 @@ function funding(
     if (x.econ) o.econ = lerp(x.econ[0], x.econ[1], t);
     if (x.soc) o.soc = lerp(x.soc[0], x.soc[1], t);
     if (x.business) o.appeal = { business: x.business[i]! };
+    if (x.ind) o.ind = Object.fromEntries(Object.entries(x.ind).map(([k, v]) => [k, v[i]!]));
+    if (x.appeal) o.appeal = { ...o.appeal, ...Object.fromEntries(Object.entries(x.appeal).map(([k, v]) => [k, v[i]!])) };
     return o;
   });
   return { id, area, name, line, hint: x.hint, kind: 'slider', options, fund, purse: true, def: 2 };
@@ -192,8 +194,173 @@ export const LEVERS: Lever[] = [
   ], 1),
 ];
 
+// ---------- the state's dials ----------
+
+export const STATE_AREAS: { id: AreaId; name: string; line: string }[] = [
+  { id: 'taxes', name: 'Taxes', line: 'Income, sales and business taxes.' },
+  { id: 'safety', name: 'Crime & justice', line: 'State police, prisons, sentencing, guns.' },
+  { id: 'health', name: 'Health', line: 'Medicaid, hospitals, and what the law allows.' },
+  { id: 'social', name: 'Work & welfare', line: 'The safety net, wages and unions.' },
+  { id: 'housing', name: 'Housing', line: 'What the state lets towns block, and what it builds.' },
+  { id: 'education', name: 'Education', line: 'School aid, universities, school choice.' },
+  { id: 'parks', name: 'Parks & land', line: 'State parks, forests and public land.' },
+  { id: 'streets', name: 'Transportation', line: 'Highways, transit and the gas tax.' },
+  { id: 'economy', name: 'Economy', line: 'Rules, incentives, and what may be sold.' },
+  { id: 'environment', name: 'Energy & climate', line: 'Where the power comes from.' },
+  { id: 'civic', name: 'Government', line: 'Aid to towns, voting, openness, immigration.' },
+];
+
+const INCOME_RATES = [0, 2, 3.5, 5, 6.5, 8, 10];
+const STATE_SALES = [0, 2, 4, 5, 6, 7];
+
+export const STATE_LEVERS: Lever[] = [
+  // ---------- taxes ----------
+  slider('s-income', 'taxes', 'Income tax', 'The tax on what people earn. In most states, the biggest source of money.',
+    INCOME_RATES.map((r, i) => ({ label: r ? `${r}%` : 'None', set: { taxIncome: r }, econ: lerp(1, -1, i / 6) })),
+    3, { purse: true, hint: 'High earners and firms weigh it when they choose a state: the economy and the number of people moving in both answer, slowly.' }),
+  choice('s-incomeShape', 'taxes', 'Who pays the income tax', 'How the burden is shared.', [
+    { label: 'Flat rate', econ: 0.8, appeal: { affluent: 2, business: 1, workers: -1.5 } },
+    { label: 'Graduated', econ: 0 },
+    { label: 'Millionaires’ surcharge', note: 'Real money from very few people, some of whom can move.', econ: -0.9, rev: 120, set: { demand: -0.1 }, ind: { economy: -1 }, appeal: { affluent: -4, business: -2, workers: 1.5 } },
+  ], 1, { purse: true }),
+  slider('s-sales', 'taxes', 'State sales tax', 'A tax on what people buy.',
+    STATE_SALES.map((r, i) => ({ label: r ? `${r}%` : 'None', set: { taxSales: r }, ind: { economy: [1.5, 0.8, 0, -0.5, -1, -1.6][i]! } })),
+    2, { purse: true, hint: 'Steady money that falls hardest on people who spend all they earn.' }),
+  slider('s-business', 'taxes', 'Corporate tax', 'The tax on company profits.',
+    [0.5, 0.75, 1, 1.25, 1.5].map((r, i) => ({ label: ['Tax haven', 'Low', 'Standard', 'High', 'Very high'][i]!, set: { taxBusiness: r }, econ: lerp(1, -1, i / 4) })),
+    2, { purse: true, hint: 'Companies compare states. The economy answers over a year or two.' }),
+
+  // ---------- crime & justice ----------
+  funding('s-police', 'safety', 'police', 'State police & prisons funding', 'Troopers, prisons, parole.', { soc: [-0.8, 0.8] }),
+  choice('s-sentencing', 'safety', 'Sentencing', 'How long people go to prison, and for what.', [
+    { label: 'Tough on crime', note: 'Long sentences, full prisons.', soc: 0.9, cost: 30, ind: { safety: 3, cohesion: -3 } },
+    { label: 'Balanced', soc: 0 },
+    { label: 'Reform', note: 'Shorter sentences for minor crimes, more parole. Saves money; critics will blame you for every headline.', soc: -0.8, cost: -15, ind: { safety: -1, cohesion: 3, safetyNet: 1 } },
+  ], 1),
+  choice('s-guns', 'safety', 'Gun laws', 'Who may carry, and how.', [
+    { label: 'Permitless carry', soc: 1 },
+    { label: 'Background checks', soc: 0, ind: { safety: 0.5 } },
+    { label: 'Strict gun laws', soc: -1, ind: { safety: 1.5 } },
+  ], 1),
+
+  // ---------- health ----------
+  funding('s-health', 'health', 'health', 'Hospitals & public health funding', 'State hospitals, clinics, mental health.', { econ: [0.7, -0.7] }),
+  choice('s-medicaid', 'health', 'Medicaid', 'Who the state insures.', [
+    { label: 'The bare minimum', econ: 0.8 },
+    { label: 'Expanded to the working poor', econ: -0.3, cost: 90, ind: { health: 5, safetyNet: 3 }, appeal: { workers: 2 } },
+    { label: 'A public option for all', note: 'Anyone may buy in. The most expensive thing a state can do.', econ: -1, cost: 260, ind: { health: 9, safetyNet: 5 }, appeal: { workers: 3, business: -2 } },
+  ], 1),
+  choice('s-abortion', 'health', 'Abortion law', 'What state law allows.', [
+    { label: 'Banned with narrow exceptions', soc: 1, set: { demand: -0.2 }, ind: { health: -2 }, appeal: { young: -3 } },
+    { label: 'Legal until 15 weeks', soc: 0.3 },
+    { label: 'Legal until viability', soc: -0.8 },
+  ], 2),
+
+  // ---------- work & welfare ----------
+  funding('s-social', 'social', 'social', 'Welfare & child care funding', 'Cash aid, food aid, child care.', { econ: [0.9, -0.9] }),
+  choice('s-minWage', 'social', 'Minimum wage', 'The lowest legal wage in the state.', [
+    { label: 'Federal minimum', econ: 0.8 },
+    { label: '$12 an hour', econ: 0.1, ind: { economy: -0.5, safetyNet: 2 }, appeal: { workers: 1.5, business: -1 } },
+    { label: '$15 an hour', econ: -0.5, ind: { economy: -1.5, safetyNet: 4 }, appeal: { workers: 3, young: 1.5, business: -2.5 } },
+    { label: '$18, rising with prices', note: 'The highest floor in the country. Rural employers feel it most.', econ: -1, ind: { economy: -3.5, safetyNet: 6 }, appeal: { workers: 4.5, young: 2, business: -5 } },
+  ], 1),
+  choice('s-labor', 'social', 'Unions', 'The law between workers and employers.', [
+    { label: 'Right to work', econ: 0.9, ind: { economy: 2, safetyNet: -2 }, appeal: { business: 3, workers: -2 } },
+    { label: 'Neutral', econ: 0 },
+    { label: 'Union friendly', econ: -0.8, ind: { economy: -1.5, safetyNet: 2.5 }, appeal: { workers: 3, business: -3 } },
+  ], 1),
+
+  // ---------- housing ----------
+  choice('s-zoningLaw', 'housing', 'State housing law', 'How much say towns keep over what gets built.', [
+    { label: 'Leave it to towns', note: 'Every town may block what it likes.', set: { build: -1 }, appeal: { owners: 1, renters: -1 } },
+    { label: 'Incentives to build', set: { build: 0 }, cost: 12 },
+    { label: 'Housing targets for every town', set: { build: 1 }, appeal: { owners: -1.5, renters: 1.5, business: 1 } },
+    { label: 'Override local zoning', note: 'Apartments are legal near every station and main street, whatever the town says.', set: { build: 2 }, appeal: { owners: -3, renters: 2.5, business: 2 } },
+  ], 0, { hint: 'Homes are blocked town by town. Only the state can unblock them all, and the suburbs will fight it.' }),
+  choice('s-rent', 'housing', 'Rent control law', 'What towns may do about rents.', [
+    { label: 'Towns may not control rents', econ: 0.8, set: { rentCap: 0 } },
+    { label: 'Towns may decide', econ: -0.2, set: { rentCap: 0.5 }, appeal: { renters: 1.5, business: -1 } },
+    { label: 'A statewide rent cap', econ: -0.9, set: { rentCap: 1.5 }, appeal: { renters: 4, owners: -1.5, business: -3 } },
+  ], 0, { hint: 'Tenants pay less now. Builders build less.' }),
+  funding('s-housing', 'housing', 'housing', 'Housing programs funding', 'Subsidized homes, vouchers, shelters.', { econ: [0.8, -0.8] }),
+
+  // ---------- education ----------
+  funding('s-schools', 'education', 'schools', 'School aid', 'The state’s share of every school budget.', { econ: [0.5, -0.5], hint: 'More state aid means better schools and lower local property taxes.', appeal: { middle: [-2, -1, 0, 1, 1.5] } }),
+  funding('s-university', 'education', 'culture', 'Public universities funding', 'State colleges and tuition.', { econ: [0.5, -0.5], ind: { economy: [-3, -1.5, 0, 1.5, 3] }, appeal: { young: [-3, -1.5, 0, 1.5, 3] } }),
+  choice('s-schoolChoice', 'education', 'School choice', 'Where public money may follow a child.', [
+    { label: 'Public schools only', econ: -0.6 },
+    { label: 'Charter schools', econ: 0.2, ind: { schools: 0.5 } },
+    { label: 'Vouchers for private schools', econ: 0.9, cost: 40, ind: { schools: -1.5, cohesion: -2 }, appeal: { affluent: 2, middle: 1 } },
+  ], 1),
+
+  // ---------- parks & land ----------
+  funding('s-parks', 'parks', 'parks', 'State parks & land funding', 'Parks, forests, trails, fish and game.', { econ: [0.4, -0.4] }),
+
+  // ---------- transportation ----------
+  funding('s-roads', 'streets', 'roads', 'Highways & bridges funding', 'Building and fixing the state’s roads.', { econ: [0.3, -0.3] }),
+  funding('s-transit', 'streets', 'transit', 'Transit aid', 'Money for buses, trains and commuter rail.', { econ: [0.7, -0.7], soc: [0.3, -0.3] }),
+  choice('s-gasTax', 'streets', 'Gas tax', 'Cents a gallon at the pump.', [
+    { label: 'Low', econ: 0.6, rev: 40, appeal: { workers: 1, middle: 1 } },
+    { label: 'Average', econ: 0, rev: 90 },
+    { label: 'High', econ: -0.6, rev: 160, ind: { environment: 1.5 }, appeal: { workers: -2, middle: -2, seniors: -1 } },
+  ], 1, { purse: true }),
+
+  // ---------- economy ----------
+  slider('s-regulation', 'economy', 'Business regulation', 'Permits, inspections, worker and environmental rules.',
+    ['Strict rules', 'Careful', 'Standard', 'Light touch', 'Hands off'].map((label, i) => ({
+      label, econ: lerp(-1, 1, i / 4),
+      ind: { economy: [-5, -2.5, 0, 2.5, 5][i]!, environment: [4, 2, 0, -2.5, -5][i]!, safetyNet: [2, 1, 0, -1, -2][i]! },
+      appeal: { business: [-4, -2, 0, 2, 4][i]! },
+    })), 2, { hint: 'Looser rules grow the economy and cost you air, water and worker protections.' }),
+  funding('s-econdev', 'economy', 'econ', 'Business incentives funding', 'Tax credits and grants to land employers.', { business: [-2, -1, 0, 1, 1.5] }),
+  choice('s-cannabis', 'economy', 'Cannabis', 'Whether it is legal in the state.', [
+    { label: 'Illegal', soc: 0.9 },
+    { label: 'Medical only', soc: 0, rev: 6 },
+    { label: 'Legal and taxed', soc: -0.8, rev: 45, ind: { economy: 1 }, appeal: { young: 2, seniors: -1.5 } },
+  ], 1),
+  choice('s-gambling', 'economy', 'Gambling', 'What the state allows, and taxes.', [
+    { label: 'Banned', soc: 0.8 },
+    { label: 'Lottery only', soc: 0.1, rev: 50 },
+    { label: 'Casinos and sports betting', soc: -0.6, rev: 130, ind: { safetyNet: -1.5, economy: 1 }, appeal: { seniors: -1, business: 1 } },
+  ], 1),
+
+  // ---------- energy & climate ----------
+  slider('s-energy', 'environment', 'Energy policy', 'Where the state’s power comes from.', [
+    { label: 'Drill and burn', soc: 0.7, ind: { economy: 2, environment: -5 } },
+    { label: 'All of the above', soc: 0.1 },
+    { label: 'Clean energy standard', soc: -0.5, cost: 25, ind: { environment: 6, economy: -1.5 }, appeal: { business: -1.5, young: 1.5 } },
+    { label: 'Carbon-free by 2040', note: 'The most ambitious target in the country, with bills to match.', soc: -0.9, cost: 60, ind: { environment: 11, economy: -4 }, appeal: { business: -4, young: 3, middle: -1 } },
+  ], 1),
+
+  // ---------- government ----------
+  slider('s-localAid', 'civic', 'Aid to cities and towns', 'Money the state shares with local governments.',
+    ['Almost none', 'Thin', 'Standard', 'Generous', 'Lavish'].map((label, i) => ({
+      label, cost: [40, 110, 180, 250, 330][i]!, econ: lerp(0.6, -0.6, i / 4),
+      ind: { roads: [-3, -1.5, 0, 1.5, 3][i]!, safety: [-2, -1, 0, 1, 2][i]!, trust: [-2, -1, 0, 1, 1.5][i]! },
+      appeal: { owners: [-2, -1, 0, 1, 2][i]! },
+    })), 2, { purse: true, hint: 'Mayors spend it on streets and police, and it holds local property taxes down. Every mayor wants more.' }),
+  choice('s-voting', 'civic', 'Voting rules', 'How easy it is to cast a ballot.', [
+    { label: 'Strict ID, fewer polling places', soc: 0.9, ind: { trust: -2, cohesion: -2 } },
+    { label: 'Standard', soc: 0 },
+    { label: 'Automatic registration, mail ballots', soc: -0.9, cost: 4, ind: { trust: 2 } },
+  ], 1),
+  choice('s-open', 'civic', 'Open government', 'How much the public may see.', [
+    { label: 'Closed doors', ind: { trust: -6 } },
+    { label: 'Standard' },
+    { label: 'Open books', note: 'Every contract and meeting online.', cost: 3, ind: { trust: 7 } },
+  ], 1),
+  choice('s-immigration', 'civic', 'Immigration stance', 'How state agencies deal with federal immigration agents.', [
+    { label: 'Cooperate with ICE', soc: 1, ind: { cohesion: -2, trust: -1 } },
+    { label: 'Stay out of it', soc: 0 },
+    { label: 'Sanctuary state', soc: -1, ind: { cohesion: 1 } },
+  ], 1),
+];
+
+export const leversOf = (place: PlaceDef): Lever[] => (place.level === 'state' ? STATE_LEVERS : LEVERS);
+export const areasOf = (place: PlaceDef) => (place.level === 'state' ? STATE_AREAS : AREAS);
+
 export const leverDef = (id: string): Lever => {
-  const l = LEVERS.find((x) => x.id === id);
+  const l = LEVERS.find((x) => x.id === id) ?? STATE_LEVERS.find((x) => x.id === id);
   if (!l) throw new Error(`Unknown dial ${id}`);
   return l;
 };

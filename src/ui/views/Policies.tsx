@@ -2,11 +2,12 @@
 import { useState } from 'react';
 import { formatDay, nextMeeting } from '../../engine/calendar';
 import { electorate, placeOf } from '../../engine/core';
-import { actionError, changeError, decree, decreePreview, propose, scheduleAction, sponsorName, TUNING } from '../../engine/sim';
+import { actionError, changeError, decree, decreePreview, propose, requestWho, scheduleAction, sponsorName, TUNING } from '../../engine/sim';
 import type { GameState } from '../../engine/types';
 import { GROUP_IDS, GROUPS, INDICATOR_IDS, INDICATORS } from '../../world/groups';
-import { AREAS, LEVERS } from '../../world/levers';
-import { drivers, finances, FUND_NAMES, lockOf } from '../../world/model';
+import { areasOf, leverDef, leversOf } from '../../world/levers';
+import { drivers, finances, fundNames, lockOf } from '../../world/model';
+import { bodyName, isState, unitName } from '../../world/places';
 import { askLabel, councilForecast, support } from '../../world/politics';
 import type { AreaId, Lever } from '../../world/types';
 import { play } from '../audio';
@@ -19,20 +20,20 @@ export function PoliciesView({ state, update }: { state: GameState; update: Upda
   const place = placeOf(state);
   const open = state.proposals.filter((p) => p.status === 'pending' || p.status === 'desk');
   const fin = finances(place, state.city, drivers(state.city.settings));
-  const levers = LEVERS.filter((l) => l.area === area);
-  const selLever = sel ? LEVERS.find((l) => l.id === sel.leverId) : undefined;
+  const levers = leversOf(place).filter((l) => l.area === area);
+  const selLever = sel ? leverDef(sel.leverId) : undefined;
   const valid = sel && selLever && state.city.settings[sel.leverId] !== sel.to;
 
   return (
     <div className="policies">
       <div className="area-tabs" role="tablist">
-        {AREAS.map((a) => {
-          const n = open.filter((p) => LEVERS.find((l) => l.id === p.leverId)!.area === a.id).length;
-          const asks = state.politics.requests.filter((r) => LEVERS.find((l) => l.id === r.leverId)!.area === a.id).length;
+        {areasOf(place).map((a) => {
+          const n = open.filter((p) => leverDef(p.leverId).area === a.id).length;
+          const asks = state.politics.requests.filter((r) => leverDef(r.leverId).area === a.id).length;
           return (
             <button key={a.id} role="tab" aria-selected={area === a.id} className={area === a.id ? 'on' : ''} onClick={() => { setArea(a.id); setSel(undefined); }}>
               {a.name}
-              {n > 0 && <span className="dot vote" title={`${n} before the council`} />}
+              {n > 0 && <span className="dot vote" title={`${n} before the ${bodyName(place)}`} />}
               {asks > 0 && <span className="dot ask" title={`${asks} request${asks > 1 ? 's' : ''}`} />}
             </button>
           );
@@ -46,7 +47,7 @@ export function PoliciesView({ state, update }: { state: GameState; update: Upda
           ))}
         </div>
         <aside className="detail panel">
-          {valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} /> : <Intro state={state} area={area} jump={(leverId, to) => { setArea(LEVERS.find((l) => l.id === leverId)!.area); setSel({ leverId, to }); }} />}
+          {valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} /> : <Intro state={state} area={area} jump={(leverId, to) => { setArea(leverDef(leverId).area); setSel({ leverId, to }); }} />}
         </aside>
       </div>
     </div>
@@ -79,13 +80,13 @@ function LeverCard({ state, lever, sel, cost, onPick }: { state: GameState; leve
           );
         })}
       </div>
-      {pending && <div className="small gold-text">Before the council: “{lever.options[pending.to]!.label}”, proposed by {sponsorName(state, pending.sponsor).toLowerCase() === 'you' ? 'you' : sponsorName(state, pending.sponsor)}. Vote {formatDay(pending.voteDay, false)}.</div>}
+      {pending && <div className="small gold-text">Before the {bodyName(place)}: “{lever.options[pending.to]!.label}”, proposed by {sponsorName(state, pending.sponsor).toLowerCase() === 'you' ? 'you' : sponsorName(state, pending.sponsor)}. Vote {formatDay(pending.voteDay, false)}.</div>}
     </div>
   );
 }
 
 function Intro({ state, area, jump }: { state: GameState; area: AreaId; jump: (leverId: string, to: number) => void }) {
-  const a = AREAS.find((x) => x.id === area)!;
+  const a = areasOf(placeOf(state)).find((x) => x.id === area)!;
   const reqs = state.politics.requests;
   return (
     <>
@@ -97,7 +98,7 @@ function Intro({ state, area, jump }: { state: GameState; area: AreaId; jump: (l
       {!reqs.length && <p className="muted small">Nobody is asking for anything right now.</p>}
       {reqs.map((r) => (
         <button key={r.id} className="req" onClick={() => jump(r.leverId, r.to)}>
-          <strong>{r.group ? GROUPS[r.group].name : `Council Member ${sponsorName(state, r.memberId!)}`}</strong>
+          <strong>{requestWho(state, r)}</strong>
           <span>{askLabel(r.leverId, r.from, r.to)}</span>
           <span className="muted small">until {formatDay(r.deadline, false)}</span>
         </button>
@@ -133,7 +134,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
 
   return (
     <>
-      <div className="eyebrow">{lever.fund ? FUND_NAMES[lever.fund] : lever.name}</div>
+      <div className="eyebrow">{lever.fund ? fundNames(place)[lever.fund] : lever.name}</div>
       <h2 className="change-title"><span className="muted">{a.label}</span> → {b.label}</h2>
       {(b.note || lever.hint) && <p className="muted small">{b.note ? `${b.note.replace(/\.$/, '')}. ` : ''}{lever.hint ?? ''}</p>}
 
@@ -146,7 +147,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
       <h3>The people</h3>
       <div className="support-big">
         <span className={`support-num ${mine >= 0.55 ? 'good-text' : mine < 0.45 ? 'bad-text' : ''}`}>{pct(mine)}</span>
-        <span className="muted">{mayor ? `of ${place.name} in favor` : 'of your district in favor'}{!mayor && ` · ${pct(sup.people)} citywide`}</span>
+        <span className="muted">{mayor ? `of ${place.name} in favor` : `of your ${unitName(place)} in favor`}{!mayor && ` · ${pct(sup.people)} ${isState(place) ? 'statewide' : 'citywide'}`}</span>
       </div>
       <div className="group-rows">
         {GROUP_IDS.map((g) => (
@@ -158,10 +159,10 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
         ))}
       </div>
 
-      <h3>The council</h3>
-      <WhipBar rows={council.rows} expected={council.expectedYes} you={!mayor} />
+      <h3>The {bodyName(place)}</h3>
+      <WhipBar rows={council.rows} expected={council.expectedYes} you={!mayor} total={council.total} need={council.majority} />
       {asks.map((r) => (
-        <div key={r.id} className="small gold-text">★ {r.group ? GROUPS[r.group].name : `Council Member ${sponsorName(state, r.memberId!)}`} asked for this.</div>
+        <div key={r.id} className="small gold-text">★ {requestWho(state, r)} asked for this.</div>
       ))}
 
       <div className="detail-actions">
@@ -169,13 +170,13 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
           <>
             <button className="btn primary" disabled={!!err || state.stats.pc < TUNING.proposeCost} title={err ?? (state.stats.pc < TUNING.proposeCost ? 'Not enough political capital' : '')}
               onClick={() => { play('click'); update(propose(state, lever.id, to)); done(); }}>
-              Send to the council
+              Send to the {bodyName(place)}
               <small>{TUNING.proposeCost} capital · vote {formatDay(voteDay, false)}</small>
             </button>
             <button className="btn danger" disabled={!!err || state.stats.pc < TUNING.decreeCost} title={err ?? (state.stats.pc < TUNING.decreeCost ? 'Not enough political capital' : '')}
               onClick={() => { play('stamp'); update(decree(state, lever.id, to)); done(); }}>
               Decree it today
-              <small>{TUNING.decreeCost} capital · council anger +{Math.round(pre!.anger)}{lever.purse ? ' · may be struck down' : ''}</small>
+              <small>{TUNING.decreeCost} capital · {bodyName(place)} anger +{Math.round(pre!.anger)}{lever.purse ? ' · may be struck down' : ''}</small>
             </button>
           </>
         ) : (
@@ -187,7 +188,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
         )}
       </div>
       {(err || sponsorErr) && <p className="small bad-text">{err ?? sponsorErr}</p>}
-      {mayor && state.politics.anger >= 25 && <p className="small bad-text">Council anger is {Math.round(state.politics.anger)} of 100. Censure at {TUNING.angerCensure}, a removal hearing at {TUNING.angerRemoval}.</p>}
+      {mayor && state.politics.anger >= 25 && <p className="small bad-text">The {bodyName(place)}’s anger is {Math.round(state.politics.anger)} of 100. Censure at {TUNING.angerCensure}, removal proceedings at {TUNING.angerRemoval}.</p>}
     </>
   );
 }

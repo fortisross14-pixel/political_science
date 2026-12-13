@@ -22,6 +22,8 @@ export interface GroupDef {
   fatigue: number;
   /** How hard a sales tax hits them. */
   sales: number;
+  /** How hard an income tax hits them. */
+  income: number;
   /** Partisan lean, for elections. */
   lean: number;
   care: Partial<Record<IndicatorId, number>>;
@@ -32,6 +34,8 @@ export interface OptionSet {
   taxProperty?: number;
   taxSales?: number;
   taxBusiness?: number;
+  /** State income tax, percent. */
+  taxIncome?: number;
   build?: number;
   rentCap?: number;
   inclusion?: number;
@@ -78,6 +82,7 @@ export interface Drivers {
   taxProperty: number;
   taxSales: number;
   taxBusiness: number;
+  taxIncome: number;
   fund: Record<FundId, number>;
   build: number;
   rentCap: number;
@@ -109,15 +114,27 @@ export interface DistrictDef {
   weight: number;
   /** Multipliers on the place's group shares. */
   skew: Partial<Record<GroupId, number>>;
-  /** The council member who holds the seat (unless you do). */
+  /** The council member who holds the seat (unless you do); at state level, the delegation's leader. */
   member: string;
+  /** How far the district's politics sit from the place's: -1 left .. +1 right. */
+  tilt?: number;
+  /** State level: seats this region has in the legislature. */
+  seats?: number;
+  /** State level: a playable town or city in this region. */
+  town?: string;
 }
 
 export interface PlaceDef {
   id: string;
   name: string;
   state: string;
-  kind: 'town' | 'city';
+  kind: 'town' | 'city' | 'state';
+  /** Set for a state; towns and cities leave it out. */
+  level?: 'state';
+  /** State level: federal aid, $ per resident. */
+  aid?: number;
+  /** State level: what the constitution or federal law forbids. */
+  locks?: Record<string, { max?: number; min?: number; why: string }>;
   /** What the executive is called. */
   title: string;
   archetype: string;
@@ -172,7 +189,7 @@ export interface City {
   mood: Record<GroupId, number>;
   raw0: Record<GroupId, number>;
   /** Starting values the model measures change against. */
-  s0: { ind: Record<IndicatorId, number>; price: number; taxProperty: number; rent: number; demandDrv: number; d0: number; hraw: number };
+  s0: { ind: Record<IndicatorId, number>; price: number; taxProperty: number; taxIncome: number; rent: number; demandDrv: number; d0: number; hraw: number };
   churn: number;
   years: number;
 }

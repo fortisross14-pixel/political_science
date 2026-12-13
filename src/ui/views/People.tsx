@@ -1,7 +1,8 @@
 // Who lives here: the six groups and the districts.
 import { formatDay } from '../../engine/calendar';
 import { districtApproval, electorate, placeOf } from '../../engine/core';
-import { sponsorName } from '../../engine/sim';
+import { requestWho } from '../../engine/sim';
+import { isState, placeDef, unitName } from '../../world/places';
 import type { GameState } from '../../engine/types';
 import { GROUP_IDS, GROUPS, INDICATORS } from '../../world/groups';
 import { districtShares, shares } from '../../world/model';
@@ -18,11 +19,11 @@ export function PeopleView({ state }: { state: GameState }) {
   return (
     <div className="people">
       <section className="panel">
-        <div className="eyebrow">{state.seat === 'mayor' ? `Everyone in ${place.name}` : 'Citywide; your district’s mix is in the last column'}</div>
+        <div className="eyebrow">{state.seat === 'mayor' ? `Everyone in ${place.name}` : `All of ${place.name}; your ${unitName(place)}’s mix is in the last column`}</div>
         <h2>Six groups</h2>
         <table className="tbl people-tbl">
           <thead>
-            <tr><th>Group</th><th>Share</th><th>Mood</th><th>Approve of you</th><th>Care most about</th>{state.seat === 'council' && <th>Your district</th>}</tr>
+            <tr><th>Group</th><th>Share</th><th>Mood</th><th>Approve of you</th><th>Care most about</th>{state.seat === 'council' && <th>Your {unitName(place)}</th>}</tr>
           </thead>
           <tbody>
             {GROUP_IDS.map((g) => {
@@ -46,9 +47,9 @@ export function PeopleView({ state }: { state: GameState }) {
 
       <div className="two">
         <section className="panel">
-          <h2>Districts</h2>
+          <h2>{isState(place) ? 'Regions' : 'Districts'}</h2>
           <table className="tbl">
-            <thead><tr><th>District</th><th>Mostly</th><th>Approval</th><th>Know you</th></tr></thead>
+            <thead><tr><th>{isState(place) ? 'Region' : 'District'}</th><th>Mostly</th><th>Approval</th><th>Know you</th></tr></thead>
             <tbody>
               {place.districts.map((d) => {
                 const ds = districtShares(place, city, d.id);
@@ -56,7 +57,7 @@ export function PeopleView({ state }: { state: GameState }) {
                 return (
                   <tr key={d.id} className={d.id === state.player.districtId && state.seat === 'council' ? 'home-row' : ''}>
                     <td><strong>{d.name}</strong>{d.id === state.player.districtId && state.seat === 'council' && <span className="tag gold"> yours</span>}</td>
-                    <td className="muted small">{top.join(', ')}</td>
+                    <td className="muted small">{top.join(', ')}{d.town ? ` · ${placeDef(d.town).name}` : ''}</td>
                     <td><Meter v={districtApproval(state, d.id)} /></td>
                     <td>{pct(state.opinion[d.id]!.rec)}</td>
                   </tr>
@@ -70,7 +71,7 @@ export function PeopleView({ state }: { state: GameState }) {
           {!pol.requests.length && <p className="muted">Nobody is asking for anything right now.</p>}
           {pol.requests.map((r) => (
             <div key={r.id} className="past">
-              <strong>{r.group ? GROUPS[r.group].name : `Council Member ${sponsorName(state, r.memberId!)}`}</strong>
+              <strong>{requestWho(state, r)}</strong>
               <span>{askLabel(r.leverId, r.from, r.to)}</span>
               <span className="muted small">until {formatDay(r.deadline, false)}</span>
             </div>

@@ -1,6 +1,9 @@
 // Events that stop the clock. Text may use {place}, {member}, {mayor}, {group}, {district}.
 import type { EventDef } from '../engine/types';
 
+/** Treasury costs of event choices are scaled by this (one place to tune how much emergencies drain the reserve). */
+export const EVENT_COST = 0.6;
+
 export const EVENTS: EventDef[] = [
   // ---------- on the council ----------
   {
@@ -65,7 +68,7 @@ export const EVENTS: EventDef[] = [
 
   // ---------- either seat ----------
   {
-    id: 'reporter-call', seat: 'any', weight: 2.5, title: 'A reporter calls', headline: 'On the record?',
+    id: 'reporter-call', seat: 'any', level: 'any', weight: 2.5, title: 'A reporter calls', headline: 'On the record?',
     line: 'The local paper wants your take on the budget, by name.',
     options: [
       { label: 'Go on the record', line: 'Attention, and people will remember what you said.', fx: { rec: 5, pc: -5 } },
@@ -74,7 +77,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'colleague-deal', seat: 'any', weight: 2.5, member: true, title: 'A member wants a deal', headline: 'Your support for theirs',
+    id: 'colleague-deal', seat: 'any', level: 'any', weight: 2.5, member: true, title: 'A member wants a deal', headline: 'Your support for theirs',
     line: '{member} will back your next proposal if you back theirs.',
     options: [
       { label: 'Shake on it', line: 'You owe them a Yes; they owe you one.', fx: { rel: 15, deal: true } },
@@ -82,7 +85,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'party-chair', seat: 'any', weight: 1.5, title: 'The party chair calls', headline: 'County party dinner',
+    id: 'party-chair', seat: 'any', level: 'any', weight: 1.5, title: 'The party chair calls', headline: 'County party dinner',
     line: 'They want you to speak on Friday. It means a long night.',
     options: [
       { label: 'Accept', line: 'Contacts and donors.', fx: { energy: -10, funds: 1500, rec: 2 } },
@@ -90,7 +93,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'donor-favor', seat: 'any', weight: 1.5, title: 'A donor asks a favor', headline: '$5,000 on the table',
+    id: 'donor-favor', seat: 'any', level: 'any', weight: 1.5, title: 'A donor asks a favor', headline: '$5,000 on the table',
     line: 'A contractor offers to host a fundraiser and hopes you’ll remember him at bid time.',
     options: [
       { label: 'Take the fundraiser', line: 'Money now, questions later.', fx: { funds: 5000, integrity: -6, followUp: { eventId: 'donor-story', inDays: 60 } } },
@@ -106,7 +109,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'colleague-scandal', seat: 'any', weight: 1, member: true, title: 'A member in trouble', headline: 'Ethics complaint filed',
+    id: 'colleague-scandal', seat: 'any', level: 'any', weight: 1, member: true, title: 'A member in trouble', headline: 'Ethics complaint filed',
     line: '{member} is accused of steering a contract to a cousin. Reporters want your reaction.',
     options: [
       { label: 'Call for an investigation', line: 'Clean government, a lasting enemy.', fx: { integrity: 4, rec: 3, rel: -40 } },
@@ -115,7 +118,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'viral-post', seat: 'any', weight: 1, title: 'Your post went viral', headline: '48,000 views',
+    id: 'viral-post', seat: 'any', level: 'any', weight: 1, title: 'Your post went viral', headline: '48,000 views',
     line: 'Your video about {place} is all over local social media.',
     options: [
       { label: 'Ride the wave', line: 'More videos, more attention.', fx: { rec: 6, energy: -5, groups: { young: 1 } } },
@@ -244,12 +247,156 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'protest', seat: 'mayor', weight: 0, chainOnly: true, title: 'A protest at City Hall', headline: '{group} have had enough',
+    id: 'protest', seat: 'mayor', weight: 0, chainOnly: true, title: 'A protest at {hall}', headline: '{group} have had enough',
     line: 'Hundreds fill the steps. They say you have stopped listening to them.',
     options: [
       { label: 'Go out and meet them', line: 'Take the anger in person.', fx: { who: 4, energy: -10 } },
       { label: 'Stay inside', line: 'It will pass.', fx: { who: -2, groups: { all: -0.5 } } },
       { label: 'Clear the steps', line: 'Order is order.', fx: { who: -6, ind: { cohesion: -4, trust: -2 }, groups: { seniors: 0.5 } } },
+    ],
+  },
+  // ---------- the governor's desk ----------
+  {
+    id: 'g-blizzard', seat: 'mayor', level: 'state', weight: 2, tags: ['snow'], title: 'A blizzard shuts the state', headline: 'Three feet of snow, 200,000 without power',
+    line: 'Highways are closed and counties are asking for plows, shelters and the National Guard.', shock: { roads: -2 },
+    options: [
+      { label: 'Declare an emergency', line: 'Guard, plows and overtime, whatever it costs.', fx: { cost: 14, groups: { all: 1.5 } } },
+      { label: 'Leave it to the counties', line: 'They have their own budgets.', fx: { groups: { all: -2, seniors: -1 } } },
+    ],
+  },
+  {
+    id: 'g-hurricane', seat: 'mayor', level: 'state', weight: 2, tags: ['heat'], title: 'A hurricane makes landfall', headline: 'Category 3 on the coast',
+    line: 'Evacuation routes are jammed. The damage will run into the billions.', shock: { roads: -4, economy: -2 },
+    options: [
+      { label: 'Full mobilization', line: 'Shelters, Guard, emergency repairs.', fx: { cost: 40, groups: { all: 2 }, ind: { roads: 2 } } },
+      { label: 'Wait for federal help', line: 'It will come. Eventually.', fx: { cost: 8, groups: { all: -2.5 } } },
+    ],
+  },
+  {
+    id: 'g-wildfire', seat: 'mayor', level: 'state', weight: 2, tags: ['fire'], title: 'Fire season', headline: '300,000 acres burning',
+    line: 'Three fires at once, and smoke over every city in the state.', shock: { environment: -4, health: -2 },
+    options: [
+      { label: 'Hire every crew and tanker', line: 'Expensive. It saves towns.', fx: { cost: 30, groups: { all: 1.5 } } },
+      { label: 'Protect the towns, let the forest burn', line: 'Foresters call it sensible. Voters see the smoke.', fx: { cost: 8, groups: { all: -1 }, ind: { environment: -2 } } },
+    ],
+  },
+  {
+    id: 'g-megadeal', seat: 'mayor', level: 'state', weight: 1.2, title: 'A chip maker comes calling', headline: '3,000 jobs for $900 million',
+    line: 'They want tax credits, land and a new highway exit. Two other states are bidding.',
+    options: [
+      { label: 'Pay what it takes', line: 'A ribbon to cut, and a bill for a decade.', fx: { cost: 110, ind: { economy: 5 }, groups: { business: 3, workers: 2 }, rec: 2 } },
+      { label: 'Offer half', line: 'They may go elsewhere.', fx: { cost: 50, ind: { economy: 2 }, groups: { business: 1 } } },
+      { label: 'Walk away', line: 'No bidding wars.', fx: { groups: { business: -2 } } },
+    ],
+  },
+  {
+    id: 'g-hospitals', seat: 'mayor', level: 'state', weight: 1.2, title: 'Rural hospitals in trouble', headline: 'Three will close by summer',
+    line: 'The nearest emergency room would be ninety minutes away for 60,000 people.', 
+    options: [
+      { label: 'Bail them out', line: 'Buys a few years.', fx: { cost: 25, ind: { health: 3 }, groups: { seniors: 2 } } },
+      { label: 'Force a merger', line: 'One survives. Two towns are furious.', fx: { ind: { health: -1.5 }, groups: { seniors: -1 }, pc: -5 } },
+      { label: 'Let them close', line: 'The market has spoken.', fx: { ind: { health: -4 }, groups: { seniors: -3, workers: -1.5 } } },
+    ],
+  },
+  {
+    id: 'g-teachers', seat: 'mayor', level: 'state', weight: 1.2, title: 'Teachers walk out', headline: 'Schools closed in forty districts',
+    line: 'They want a raise and smaller classes. Parents are scrambling for child care.', shock: { schools: -2 },
+    options: [
+      { label: 'Find the money', line: 'A raise, paid by the state.', fx: { cost: 35, ind: { schools: 4 }, groups: { middle: 1.5, workers: 1 } } },
+      { label: 'Hold firm', line: 'They will go back. Angry.', fx: { ind: { schools: -2 }, groups: { middle: -2, business: 1 } } },
+    ],
+  },
+  {
+    id: 'g-fed-cut', seat: 'mayor', level: 'state', weight: 1, title: 'Washington cuts health funds', headline: 'A hole in the Medicaid budget',
+    line: 'Congress trimmed what it sends the states. Someone has to pay, or someone loses coverage.',
+    options: [
+      { label: 'Fill the gap', line: 'From the reserve, this year.', fx: { cost: 60 } },
+      { label: 'Trim the rolls', line: 'Fewer people covered.', fx: { ind: { health: -4, safetyNet: -3 }, groups: { workers: -3 } } },
+    ],
+  },
+  {
+    id: 'g-town-bailout', seat: 'mayor', level: 'state', weight: 1.2, member: true, title: 'A town asks for a bailout', headline: '{town} can’t pay its bills',
+    line: 'The mayor is at your door, and {member} is standing next to them.',
+    options: [
+      { label: 'Send the money', line: 'Other mayors will hear about it.', fx: { cost: 6, rel: 12 } },
+      { label: 'Send an auditor instead', line: 'Help with strings.', fx: { cost: 2, rel: -4, integrity: 1 } },
+      { label: 'Refuse', line: 'Towns must live within their means.', fx: { rel: -12 } },
+    ],
+  },
+  {
+    id: 'g-prison', seat: 'mayor', level: 'state', weight: 1, title: 'A riot at the state prison', headline: 'Two guards hurt, a wing burned',
+    line: 'The prison holds twice the people it was built for.', shock: { safety: -2 },
+    options: [
+      { label: 'Fix the overcrowding', line: 'Early release for minor offenses, more staff.', fx: { cost: 10, ind: { cohesion: 2 }, groups: { young: 1, seniors: -1 } } },
+      { label: 'Lock it down', line: 'Order first.', fx: { cost: 4, ind: { cohesion: -2 }, groups: { seniors: 1, young: -1.5 } } },
+    ],
+  },
+  {
+    id: 'g-windfall', seat: 'mayor', level: 'state', weight: 1, title: 'A legal settlement', headline: 'The state is owed a fortune',
+    line: 'Drug makers settled. The first check is in, and everyone has a plan for it.',
+    options: [
+      { label: 'Addiction treatment', line: 'What the lawsuit was about.', fx: { ind: { health: 3, safetyNet: 1 } } },
+      { label: 'Rebate checks', line: 'A little for every household.', fx: { groups: { all: 1.5 } } },
+      { label: 'Bank it', line: 'Rainy days come.', fx: { cost: -30 } },
+    ],
+  },
+  {
+    id: 'g-revolt', seat: 'mayor', level: 'state', weight: 0.8, title: 'The legislature pushes back', headline: '“The governor isn’t listening”',
+    line: 'Leaders of both chambers held a press conference to say you ignore them.',
+    options: [
+      { label: 'Invite the leaders to the mansion', line: 'Eat some crow.', fx: { council: 8, anger: -6, pc: -5 } },
+      { label: 'Go over their heads', line: 'A statewide address of your own.', fx: { council: -8, anger: 6, rec: 3, groups: { all: 0.5 } } },
+    ],
+  },
+  {
+    id: 'g-agency', seat: 'mayor', level: 'state', weight: 1, title: 'A scandal in your cabinet', headline: 'Gifts from a contractor',
+    line: 'Your transportation commissioner took trips paid for by a road builder.',
+    options: [
+      { label: 'Fire them today', line: 'Clean and quick.', fx: { integrity: 2, groups: { all: 0.5 } } },
+      { label: 'Wait for the inquiry', line: 'Fair. The story runs for weeks.', fx: { groups: { all: -1.5 } } },
+      { label: 'Defend them', line: 'Loyalty has a price.', fx: { integrity: -5, groups: { all: -2.5 } } },
+    ],
+  },
+
+  // ---------- in the legislature ----------
+  {
+    id: 'l-bridge', seat: 'council', level: 'state', weight: 2.5, title: 'A bridge for your region', headline: 'On the repair list, or off it',
+    line: 'The transportation budget is being written. The bridge in {district} is on the bubble.',
+    options: [
+      { label: 'Fight for it', line: 'Spend capital with the committee.', fx: { pc: -12, groups: { all: 2 } } },
+      { label: 'Let it wait a year', line: 'Save your capital.', fx: { groups: { all: -0.6 } } },
+    ],
+  },
+  {
+    id: 'l-leader', seat: 'council', level: 'state', weight: 2, title: 'A word from leadership', headline: 'The majority leader wants your vote',
+    line: 'On the next bill, whatever you think of it.',
+    options: [
+      { label: 'Fall in line', line: 'Leadership remembers its friends.', fx: { pc: 12, integrity: -1 } },
+      { label: 'Keep your own counsel', line: 'Popular at home. Cold in the hallway.', fx: { groups: { all: 0.6 }, pc: -5 } },
+    ],
+  },
+  {
+    id: 'l-townhall', seat: 'council', level: 'state', weight: 2, title: 'An angry town hall', headline: 'Three hundred people, one microphone',
+    line: 'They came to {district} to shout about taxes, and you are the one in the room.',
+    options: [
+      { label: 'Stay until the last question', line: 'Four hours. They respect it.', fx: { groups: { all: 1.5 }, energy: -12 } },
+      { label: 'Leave on schedule', line: 'The video of you walking out gets shared.', fx: { groups: { all: -1.5 } } },
+    ],
+  },
+  {
+    id: 'l-lobbyist', seat: 'council', level: 'state', weight: 1.5, title: 'A lobbyist’s dinner', headline: 'Steak, wine, and a check',
+    line: 'The utility’s lobbyist would love to get to know you.',
+    options: [
+      { label: 'Go', line: 'Everyone does.', fx: { funds: 3000, integrity: -3 } },
+      { label: 'Decline', line: 'Buy your own dinner.', fx: { integrity: 1 } },
+    ],
+  },
+  {
+    id: 'l-grant', seat: 'council', level: 'state', weight: 2, title: 'A mayor asks for help', headline: 'A state grant, stuck on someone’s desk',
+    line: 'A mayor in {district} needs it for a water plant and wants you to make calls.',
+    options: [
+      { label: 'Make the calls', line: 'Your region notices who delivers.', fx: { pc: -6, groups: { all: 1.2 }, rec: 1 } },
+      { label: 'Tell them to wait their turn', line: 'The process is the process.', fx: { groups: { all: -0.5 } } },
     ],
   },
 ];

@@ -14,6 +14,8 @@ export interface Member {
   soc: number;
   /** -100..100, toward you. */
   rel: number;
+  /** Votes this member casts: 1 on a council; a region's delegation in a legislature. */
+  seats: number;
 }
 
 export type ProposalStatus = 'pending' | 'passed' | 'failed' | 'vetoed' | 'desk';
@@ -39,6 +41,8 @@ export interface Request {
   id: number;
   group?: GroupId;
   memberId?: string;
+  /** State level: the request comes from the mayor of this town. */
+  town?: string;
   leverId: string;
   from: number;
   to: number;
@@ -113,6 +117,8 @@ export interface EventDef {
   line: string;
   weight: number;
   seat: Seat | 'any';
+  /** Which level it belongs to: towns and cities (default), states, or both. */
+  level?: 'local' | 'state' | 'any';
   /** Only in places with one of these tags. */
   tags?: string[];
   chainOnly?: boolean;
@@ -176,6 +182,8 @@ export interface Candidate {
 
 export interface Race {
   office: Seat;
+  /** The place this race is for (your own, or the state when you run for governor). */
+  placeId: string;
   districts: string[];
   electionDay: number;
   debateDay?: number;
@@ -203,10 +211,12 @@ export interface Night {
 
 export interface Career {
   history: { year: number; office: Seat; result: 'won' | 'lost'; share: number }[];
+  /** The year of the next higher office you could run for, and the place it governs. */
   mayorYear: number;
+  target: string;
   mayorRetires?: boolean;
-  /** Set when you have won the mayoralty and wait for 1 January. */
-  mayorElect?: boolean;
+  /** Set to the place you will govern when you have won and wait for 1 January. */
+  elect?: string;
 }
 
 export interface GameState {

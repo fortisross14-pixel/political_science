@@ -1,7 +1,7 @@
 // Who supports a change (DESIGN §5.1): the people, group by group, and the council, member by member.
 import type { GameState, Member } from '../engine/types';
 import { GROUP_IDS, GROUPS } from './groups';
-import { LEVERS, leverDef } from './levers';
+import { leverDef, leversOf } from './levers';
 import { districtShares, groupIdeal, lockOf, outlook, shares, type Outlook } from './model';
 import { placeDef } from './places';
 import type { City, GroupId, IndicatorId, Option, PlaceDef } from './types';
@@ -42,6 +42,7 @@ export function support(place: PlaceDef, city: City, leverId: string, to: number
   const dTaxP = (b.set?.taxProperty ?? 0) - (a.set?.taxProperty ?? 0);
   const dTaxS = (b.set?.taxSales ?? 0) - (a.set?.taxSales ?? 0);
   const dTaxB = (b.set?.taxBusiness ?? 0) - (a.set?.taxBusiness ?? 0);
+  const dTaxI = (b.set?.taxIncome ?? 0) - (a.set?.taxIncome ?? 0);
   const views = {} as Record<GroupId, number>;
   const byGroup = {} as Record<GroupId, number>;
   const sh = electorate ?? shares(place, city);
@@ -54,6 +55,7 @@ export function support(place: PlaceDef, city: City, leverId: string, to: number
     v -= G.owner * (dTaxP / 0.2) * 2.5 * (g === 'seniors' ? 1.5 : 1);
     v -= G.sales * (dTaxS / 0.5) * 1.2;
     if (g === 'business') v -= (dTaxB / 0.25) * 4;
+    v -= G.income * dTaxI * 1.6;
     v += appealOf(b, g) - appealOf(a, g);
     v -= 0.3 * (1 - G.owner) * out.dRent;
     v -= 0.3 * G.fatigue * (Math.abs(to - from) - 1);
@@ -97,7 +99,13 @@ export function councilForecast(state: GameState, c: Change, sup?: Support) {
   const place = placeDef(state.placeId);
   const s = sup ?? support(place, state.city, c.leverId, c.to);
   const rows = state.members.map((m) => ({ member: m, p: memberChance(state, m, c, s) }));
-  return { rows, expectedYes: rows.reduce((a, r) => a + r.p, 0) };
+  return { rows, expectedYes: rows.reduce((a, r) => a + r.p * r.member.seats, 0), ...chamber(state) };
+}
+
+/** The size of the body that votes: seats, a majority, two-thirds. Your own seat counts when you sit in it. */
+export function chamber(state: GameState) {
+  const total = state.members.reduce((a, m) => a + m.seats, 0) + (state.seat === 'council' ? 1 : 0);
+  return { total, majority: Math.floor(total / 2) + 1, twoThirds: Math.ceil((total * 2) / 3) };
 }
 
 /** Every one-step move that state law allows and that isn't already on the agenda. */
@@ -105,7 +113,7 @@ export function possibleMoves(state: GameState): { leverId: string; to: number }
   const place = placeDef(state.placeId);
   const busy = new Set(state.proposals.filter((p) => p.status === 'pending' || p.status === 'desk').map((p) => p.leverId));
   const out: { leverId: string; to: number }[] = [];
-  for (const l of LEVERS) {
+  for (const l of leversOf(place)) {
     if (busy.has(l.id)) continue;
     const cur = state.city.settings[l.id] ?? l.def;
     for (const to of [cur - 1, cur + 1]) {
@@ -127,6 +135,6 @@ export function askLabel(leverId: string, from: number, to: number): string {
   const l = leverDef(leverId);
   const name = l.name.charAt(0).toLowerCase() + l.name.slice(1);
   if (l.fund) return `${to > from ? 'more' : 'less'} ${name.replace(' funding', '')} funding`;
-  if (l.id === 'propertyTax' || l.id === 'salesTax' || l.id === 'businessTax') return `a ${to > from ? 'higher' : 'lower'} ${name}`;
+  if (!l.fund && Object.keys(l.options[0]!.set ?? {}).some((k) => k.startsWith('tax'))) return `a ${to > from ? 'higher' : 'lower'} ${name}`;
   return `${name}: “${l.options[to]!.label}”`;
 }

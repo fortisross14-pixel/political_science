@@ -2,6 +2,8 @@
 import { formatDay } from '../../engine/calendar';
 import { districtName } from '../../engine/campaign';
 import { actionError, pendingProposals, proposalTitle, scheduleAction, sponsorName, TUNING, whip } from '../../engine/sim';
+import { placeOf } from '../../engine/core';
+import { bodyName, isState } from '../../world/places';
 import type { GameState, Member } from '../../engine/types';
 import { leanWord, WhipBar } from '../bits';
 import type { Update } from '../Game';
@@ -16,6 +18,9 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
   const coffeeErr = actionError(state, 'coffee');
   const pol = state.politics;
   const mayor = state.seat === 'mayor';
+  const place = placeOf(state);
+  const body = bodyName(place);
+  const st = isState(place);
   const mood = pol.anger >= TUNING.angerRemoval ? 'Moving to remove you' : pol.anger >= TUNING.angerCensure ? 'Censured you' : pol.anger >= TUNING.angerWarn ? 'Openly hostile' : pol.anger >= 20 ? 'Irritated' : 'Calm';
 
   return (
@@ -23,11 +28,11 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
       {mayor && (
         <section className="panel anger-panel">
           <div>
-            <div className="eyebrow">The council’s patience</div>
+            <div className="eyebrow">The {body}’s patience</div>
             <h2 className={pol.anger >= TUNING.angerWarn ? 'bad-text' : ''}>{mood}</h2>
             <p className="muted small">Decrees and vetoes raise it; time cools it. {pol.decrees} decree{pol.decrees === 1 ? '' : 's'}, {pol.vetoes} veto{pol.vetoes === 1 ? '' : 'es'} so far.</p>
           </div>
-          <div className="anger-meter" role="img" aria-label={`Council anger ${Math.round(pol.anger)} of 100`}>
+          <div className="anger-meter" role="img" aria-label={`Anger ${Math.round(pol.anger)} of 100`}>
             <i style={{ width: `${pol.anger}%` }} />
             <span style={{ left: `${TUNING.angerWarn}%` }}>warning</span>
             <span style={{ left: `${TUNING.angerCensure}%` }}>censure</span>
@@ -38,7 +43,7 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
 
       <section className="panel">
         <h2>On the agenda</h2>
-        {!open.length && <p className="muted">Nothing is before the council. {mayor ? 'Send a change from Policies.' : 'Sponsor a change from Policies.'}</p>}
+        {!open.length && <p className="muted">Nothing is before the {body}. {mayor ? 'Send a change from Policies.' : 'Sponsor a change from Policies.'}</p>}
         {open.map((p) => {
           const w = whip(state, p);
           return (
@@ -49,7 +54,7 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
                     <strong>{proposalTitle(p)}</strong>
                     <div className="muted small">{sponsorName(state, p.sponsor)} · vote {formatDay(p.voteDay, false)}</div>
                   </div>
-                  <WhipBar rows={w.rows} expected={w.expectedYes} you={!mayor} />
+                  <WhipBar rows={w.rows} expected={w.expectedYes} you={!mayor} total={w.total} need={w.majority} />
                 </div>
               </summary>
               <table className="tbl">
@@ -75,12 +80,13 @@ export function CouncilView({ state, update }: { state: GameState; update: Updat
         <section className="panel">
           <h2>Members</h2>
           <table className="tbl">
-            <thead><tr><th>Member</th><th>District</th><th>Leans</th><th>With you</th><th>Deals</th><th /></tr></thead>
+            <thead><tr><th>{st ? 'Delegation leader' : 'Member'}</th><th>{st ? 'Region' : 'District'}</th>{st && <th>Seats</th>}<th>Leans</th><th>With you</th><th>Deals</th><th /></tr></thead>
             <tbody>
               {state.members.map((m) => (
                 <tr key={m.id}>
                   <td className="nowrap"><strong>{m.name}</strong> <span className={`pty p-${m.party}`}>{PARTY[m.party]}</span></td>
                   <td className="muted small">{districtName(state, m.districtId)}</td>
+                  {st && <td>{m.seats}</td>}
                   <td className="muted small">{stance(m)}</td>
                   <td><div className="rel" title={`${Math.round(m.rel)}`}><div className="rel-track"><i style={{ left: `${(m.rel + 100) / 2}%` }} /></div></div></td>
                   <td className="small">

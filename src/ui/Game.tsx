@@ -6,7 +6,7 @@ import { placeOf } from '../engine/core';
 import { reelectionChance, takeOffice, TUNING, upcoming } from '../engine/sim';
 import type { GameState } from '../engine/types';
 import { drivers, finances } from '../world/model';
-import { stateDef } from '../world/places';
+import { bodyName, isState, memberTitle, placeDef, stateDef, unitName } from '../world/places';
 import { AnimatedStat, money } from './bits';
 import { PendingModal } from './Pending';
 import type { Settings, Speed } from './settings';
@@ -67,15 +67,20 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   const s = state.stats;
   const pol = state.politics;
   const fin = finances(place, state.city, drivers(state.city.settings));
-  const blocked = !!state.pending || !!state.gameOver || !!state.career.mayorElect;
+  const blocked = !!state.pending || !!state.gameOver || !!state.career.elect;
+  const st = isState(place);
+  const body = bodyName(place);
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const tabs = TABS.map((t) => (t.id === 'city' && st ? { ...t, name: 'State' } : t.id === 'council' ? { ...t, name: cap(body) } : t));
+  const won = state.career.elect ? placeDef(state.career.elect) : undefined;
   const agenda = state.proposals.filter((p) => p.status === 'pending').length;
 
   return (
     <div className={`game ${running ? 'is-running' : ''}`}>
       <header className="topbar">
         <div className="brand">
-          <div className="brand-name">{place.name}, {stateDef(place.state).id}</div>
-          <div className="brand-role">{state.player.name} · {mayor ? place.title : `Council Member, ${districtName(state, state.player.districtId)}`}</div>
+          <div className="brand-name">{st ? `State of ${place.name}` : `${place.name}, ${stateDef(place.state).id}`}</div>
+          <div className="brand-role">{state.player.name} · {mayor ? place.title : `${memberTitle(place)}, ${districtName(state, state.player.districtId)}`}</div>
         </div>
         <div className="clock">
           <div className="clock-date" key={state.day}>{formatDay(state.day)}</div>
@@ -95,15 +100,15 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </header>
 
       <div className="statbar">
-        <AnimatedStat label={mayor ? 'Approval' : 'District approval'} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 40 ? 'bad' : undefined} quiet={running} />
+        <AnimatedStat label={mayor ? 'Approval' : `${cap(unitName(place))} approval`} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 40 ? 'bad' : undefined} quiet={running} />
         <AnimatedStat label={state.race ? 'Win chance' : 'Re-election odds'} value={reelectionChance(state) * 100} format={(v) => `${Math.round(v)}%`} quiet={running} step={2} />
         {mayor ? (
           <>
-            <AnimatedStat label="Council anger" value={pol.anger} format={(v) => v.toFixed(0)} meter tone={pol.anger >= TUNING.angerCensure ? 'bad' : undefined} quiet={running} step={2} />
+            <AnimatedStat label={`${cap(body)} anger`} value={pol.anger} format={(v) => v.toFixed(0)} meter tone={pol.anger >= TUNING.angerCensure ? 'bad' : undefined} quiet={running} step={2} />
             <AnimatedStat label={`Reserve · ${fin.balance >= 0 ? '+' : '−'}${money(Math.abs(fin.balance)).slice(1)}/yr`} value={state.city.reserve} format={money} tone={state.city.reserve < 0 ? 'bad' : undefined} quiet step={1e12} />
           </>
         ) : (
-          <AnimatedStat label="Known citywide" value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} step={1} />
+          <AnimatedStat label={st ? 'Known statewide' : 'Known citywide'} value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} step={1} />
         )}
         <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} step={2} />
         <AnimatedStat label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} step={3} />
@@ -112,7 +117,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </div>
 
       <nav className="sidenav">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <span>{t.name}</span>
             {t.id === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
@@ -175,13 +180,13 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </aside>
 
       {state.pending && <PendingModal state={state} update={update} />}
-      {state.career.mayorElect && !state.pending && (
+      {won && !state.pending && (
         <div className="modal-back">
           <div className="modal pop-in chapter" role="dialog" aria-modal="true">
             <div className="eyebrow">Chapter complete</div>
-            <h2 className="headline">{place.title}-elect of {place.name}</h2>
-            <p className="lead">From a council seat in {districtName(state, state.player.districtId)} to the top job.</p>
-            <p className="muted">On 1 January the dials are yours: propose, decree, sign or veto. The council will have opinions.</p>
+            <h2 className="headline">{won.title}-elect of {won.name}</h2>
+            <p className="lead">From {mayor ? `${place.title.toLowerCase()} of ${place.name}` : `a seat for ${districtName(state, state.player.districtId)}`} to {won.title.toLowerCase()} of {won.name}.</p>
+            <p className="muted">{won.id === place.id ? 'On 1 January the dials are yours: propose, decree, sign or veto.' : `On 1 January you leave ${place.name} behind. A whole state, new dials, and a ${bodyName(won)} of ${won.districts.reduce((a, d) => a + (d.seats ?? 1), 0)} seats.`}</p>
             <div className="row-gap">
               <button autoFocus className="btn primary big" onClick={() => update(takeOffice(state))}>Take the oath →</button>
             </div>

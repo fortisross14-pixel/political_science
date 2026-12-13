@@ -16,7 +16,7 @@ function stopSound(s: GameState) {
   else play('click');
 }
 
-const stopped = (s: GameState) => !!s.pending || !!s.gameOver || !!s.career.mayorElect || (s.stopReason !== undefined && s.stopReason !== 'Paused');
+const stopped = (s: GameState) => !!s.pending || !!s.gameOver || !!s.career.elect || (s.stopReason !== undefined && s.stopReason !== 'Paused');
 
 export function App() {
   const [state, setState] = useState<GameState | undefined>(() => loadGame());
@@ -50,7 +50,7 @@ export function App() {
 
   const toggleRun = useCallback(() => {
     const cur = stateRef.current;
-    if (!cur || cur.pending || cur.gameOver || cur.career.mayorElect) return;
+    if (!cur || cur.pending || cur.gameOver || cur.career.elect) return;
     if (running) {
       setRunning(false);
       update({ ...cur, stopReason: 'Paused' });

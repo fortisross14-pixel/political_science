@@ -44,8 +44,24 @@ export function approvalOf(state: GameState, sh: Record<GroupId, number>): numbe
   return a;
 }
 
-export const districtApproval = (state: GameState, districtId: string) =>
-  approvalOf(state, districtShares(placeOf(state), state.city, districtId));
+/** The place a district or region belongs to: your own, or the one you are running to lead. */
+export function ownerOf(state: GameState, districtId: string): PlaceDef {
+  const own = placeOf(state);
+  if (own.districts.some((d) => d.id === districtId) || !state.career.target) return own;
+  return placeDef(state.career.target);
+}
+
+/** Who lives in a district. Outside your own place, the mix is the starting one. */
+export function sharesIn(state: GameState, districtId: string): Record<GroupId, number> {
+  const p = ownerOf(state, districtId);
+  if (p.id === state.placeId) return districtShares(p, state.city, districtId);
+  const d = p.districts.find((x) => x.id === districtId)!;
+  const raw = GROUP_IDS.map((g) => p.shares[g] * (d.skew[g] ?? 1));
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return Object.fromEntries(GROUP_IDS.map((g, i) => [g, raw[i]! / sum])) as Record<GroupId, number>;
+}
+
+export const districtApproval = (state: GameState, districtId: string) => approvalOf(state, sharesIn(state, districtId));
 
 export function syncApproval(state: GameState) {
   state.stats.approval = approvalOf(state, electorate(state));

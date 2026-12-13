@@ -3,6 +3,7 @@ import { formatDay } from '../../engine/calendar';
 import { decided, districtIntention, districtName, openingDay, raceIntention, winChance } from '../../engine/campaign';
 import { districtApproval, placeOf } from '../../engine/core';
 import type { GameState, Race } from '../../engine/types';
+import { placeDef } from '../../world/places';
 
 export const CAND_COLORS = ['var(--gold)', '#e05d5d', '#5b8def', '#9b7be0'];
 
@@ -12,11 +13,9 @@ export function CampaignView({ state }: { state: GameState }) {
 
 function Standing({ state }: { state: GameState }) {
   const place = placeOf(state);
-  const next = state.seat === 'mayor'
-    ? `You are up for re-election on ${formatDay(state.term.electionDay)}.`
-    : state.day < openingDay(state)
-      ? `The ${place.title.toLowerCase()}’s seat is up in November ${state.career.mayorYear}. The race opens ${formatDay(openingDay(state))}.`
-      : `Your council seat is up ${formatDay(state.term.electionDay)}.`;
+  const up = state.career.target ? placeDef(state.career.target) : undefined;
+  const next = `${state.seat === 'mayor' ? 'You are up for re-election' : 'Your seat is up'} on ${formatDay(state.term.electionDay)}.` +
+    (up ? ` The race for ${up.title.toLowerCase()}${up.id !== place.id ? ` of ${up.name}` : ''} is in November ${state.career.mayorYear}${state.day < openingDay(state) ? `; it opens ${formatDay(openingDay(state))}` : ''}.` : '');
   return (
     <div className="two">
       <section className="panel">
@@ -54,13 +53,13 @@ function Standing({ state }: { state: GameState }) {
 }
 
 function RaceView({ state, race }: { state: GameState; race: Race }) {
-  const place = placeOf(state);
+  const place = placeDef(race.placeId);
   const now = decided(raceIntention(state, race));
   return (
     <div className="campaign">
       <section className="panel race-head">
         <div>
-          <div className="eyebrow">{race.office === 'mayor' ? `${place.title} of ${place.name}` : 'Council seat'} · Election {formatDay(race.electionDay)}</div>
+          <div className="eyebrow">{race.office === 'mayor' ? `${place.title} of ${place.name}` : 'Your seat'} · Election {formatDay(race.electionDay)}</div>
           <h2>{Math.round(winChance(state, race) * 100)}% chance to win</h2>
           <p className="muted">{Math.max(0, race.electionDay - state.day)} days to go · {race.tokens} volunteer teams ready{race.debateDay && race.debateDay > state.day ? ` · debate ${formatDay(race.debateDay, false)}` : ''}</p>
         </div>
@@ -76,7 +75,7 @@ function RaceView({ state, race }: { state: GameState; race: Race }) {
       </section>
       <div className="two">
         <section className="panel">
-          <h2>{race.districts.length > 1 ? 'District by district' : 'Your district'}</h2>
+          <h2>{race.districts.length > 1 ? 'Where you stand' : 'Your seat'}</h2>
           <div className="wardmap">
             {race.districts.map((id) => {
               const d = decided(districtIntention(state, race, id).shares);

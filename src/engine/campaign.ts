@@ -1,9 +1,11 @@
 // Campaigns: races, polls, opponents, the debate and election night, district by district.
 // Vote model after Political Chronicle; opponents pick moves by utility scoring.
 import { GROUP_IDS, GROUPS } from '../world/groups';
-import { clamp, districtShares } from '../world/model';
+import { clamp } from '../world/model';
+import { placeDef } from '../world/places';
+import type { PlaceDef } from '../world/types';
 import { dayOf, electionDay, formatDay, weekday, ymd } from './calendar';
-import { addRecord, districtApproval, finish, gain, message, nudgeFav, nudgeRec, placeOf, push, recognizeAll, syncRecognition } from './core';
+import { addRecord, districtApproval, finish, gain, message, nudgeFav, nudgeRec, ownerOf, placeOf, push, recognizeAll, sharesIn, syncRecognition } from './core';
 import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 
@@ -15,14 +17,15 @@ const PARTY_LEAN: Record<Party, number> = { D: -0.4, R: 0.4, I: 0 };
 const OUTSIDERS = ['Sharon Pike', 'Victor Amato', 'Gloria Mendez', 'Neil Thackeray', 'Bonnie Yates'];
 const CHALLENGERS = ['Mike Garrow', 'Linda Stoddard', 'Chris Pelletier', 'Joanne Babcock', 'Dave Ferris'];
 
-const weightOf = (state: GameState, id: string) => placeOf(state).districts.find((d) => d.id === id)!.weight;
-export const districtName = (state: GameState, id: string) => placeOf(state).districts.find((d) => d.id === id)!.name;
+const districtOf = (state: GameState, id: string) => ownerOf(state, id).districts.find((d) => d.id === id)!;
+const weightOf = (state: GameState, id: string) => districtOf(state, id).weight;
+export const districtName = (state: GameState, id: string) => districtOf(state, id).name;
 
 /** A district's partisan position, from the place and the people who live there. */
 export function districtLean(state: GameState, id: string): number {
-  const p = placeOf(state);
-  const sh = districtShares(p, state.city, id);
-  let x = p.lean;
+  const sh = sharesIn(state, id);
+  const owner = ownerOf(state, id);
+  let x = owner.lean + 0.5 * (owner.districts.find((d) => d.id === id)?.tilt ?? 0);
   for (const g of GROUP_IDS) x += 1.5 * sh[g] * GROUPS[g].lean;
   return clamp(x, -1, 1);
 }
@@ -37,7 +40,8 @@ function recFav(state: GameState, c: Candidate, id: string): [number, number] {
   if (!c.player) return [c.rec[id] ?? 0, c.fav[id] ?? 0];
   const o = state.opinion[id]!;
   const fav = 0.5 * o.fav + 0.5 * clamp((districtApproval(state, id) - 50) / 30, -1, 1) + (state.stats.integrity - 60) / 200;
-  const rec = state.seat === 'mayor' ? Math.max(o.rec, 0.8) : id === state.player.districtId ? Math.max(o.rec, 0.6) : o.rec;
+  const home = ownerOf(state, id).id === state.placeId;
+  const rec = !home ? o.rec : state.seat === 'mayor' ? Math.max(o.rec, 0.8) : id === state.player.districtId ? Math.max(o.rec, 0.6) : o.rec;
   return [rec, clamp(fav, -1, 1)];
 }
 
@@ -85,10 +89,10 @@ export function winChance(state: GameState, race: Race): number {
 
 // ---------- starting races ----------
 
-function opponent(state: GameState, id: string, name: string, party: Party, blurb: string, funds: number, recAll: number, fav: number, home?: string, incumbent = false): Candidate {
+function opponent(place: PlaceDef, id: string, name: string, party: Party, blurb: string, funds: number, recAll: number, fav: number, home?: string, incumbent = false): Candidate {
   const rec: Record<string, number> = {};
   const favs: Record<string, number> = {};
-  for (const d of placeOf(state).districts) {
+  for (const d of place.districts) {
     rec[d.id] = d.id === home ? Math.max(recAll, 0.6) : recAll;
     favs[d.id] = fav + (d.id === home ? 0.15 : 0);
   }
@@ -103,7 +107,7 @@ const debateDayOf = (year: number) => {
 
 export function canDeclare(state: GameState): boolean {
   return (
-    state.seat === 'council' && !state.race && !state.career.mayorElect &&
+    !!state.career.target && !state.race && !state.career.elect &&
     ymd(state.day).y === state.career.mayorYear && state.day <= filingDeadline(state) &&
     !state.career.history.some((h) => h.office === 'mayor' && h.year === state.career.mayorYear)
   );
@@ -115,26 +119,38 @@ function startRace(state: GameState, rng: Rng, race: Omit<Race, 'polls' | 'token
   pollNow(state, rng);
 }
 
+/** Run for the next office up: the top job of your own place, or of your state. */
 export function startMayorRace(state: GameState, rng: Rng) {
-  const p = placeOf(state);
+  const own = placeOf(state);
+  const p = placeDef(state.career.target);
+  const up = p.id !== own.id;
   const year = state.career.mayorYear;
+  const office = p.title.toLowerCase();
+  if (up) {
+    // A mayor is known at home and almost nowhere else.
+    for (const d of p.districts) state.opinion[d.id] = d.town === own.id ? { rec: 0.3, fav: 0.1 } : { rec: 0.04, fav: 0 };
+  }
   const candidates = [playerCandidate(state, false)];
   if (!(state.career.mayorRetires ?? true)) {
-    candidates.push(opponent(state, 'mayor', p.mayor.name, p.mayor.party, 'The incumbent. Everyone knows them; not everyone likes them.', 24000, 0.85, -0.04, undefined, true));
+    candidates.push(opponent(p, 'mayor', p.mayor.name, p.mayor.party, 'The incumbent. Everyone knows them; not everyone likes them.', 24000, 0.85, -0.04, undefined, true));
+  } else if (up) {
+    const d = pick(rng, p.districts);
+    candidates.push(opponent(p, `leg-${d.id}`, d.member.replace(/^Sen\. /, ''), p.lean > 0 ? 'R' : 'D', `A state senator from ${d.name}.`, 20000, 0.25, 0.1, d.id));
   } else {
     const m = pick(rng, state.members);
-    candidates.push(opponent(state, m.id, m.name, m.party, `Your colleague from ${districtName(state, m.districtId)}.`, 15000, 0.22, 0.1, m.districtId));
+    candidates.push(opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `Your colleague from ${districtName(state, m.districtId)}.`, 15000, 0.22, 0.1, m.districtId));
   }
-  candidates.push(opponent(state, 'outsider', pick(rng, OUTSIDERS), 'I', 'A local business owner spending their own money.', 25000, 0.15, 0.02));
-  startRace(state, rng, { office: 'mayor', districts: p.districts.map((d) => d.id), electionDay: electionDay(year), debateDay: debateDayOf(year), candidates },
-    `You are running for ${p.title.toLowerCase()}`, `Election Day is ${formatDay(electionDay(year))}. ${candidates.length - 1} opponents.`,
-    'Campaign actions are in Actions: rallies and door-knocking in any district, TV ads, attack ads. The Campaign tab has the polls. If you lose, you keep your council seat.');
+  candidates.push(opponent(p, 'outsider', pick(rng, OUTSIDERS), 'I', 'A business owner spending their own money.', 25000, 0.15, 0.02));
+  startRace(state, rng, { office: 'mayor', placeId: p.id, districts: p.districts.map((d) => d.id), electionDay: electionDay(year), debateDay: debateDayOf(year), candidates },
+    `You are running for ${office}${up ? ` of ${p.name}` : ''}`, `Election Day is ${formatDay(electionDay(year))}. ${candidates.length - 1} opponents.`,
+    `Campaign actions are in Actions: rallies and door-knocking in any ${up || p.level === 'state' ? 'region' : 'district'}, TV ads, attack ads. The Campaign tab has the polls. If you lose, you keep the job you have.`);
 }
 
 export function startCouncilRace(state: GameState, rng: Rng) {
+  const p = placeOf(state);
   const party: Party = state.player.party === 'R' ? 'D' : 'R';
-  const c = opponent(state, 'challenger', pick(rng, CHALLENGERS), party, `Challenging you in ${districtName(state, state.player.districtId)}.`, 6000, 0.35, 0.12);
-  startRace(state, rng, { office: 'council', districts: [state.player.districtId], electionDay: state.term.electionDay, candidates: [playerCandidate(state, true), c] },
+  const c = opponent(p, 'challenger', pick(rng, CHALLENGERS), party, `Challenging you in ${districtName(state, state.player.districtId)}.`, 6000, 0.35, 0.12);
+  startRace(state, rng, { office: 'council', placeId: p.id, districts: [state.player.districtId], electionDay: state.term.electionDay, candidates: [playerCandidate(state, true), c] },
     `${c.name} is running against you`, `Your seat is up on ${formatDay(state.term.electionDay, false)}.`);
 }
 
@@ -143,10 +159,10 @@ export function startMayorReelection(state: GameState, rng: Rng) {
   const year = ymd(state.term.electionDay).y;
   const rivals = state.members.filter((m) => m.rel < 10);
   const m = rivals.length ? pick(rng, rivals) : pick(rng, state.members);
-  const c = opponent(state, m.id, m.name, m.party, `Council member from ${districtName(state, m.districtId)}. Says City Hall has lost its way.`, 18000, 0.35, 0.08, m.districtId);
-  startRace(state, rng, { office: 'mayor', districts: p.districts.map((d) => d.id), electionDay: state.term.electionDay, debateDay: debateDayOf(year), candidates: [playerCandidate(state, true), c] },
-    `${m.name} is running against you`, `Your record is on the ballot on ${formatDay(state.term.electionDay, false)}.`,
-    'Voters judge an incumbent district by district on how the place is doing. Campaigning helps; neglecting the job while you campaign does not.');
+  const c = opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `From ${districtName(state, m.districtId)}. Says ${p.name} has lost its way.`, 18000, 0.35, 0.08, m.districtId);
+  startRace(state, rng, { office: 'mayor', placeId: p.id, districts: p.districts.map((d) => d.id), electionDay: state.term.electionDay, debateDay: debateDayOf(year), candidates: [playerCandidate(state, true), c] },
+    `${c.name} is running against you`, `Your record is on the ballot on ${formatDay(state.term.electionDay, false)}.`,
+    'Voters judge an incumbent place by place on how things are going. Campaigning helps; neglecting the job while you campaign does not.');
 }
 
 // ---------- the weekly beat ----------
@@ -395,7 +411,18 @@ function finishNight(state: GameState) {
   state.night = undefined;
   state.race = undefined;
   const pct = `${(totals[0]! * 100).toFixed(1)}%`;
-  if (office === 'mayor' && state.seat === 'mayor') {
+  const where = placeDef(race.placeId);
+  const up = race.placeId !== state.placeId || (office === 'mayor' && state.seat === 'council');
+  if (up) {
+    if (won) {
+      state.career.elect = race.placeId;
+      if (race.placeId === state.placeId) recognizeAll(state, 10);
+      message(state, { title: `You won! ${where.title}-elect of ${where.name}`, line: `You won with ${pct}.`, kind: 'result' });
+    } else {
+      gain(state, { pc: -10 });
+      message(state, { title: 'You lost the race', line: `${pct} wasn’t enough. You keep the job you have.`, kind: 'result' });
+    }
+  } else if (office === 'mayor') {
     if (won) {
       state.term = { start: state.day, electionDay: electionDay(year + 4), number: state.term.number + 1 };
       addRecord(state, { all: 2 });
@@ -403,15 +430,6 @@ function finishNight(state: GameState) {
     } else {
       state.gameOver = `${p.name} voted you out with ${pct}.`;
       message(state, { title: 'Defeated', line: state.gameOver, kind: 'result' });
-    }
-  } else if (office === 'mayor') {
-    if (won) {
-      state.career.mayorElect = true;
-      recognizeAll(state, 10);
-      message(state, { title: `You won! ${p.title}-elect of ${p.name}`, line: `You won with ${pct}.`, kind: 'result' });
-    } else {
-      gain(state, { pc: -10 });
-      message(state, { title: 'You lost the race', line: `${pct} wasn’t enough. You keep your council seat.`, kind: 'result' });
     }
   } else if (won) {
     state.term = { start: state.day, electionDay: electionDay(year + 4), number: state.term.number + 1 };

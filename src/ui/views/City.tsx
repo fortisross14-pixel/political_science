@@ -2,8 +2,8 @@
 import { placeOf } from '../../engine/core';
 import type { GameState } from '../../engine/types';
 import { INDICATOR_IDS, INDICATORS } from '../../world/groups';
-import { drivers, finances, FUND_IDS, FUND_NAMES, housingRates, rentIndex, targets } from '../../world/model';
-import { stateDef } from '../../world/places';
+import { drivers, finances, FUND_IDS, fundNames, housingRates, rentIndex, targets } from '../../world/model';
+import { isState, stateDef } from '../../world/places';
 import { money, signed } from '../bits';
 
 export function CityView({ state }: { state: GameState }) {
@@ -17,13 +17,14 @@ export function CityView({ state }: { state: GameState }) {
   const gap = h.demandGrowth - h.net;
   const reading = gap > 0.008 ? 'More people want in than homes are being built: prices are climbing.' : gap < -0.008 ? 'Homes are being added faster than demand: prices are easing.' : 'Demand and building are roughly in step: prices are steady.';
   const max = Math.max(f.revenue, f.spending);
-  const inRows: [string, number][] = [['Property tax', f.property], ['Sales tax', f.sales], ['Business tax', f.business], [`State aid (${stateDef(place.state).name})`, f.aid], ['Fees and other', f.other]];
-  const outRows: [string, number][] = [...FUND_IDS.map((id) => [FUND_NAMES[id], f.depts[id]] as [string, number]), ['Policy programs', f.policies], ['Pensions, insurance, debt', f.fixed + f.debt]];
+  const st = isState(place);
+  const inRows: [string, number][] = [[st ? 'Income tax' : 'Property tax', st ? f.income : f.property], ['Sales tax', f.sales], [st ? 'Corporate tax' : 'Business tax', f.business], [st ? 'Federal aid' : `State aid (${stateDef(place.state).name})`, f.aid], [st ? 'Gas tax, gambling, other' : 'Fees and other', f.other]];
+  const outRows: [string, number][] = [...FUND_IDS.map((id) => [fundNames(place)[id], f.depts[id]] as [string, number]), ['Policy programs', f.policies], ['Pensions, insurance, debt', f.fixed + f.debt]];
 
   return (
     <div className="city">
       <section className="panel">
-        <div className="eyebrow">{place.name}, {stateDef(place.state).name} · {place.archetype} · {Math.round(city.pop).toLocaleString()} people</div>
+        <div className="eyebrow">{st ? place.name : `${place.name}, ${stateDef(place.state).name}`} · {place.archetype} · {Math.round(city.pop).toLocaleString()} people</div>
         <h2>How the place is doing</h2>
         <div className="indicators">
           {INDICATOR_IDS.map((i) => {
@@ -63,7 +64,7 @@ export function CityView({ state }: { state: GameState }) {
           <div className="fin">
             <div>
               <div className="fin-head"><span>Coming in</span><b>{money(f.revenue)}</b></div>
-              {inRows.map(([k, v]) => <div key={k} className="fin-row"><span>{k}</span><span>{money(v)}</span><i style={{ width: `${(v / max) * 100}%` }} /></div>)}
+              {inRows.filter(([, v]) => v > 0).map(([k, v]) => <div key={k} className="fin-row"><span>{k}</span><span>{money(v)}</span><i style={{ width: `${(v / max) * 100}%` }} /></div>)}
             </div>
             <div>
               <div className="fin-head"><span>Going out</span><b>{money(f.spending)}</b></div>

@@ -474,3 +474,19 @@ kbd { font: 11px var(--sans); color: var(--muted); border: 1px solid var(--line)
 .detail-actions { position: sticky; bottom: 0; background: var(--panel); padding: 12px 0 14px; margin-top: 10px; border-top: 1px solid var(--line); }
 
 .upc { grid-template-columns: 96px 1fr; }
+.place-card.whole { border-style: dashed; border-color: #7b6229; }
+.place-card.whole.on { border-style: solid; }
+
+/* ---------- state level ---------- */
+.reveal-row { grid-template-columns: 200px minmax(0, 1fr) 150px; }
+.reveal-seats { flex-wrap: wrap; }
+.rseat { width: 58px; }
+.detail h3 { margin-top: 10px; margin-bottom: 4px; }
+.support-num { font-size: 30px; }
+.support-big { margin-bottom: 4px; }
+.group-rows { gap: 3px; }
+.group-row { font-size: 12.5px; }
+.detail-actions { grid-template-columns: 1fr 1fr; padding: 10px 0 12px; margin-top: 8px; }
+.detail-actions .btn:only-child { grid-column: 1 / -1; }
+.detail-actions .btn { padding: 8px 10px; }
+.change-title { font-size: 18px; }

@@ -1,14 +1,16 @@
-// Choose a state, a place, a seat and who you are.
+// Choose a state, then a town, a city or the state itself, then a seat and who you are.
 import { useState } from 'react';
 import { newGame } from '../engine/sim';
 import type { GameState, Party, Seat } from '../engine/types';
 import { GROUP_IDS, GROUPS } from '../world/groups';
 import { leverDef } from '../world/levers';
 import { startSettings } from '../world/model';
-import { PLACES, STATES } from '../world/places';
+import { isState, PLACES, statePlace, STATES } from '../world/places';
+import type { PlaceDef } from '../world/types';
 
 const PARTIES: { id: Party; name: string }[] = [{ id: 'D', name: 'Democrat' }, { id: 'R', name: 'Republican' }, { id: 'I', name: 'Independent' }];
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+const people = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n.toLocaleString());
 
 export function Start({ onStart }: { onStart: (s: GameState) => void }) {
   const [name, setName] = useState('');
@@ -16,26 +18,30 @@ export function Start({ onStart }: { onStart: (s: GameState) => void }) {
   const [seat, setSeat] = useState<Seat>('council');
   const [stateId, setStateId] = useState('NY');
   const [placeId, setPlaceId] = useState('maple-hollow');
-  const place = PLACES.find((p) => p.id === placeId)!;
-  const [districtId, setDistrictId] = useState(place.districts[0]!.id);
   const st = STATES.find((s) => s.id === stateId)!;
+  const state = statePlace(stateId);
+  const place: PlaceDef = placeId === state.id ? state : PLACES.find((p) => p.id === placeId)!;
+  const big = isState(place);
+  const [districtId, setDistrictId] = useState(place.districts[0]!.id);
   const settings = startSettings(place);
   const top = GROUP_IDS.slice().sort((a, b) => place.shares[b] - place.shares[a]).slice(0, 3);
-  const pickPlace = (id: string) => {
-    setPlaceId(id);
-    setDistrictId(PLACES.find((p) => p.id === id)!.districts[0]!.id);
+  const pickPlace = (p: PlaceDef) => {
+    setPlaceId(p.id);
+    setDistrictId(p.districts[0]!.id);
   };
   const pickState = (id: string) => {
     setStateId(id);
-    pickPlace(PLACES.find((p) => p.state === id)!.id);
+    pickPlace(PLACES.find((p) => p.state === id)!);
   };
+  const today = (ids: string[]) => ids.map((id) => `${leverDef(id).name.toLowerCase()} ${leverDef(id).options[settings[id]!]!.label.toLowerCase()}`).join(', ');
+  const legSeat = big ? 'State senator' : 'Council member';
 
   return (
     <div className="start">
       <header className="start-head">
         <div className="eyebrow">January 2027</div>
         <h1>Political Science</h1>
-        <p>Pick a place. Own its dials: taxes, police, zoning, schools. Keep the people and the council with you, and climb.</p>
+        <p>Pick a town, a city or a whole state. Own its dials. Keep the people and the lawmakers with you, and climb.</p>
       </header>
 
       <div className="start-cols">
@@ -49,45 +55,51 @@ export function Start({ onStart }: { onStart: (s: GameState) => void }) {
               </button>
             ))}
           </div>
-          <p className="muted small">{st.line}{Object.keys(st.locks).length ? ` State law limits ${Object.keys(st.locks).map((id) => leverDef(id).name.toLowerCase()).join(', ')}.` : ''}</p>
           <div className="place-list">
             {PLACES.filter((p) => p.state === stateId).map((p) => (
-              <button key={p.id} className={`place-card ${placeId === p.id ? 'on' : ''}`} onClick={() => pickPlace(p.id)}>
+              <button key={p.id} className={`place-card ${placeId === p.id ? 'on' : ''}`} onClick={() => pickPlace(p)}>
                 <div className="place-top">
                   <strong>{p.name}</strong>
                   <span className="stars" title={`Difficulty ${p.difficulty} of 3`}>{stars(p.difficulty)}</span>
                 </div>
-                <small>{p.archetype} · {p.pop.toLocaleString()} people</small>
-                <span className="place-tension">{p.tension}</span>
+                <small>{p.archetype} · {people(p.pop)} people</small>
               </button>
             ))}
+            <button className={`place-card whole ${big ? 'on' : ''}`} onClick={() => pickPlace(state)}>
+              <div className="place-top">
+                <strong>The whole state of {state.name}</strong>
+                <span className="stars" title={`Difficulty ${state.difficulty} of 3`}>{stars(state.difficulty)}</span>
+              </div>
+              <small>{state.archetype} · {people(state.pop)} people · a legislature of {state.districts.reduce((a, d) => a + (d.seats ?? 1), 0)}</small>
+            </button>
           </div>
         </section>
 
         <section className="panel">
-          <div className="eyebrow">{place.archetype} · {st.name}</div>
+          <div className="eyebrow">{place.archetype}{big ? '' : ` · ${st.name}`}</div>
           <h2>{place.name}</h2>
           <p className="lead">{place.blurb}</p>
+          <p>{place.tension}</p>
           <div className="facts">
             <div><span>Home prices</span><b>{place.price}</b><small>100 is affordable</small></div>
             <div><span>Economy</span><b>{place.ind.economy}</b><small>of 100</small></div>
             <div><span>Safety</span><b>{place.ind.safety}</b><small>of 100</small></div>
-            <div><span>Cohesion</span><b>{place.ind.cohesion}</b><small>of 100</small></div>
+            <div><span>{big ? 'Health' : 'Cohesion'}</span><b>{big ? place.ind.health : place.ind.cohesion}</b><small>of 100</small></div>
           </div>
           <p className="muted small">Mostly {top.map((g) => `${GROUPS[g].name.toLowerCase()} (${Math.round(place.shares[g] * 100)}%)`).join(', ')}.</p>
-          <p className="muted small">
-            Today: property tax <b>{leverDef('propertyTax').options[settings.propertyTax!]!.label.toLowerCase()}</b>, zoning <b>{leverDef('zoning').options[settings.zoning!]!.label.toLowerCase()}</b>, policing <b>{leverDef('policing').options[settings.policing!]!.label.toLowerCase()}</b>.
-          </p>
+          <p className="muted small">Today: {today(big ? ['s-income', 's-sales', 's-zoningLaw'] : ['propertyTax', 'zoning', 'policing'])}.</p>
+          {!big && Object.keys(st.locks).length > 0 && <p className="muted small">State law limits {Object.keys(st.locks).map((id) => leverDef(id).name.toLowerCase()).join(', ')}.</p>}
+          {big && place.locks && <p className="muted small">{Object.values(place.locks)[0]!.why}</p>}
           {seat === 'council' && (
             <>
-              <h3>Your district</h3>
+              <h3>Your {big ? 'region' : 'district'}</h3>
               <div className="district-list">
                 {place.districts.map((d) => {
                   const lead = GROUP_IDS.slice().sort((a, b) => place.shares[b] * (d.skew[b] ?? 1) - place.shares[a] * (d.skew[a] ?? 1))[0]!;
                   return (
                     <button key={d.id} className={`district-btn ${districtId === d.id ? 'on' : ''}`} onClick={() => setDistrictId(d.id)}>
                       <strong>{d.name}</strong>
-                      <small>mostly {GROUPS[lead].short.toLowerCase()}</small>
+                      <small>mostly {GROUPS[lead].short.toLowerCase()}{d.seats ? ` · ${d.seats} seats` : ''}</small>
                     </button>
                   );
                 })}
@@ -112,16 +124,16 @@ export function Start({ onStart }: { onStart: (s: GameState) => void }) {
             <span>Start as</span>
             <div className="choice-row">
               <button className={`choice ${seat === 'council' ? 'on' : ''}`} onClick={() => setSeat('council')}>
-                <strong>Council member</strong>
-                <small>The full career. Vote on every change, build your name, run for {place.title.toLowerCase()} in 2028.</small>
+                <strong>{legSeat}</strong>
+                <small>{big ? 'One vote in the legislature. Vote on every change, sponsor your own, and run for governor in 2030.' : `The full career. Vote on every change, build your name, run for ${place.title.toLowerCase()} in 2028.`}</small>
               </button>
               <button className={`choice ${seat === 'mayor' ? 'on' : ''}`} onClick={() => setSeat('mayor')}>
                 <strong>{place.title}</strong>
-                <small>Straight to governing. Every dial is yours from day one.</small>
+                <small>{big ? 'Straight to running the state. Every dial is yours from day one.' : 'Straight to governing. Every dial is yours; the governor’s race is in 2030.'}</small>
               </button>
             </div>
           </div>
-          <button className="btn primary big" disabled={!name.trim()} onClick={() => onStart(newGame({ name: name.trim(), party, placeId, districtId, seat }))}>
+          <button className="btn primary big" disabled={!name.trim()} onClick={() => onStart(newGame({ name: name.trim(), party, placeId: place.id, districtId, seat }))}>
             Take the oath →
           </button>
         </section>

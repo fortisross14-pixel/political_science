@@ -1,12 +1,14 @@
 // Small shared pieces.
 import { useEffect, useRef, useState } from 'react';
+import { EVENT_COST } from '../data/events';
 import type { Fx, Member } from '../engine/types';
 import { GROUPS, INDICATORS } from '../world/groups';
 import type { GroupId, IndicatorId } from '../world/types';
 
 export const money = (k: number) => {
   const a = Math.abs(k);
-  return `${k < 0 ? '−' : ''}$${a >= 1000 ? `${(a / 1000).toFixed(a >= 100000 ? 0 : a >= 10000 ? 1 : 2)}M` : `${Math.round(a)}k`}`;
+  const body = a >= 1e6 ? `${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2)}B` : a >= 1000 ? `${(a / 1000).toFixed(a >= 100000 ? 0 : a >= 10000 ? 1 : 2)}M` : `${Math.round(a)}k`;
+  return `${k < 0 ? '−' : ''}$${body}`;
 };
 export const pct = (x: number) => `${Math.round(x * 100)}%`;
 export const signed = (x: number, digits = 0) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(digits)}`;
@@ -22,19 +24,22 @@ const leanClass = (p: number) => (p >= 0.8 ? 'y' : p >= 0.6 ? 'ly' : p > 0.4 ? '
 export const leanWord = (p: number) => (p >= 0.8 ? 'Yes' : p >= 0.6 ? 'Lean yes' : p > 0.4 ? 'Undecided' : p > 0.2 ? 'Lean no' : 'No');
 
 /** One dot per council seat, colored by how they lean. `you` adds your own seat. */
-export function WhipBar({ rows, expected, you }: { rows: { member: Member; p: number }[]; expected: number; you?: boolean }) {
+export function WhipBar({ rows, expected, you, total, need }: { rows: { member: Member; p: number }[]; expected: number; you?: boolean; total?: number; need?: number }) {
   const sorted = rows.slice().sort((a, b) => b.p - a.p);
   const seats = rows.length + (you ? 1 : 0);
+  // A legislature: delegations of several seats each.
+  const weighted = total !== undefined && total > seats;
   return (
     <div className="whip">
       <div className="whip-seats">
         {sorted.map((r) => (
-          <span key={r.member.id} className={`seat s-${leanClass(r.p)}`} title={`${r.member.name}: ${leanWord(r.p)} (${Math.round(r.p * 100)}%)`} />
+          <span key={r.member.id} className={`seat s-${leanClass(r.p)}`} style={weighted ? { width: 8 + r.member.seats * 1.6, borderRadius: 7 } : undefined}
+            title={`${r.member.name}${weighted ? `, ${r.member.seats} seats` : ''}: ${leanWord(r.p)} (${Math.round(r.p * 100)}%)`} />
         ))}
         {you && <span className="seat s-you" title="You" />}
       </div>
       <span className="whip-label">
-        ~{expected.toFixed(1)} of {rows.length} {you ? 'colleagues ' : ''}yes · needs {Math.floor(seats / 2) + 1}
+        {weighted ? `~${Math.round(expected)} of ${total} seats yes · needs ${need}` : `~${expected.toFixed(1)} of ${rows.length} ${you ? 'colleagues ' : ''}yes · needs ${need ?? Math.floor(seats / 2) + 1}`}
       </span>
     </div>
   );
@@ -66,7 +71,7 @@ export function FxChips({ fx, who, group, pop }: { fx: Fx; who?: string; group?:
   add('Council', fx.council);
   add('Council anger', fx.anger, false);
   for (const [i, v] of Object.entries(fx.ind ?? {})) add(INDICATORS[i as IndicatorId].name, v);
-  if (fx.cost) chips.push({ text: `Treasury ${money((-fx.cost * pop) / 1000)}`, up: fx.cost < 0 });
+  if (fx.cost) chips.push({ text: `Treasury ${fx.cost < 0 ? '+' : ''}${money((-fx.cost * EVENT_COST * pop) / 1000)}`, up: fx.cost < 0 });
   if (!chips.length && !fx.followUp && !fx.special) return <div className="chips"><span className="chip">No effect</span></div>;
   return (
     <div className="chips">

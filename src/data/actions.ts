@@ -10,7 +10,7 @@ export const ACTIONS: ActionDef[] = [
   { id: 'office-hours', name: 'Office hours', line: 'Hear out the people of your district.', days: 1, energy: 8, pc: 0, funds: 0, seat: 'council', group: 'Your district' },
   { id: 'canvass', name: 'District canvass', line: 'Five days of knocking on doors across your district.', days: 5, energy: 30, pc: 0, funds: 0, seat: 'council', group: 'Your district' },
   { id: 'sponsor', name: 'Sponsor a change', line: 'Write a policy change and put it before the council.', days: 10, energy: 15, pc: 25, funds: 0, seat: 'council', group: 'Council' },
-  { id: 'declare', name: 'Run for mayor', line: 'File to run this November. You keep your seat if you lose.', days: 1, energy: 5, pc: 10, funds: 0, seat: 'council', group: 'Yourself', special: 'declare' },
+  { id: 'declare', name: 'Run for higher office', line: 'File to run this November. You keep the job you have if you lose.', days: 1, energy: 5, pc: 10, funds: 0, seat: 'any', group: 'Yourself', special: 'declare' },
 
   { id: 'press-conf', name: 'Press conference', line: 'Set the story of the week from the podium.', days: 1, energy: 8, pc: 0, funds: 0, seat: 'mayor', group: 'The city' },
   { id: 'town-hall', name: 'Town hall', line: 'Three hours of questions in one district.', days: 1, energy: 12, pc: 0, funds: 0, seat: 'mayor', group: 'The city', target: 'district' },

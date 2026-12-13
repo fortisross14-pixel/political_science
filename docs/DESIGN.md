@@ -251,7 +251,7 @@ judged on approval, district by district, so the record is the campaign.
 | M1–M4 | Daily clock, council seat, campaigns, election night, a first mayor's office (Watertown) | Done; superseded by M5 |
 | **M5** | **The policy engine**: places and states as data (11 places), six groups, the linked model with housing and money, 34 dials, people and council support, council route / decree / sponsor, anger and removal, protests and recall, requests, both seats on the same engine | **Done** (§12) |
 | M6 | Appointees return on the new engine (department heads with competence, loyalty, scandals); more events per place; place-specific laws and landmark projects | Next |
-| M7 | State level: state dials, legislature, governor; cities and towns as constituencies | |
+| **M7** | **State level**: 32 state dials, a legislature that votes by seats, governor and state senator in all five states, a mayor's run for governor | **Done** (§13) |
 | M8 | National level: Congress, presidency, the 50 states | |
 | M9 | Legacy scoring, scenarios, art pass | |
 
@@ -302,3 +302,70 @@ the bottom opens a $200M hole and a fiscal emergency in seven months.
 - State and national levels are designed (§6) but not playable. States already act through
   aid and through laws that lock local dials.
 - Old saves don't load; the game starts a new career.
+
+---
+
+## 13. The state level, as built (December 2026)
+
+The same engine, one size up. A state is a place like any other (`src/world/statehouses.ts`),
+with its own dials, its own numbers, and regions instead of districts.
+
+**Regions and the legislature.** Each state has 5 to 7 regions (New York: the city, Long
+Island, the Hudson Valley, the Capital Region, Central and Western New York, the North
+Country). Each sends a **delegation** with a number of seats (New York 63, Georgia 56,
+Washington 49, Ohio 33, Vermont 30) and its own political tilt. Votes are counted in seats: a
+majority passes, two-thirds overrides a veto or removes a governor. Our eleven towns sit inside
+their regions, and their **mayors bring requests** to the governor.
+
+**32 state dials in 11 areas:**
+
+| Area | Dials |
+| --- | --- |
+| Taxes | Income tax (7 levels, none to 10%) · who pays it (flat, graduated, millionaires' surcharge) · state sales tax · corporate tax |
+| Crime & justice | State police & prisons funding · sentencing · gun laws |
+| Health | Hospitals funding · Medicaid (minimum, expanded, public option) · abortion law |
+| Work & welfare | Welfare funding · minimum wage (federal to $18) · unions |
+| Housing | State housing law (leave it to towns → override local zoning) · rent control law · housing funding |
+| Education | School aid · public universities · school choice |
+| Parks & land | State parks funding |
+| Transportation | Highways · transit aid · gas tax |
+| Economy | Regulation · business incentives · cannabis · gambling |
+| Energy & climate | Energy policy (drill and burn → carbon-free by 2040) |
+| Government | Aid to cities and towns · voting rules · open government · immigration stance |
+
+**What is new in the model.** An **income tax**: it is the largest source of money in most
+states (half of New York's revenue), it falls hardest on the affluent and on business, and
+each point costs the economy 1.2 points and slows the number of people moving in. State
+budgets are far bigger and are mostly health and school aid. **Washington's constitution bars
+an income tax**, so that state lives on a 7% sales tax; other constitutions can lock dials the
+same way.
+
+**The seats.** State senator (one seat in your region's delegation; you vote, sponsor, trade)
+and governor (propose, decree, sign or veto; censure and impeachment by the legislature;
+recall by the people). Both can be chosen at the start.
+
+**The ladder.** Legislators' and executives' elections alternate, so running for the next
+office never costs you the one you hold:
+
+| You are | Your own election | The next office | Its election |
+| --- | --- | --- | --- |
+| Council member | 2030 | Mayor of your town | 2028 |
+| Mayor | 2028 | Governor of your state | 2030 |
+| State senator | 2028 | Governor | 2030 |
+| Governor | 2030 | (President: M8) | |
+
+A mayor's campaign for governor is statewide: you are known in your home region and almost
+nowhere else, your approval as mayor travels with you, and the sitting governor may or may not
+run again. Winning moves you to the state on 1 January.
+
+**Events.** 12 for governors (blizzards, hurricanes and fire seasons by state, a chip maker
+shopping for subsidies, rural hospitals closing, a teachers' strike, a town asking for a
+bailout, a prison riot, a windfall) and 5 for legislators. The treasury cost of event choices
+is scaled by one number (`EVENT_COST` in `src/data/events.ts`).
+
+**Measured** (hands-off governors, 3.6 years): approval 58–62% in every state; New York's home
+prices drift from 140 to 138 as people leave, Georgia's rise from 105 to 114.
+
+**Not yet:** a state's dials don't change what its towns may do while you play (state law
+locks are fixed at the start); only one chamber is modelled; department heads and a budget
+season are still to come at every level.

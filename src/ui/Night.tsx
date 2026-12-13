@@ -1,7 +1,7 @@
 // Election night: districts report in waves, the needle swings, and you spend your volunteer teams.
 import { useEffect, useRef, useState } from 'react';
 import { counted, districtCalled, districtName, nightAdvance, nightMobilize, nightTotals, shownShares } from '../engine/campaign';
-import { placeOf } from '../engine/core';
+import { placeDef } from '../world/places';
 import type { GameState } from '../engine/types';
 import { play } from './audio';
 import type { Update } from './Game';
@@ -15,7 +15,7 @@ export function NightModal({ state, update }: { state: GameState; update: Update
   const calledRef = useRef<Set<string>>(new Set());
   const night = state.night!;
   const race = state.race!;
-  const place = placeOf(state);
+  const place = placeDef(race.placeId);
   const { reported, current, needle } = nightTotals(state);
   const clock = 20 * 60 + night.step * 30;
   const hour = Math.floor(clock / 60) % 24;
@@ -66,7 +66,7 @@ export function NightModal({ state, update }: { state: GameState; update: Update
       <div className="modal night pop-in" role="dialog" aria-modal="true">
         <div className="night-head">
           <div>
-            <div className="eyebrow">Election night · {race.office === 'mayor' ? `${place.title} of ${place.name}` : 'Council seat'}</div>
+            <div className="eyebrow">Election night · {race.office === 'mayor' ? `${place.title} of ${place.name}` : 'Your seat'}</div>
             <h2 className="night-clock">{time}</h2>
             <div className="muted">{Math.round(reported * 100)}% reported</div>
           </div>

@@ -18,6 +18,10 @@ people and on the council, and what it should do. Send it to the council, or dec
 take the consequences: censure, removal, protests, recall. Play as a council member (voting on
 every change, then running for the top job) or start as mayor.
 
+**M7 adds the state level:** all five states are playable as state senator or governor, with
+32 state dials (income tax, Medicaid, school aid, housing law, energy...), a legislature that
+votes by seats, and a ladder from mayor to governor.
+
 Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
 
 ## Development

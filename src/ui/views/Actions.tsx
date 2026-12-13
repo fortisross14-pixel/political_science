@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ACTIONS, actionDef } from '../../data/actions';
 import { formatDay } from '../../engine/calendar';
-import { canDeclare } from '../../engine/campaign';
+import { canDeclare, districtName } from '../../engine/campaign';
 import { districtApproval, placeOf } from '../../engine/core';
 import { actionError, cancelAction, pendingProposals, proposalTitle, scheduleAction } from '../../engine/sim';
 import type { ActionDef, GameState } from '../../engine/types';
@@ -47,7 +47,7 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
           <select value={districtId} onChange={(e) => setDistrictId(e.target.value)} aria-label="District">
             {districts.map((id) => (
               <option key={id} value={id}>
-                {place.districts.find((d) => d.id === id)!.name} · {state.race ? `known ${Math.round(state.opinion[id]!.rec * 100)}%` : `approval ${districtApproval(state, id).toFixed(0)}%`}
+                {districtName(state, id)} · {state.race ? `known ${Math.round(state.opinion[id]!.rec * 100)}%` : `approval ${districtApproval(state, id).toFixed(0)}%`}
               </option>
             ))}
           </select>

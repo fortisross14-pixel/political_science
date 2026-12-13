@@ -1,4 +1,5 @@
 // Five states and eleven places. States are real; towns, cities and people are fictional.
+import { STATE_PLACES } from './statehouses';
 import type { DistrictDef, GroupId, IndicatorId, PlaceDef, StateDef } from './types';
 
 export const STATES: StateDef[] = [
@@ -280,8 +281,16 @@ export const PLACES: PlaceDef[] = [
 ];
 
 export const placeDef = (id: string): PlaceDef => {
-  const p = PLACES.find((x) => x.id === id);
+  const p = PLACES.find((x) => x.id === id) ?? STATE_PLACES.find((x) => x.id === id);
   if (!p) throw new Error(`Unknown place ${id}`);
   return p;
 };
 export const stateDef = (id: string): StateDef => STATES.find((s) => s.id === id)!;
+/** The state as a place you can govern. */
+export const statePlace = (stateId: string): PlaceDef => STATE_PLACES.find((x) => x.state === stateId)!;
+export const isState = (p: PlaceDef) => p.level === 'state';
+/** Words that differ between a town and a state. */
+export const bodyName = (p: PlaceDef) => (isState(p) ? 'legislature' : 'council');
+export const memberTitle = (p: PlaceDef) => (isState(p) ? 'Senator' : 'Council Member');
+export const unitName = (p: PlaceDef) => (isState(p) ? 'region' : 'district');
+export const hallName = (p: PlaceDef) => (isState(p) ? 'the Capitol' : 'City Hall');
