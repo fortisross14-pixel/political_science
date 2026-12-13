@@ -792,3 +792,63 @@ other towns of the state (section 17). No headline numbers.
 Open: a mayor who hands out giveaways now survives more often than before, because each
 initiative step is small; and a careful governor or president is never beaten by these bots.
 
+
+## 20. Balance pass: winnable, not easy (December 2026)
+
+Measured with bots over 12 to 24 first terms for each row (several places and seeds).
+
+### What was wrong
+
+Careful play could not lose above town level: careful governors and presidents were
+re-elected 100% of the time, senators who voted with their state 100%, council members 94%.
+Giveaway mayors won 79%. Running for president from a governor's mansion worked 65% of the time.
+
+### What changed
+
+- **The bar for incumbents.** A serious opponent now starts ahead of where your approval alone
+  would put you: a little in a town, more across a state, most for a seat in Congress
+  (`CAMPAIGN.bar`).
+- **Bigger arenas are harder to move.** Votes follow opinion less sharply in a statewide race
+  or a Senate race than in a town (`CAMPAIGN.temperature`), so approval and campaigning each
+  buy less there.
+- **Presidents.** A sitting president starts each state further behind (`ecFatigue` 0.02 to
+  0.10), and the whole country can swing by a few points on election night beyond what the
+  polls showed (`swing`). The odds shown during the race include that uncertainty.
+- **Running for president** from outside: the other party's head start went from 0.06 to 0.12.
+- **Challengers for a seat vary more** in a state legislature or in Congress: now and then a
+  star makes a real race of it (`seatSwing`).
+- **Governors with no record** lose up to 2.5 points with a group (was 4).
+- The giveaway bot now picks the biggest popular giveaway, as it was meant to; it had been
+  picking cheap ones, which is simply sensible play.
+
+### Where it stands
+
+Share of first terms that end in re-election:
+
+| | Does nothing | Campaigns only | Careful and campaigns | Giveaways |
+|---|---|---|---|---|
+| Mayor | 50% | 71% | 79% | 8% |
+| Governor | 10% | 55% | 80% | 0% |
+| President | 0% | 5% | 70% | 0% |
+
+| | Votes with home | Votes at random | Never votes |
+|---|---|---|---|
+| Council member | 89% | 39% | 11% |
+| State senator | 80% | 27% | 0% |
+| U.S. senator | 83% | 8% | 0% |
+
+Moving up, with a good record and a full campaign: council member to mayor 58%, mayor to
+governor 50%, governor to president 50%.
+
+A careful mayor with an ordinary character sheet (two strong skills, the rest weak) and a
+staff wins 75%; the same as governor 90%, as president 80%.
+
+### Reading it
+
+- A town can still be left alone half the time. Higher up, governing is what wins: campaigning
+  alone is a coin toss for a governor and hopeless for a president.
+- Careful play wins about four times in five at every level, never always.
+- Each step up the ladder is close to even, so a career to the White House takes luck or
+  more than one try.
+
+`src/engine/balance.test.ts` guards these with wide bands (18 tests).

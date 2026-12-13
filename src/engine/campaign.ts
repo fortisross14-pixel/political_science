@@ -12,9 +12,19 @@ import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 
 export const CAMPAIGN = {
-  undecided: 0.45, temperature: 0.5, ecPersonal: 0.24, ecParty: 0.35, ecFatigue: 0.02,
+  undecided: 0.45, ecPersonal: 0.24, ecParty: 0.35,
+  /** How sharply votes follow what people think of the candidates: lower is sharper. A whole state, or a Senate seat, is harder to move than a town. */
+  temperature: { local: 0.5, state: 0.8, nation: 0.8, ec: 0.5 },
+  /** A sitting president starts each state this far behind where approval alone would put them: the country wants a reason to say yes again. */
+  ecFatigue: 0.1,
   /** Running for president from outside the White House, the other side starts with this much of a head start. */
-  ecOpen: 0.06,
+  ecOpen: 0.12,
+  /** The bar an incumbent has to clear: a serious opponent starts this far ahead of where your approval alone would put you. By the size of the place, for a seat in the chamber and for the top job. */
+  bar: { seat: { local: 0.06, state: 0.13, nation: 0.26 }, top: { local: 0.12, state: 0.19, nation: 0 } },
+  /** How much a challenger for a seat varies from one election to the next: in a bigger arena, a star now and then makes a real race of it. */
+  seatSwing: { local: 0.12, state: 0.25, nation: 0.25 },
+  /** How far the whole country can swing on election night, beyond what any poll showed (the full width; about a third of it is one standard deviation). */
+  swing: 0.1,
   /** Below the presidency: what an incumbent's approval adds on top of what voters already think of them. With it, ten points of approval are worth about twelve points of the vote. */
   incumbent: 0.6,
   /** How much party fit counts in local and state races. */
@@ -74,11 +84,13 @@ function recFav(state: GameState, c: Candidate, id: string): [number, number] {
   return [rec, clamp(fav, -1, 1)];
 }
 
-function utility(state: GameState, c: Candidate, id: string, ec?: boolean): number {
+function utility(state: GameState, c: Candidate, id: string, race: Pick<Race, 'ec' | 'office' | 'placeId'>): number {
+  const ec = race.ec;
   const [rec, fav] = recFav(state, c, id);
   const fit = 1 - Math.abs(c.lean - districtLean(state, id)) / 1.2;
   let u = 1.6 * fav * rec + 0.6 * rec + (ec ? 0.4 : CAMPAIGN.localFit) * fit;
   if (c.incumbent) u += c.player ? (ec ? 3 : CAMPAIGN.incumbent) * (districtApproval(state, id) / 100 - 0.5) : 0.3;
+  if (c.incumbent && c.player && !ec) u -= CAMPAIGN.bar[race.office === 'council' ? 'seat' : 'top'][tierOf(placeDef(race.placeId))];
   return u;
 }
 
@@ -97,7 +109,7 @@ const fieldQuality = (rng: Rng) => (rng.next() * 2 - 1) * CAMPAIGN.field;
 const fieldNote = (q: number) => (q > 0.45 ? ' A strong candidate this year.' : q < -0.45 ? ' Not well known.' : '');
 
 export function districtIntention(state: GameState, race: Race, id: string) {
-  let us = race.candidates.map((c) => utility(state, c, id, race.ec));
+  let us = race.candidates.map((c) => utility(state, c, id, race));
   if (race.ec) {
     // A presidential race is half decided before it starts: the state's party first, the candidates second.
     const lean = districtLean(state, id);
@@ -109,7 +121,8 @@ export function districtIntention(state: GameState, race: Race, id: string) {
   }
   const all = [...us, CAMPAIGN.undecided];
   const max = Math.max(...all);
-  const ex = all.map((u) => Math.exp((u - max) / CAMPAIGN.temperature));
+  const temp = CAMPAIGN.temperature[race.ec ? 'ec' : tierOf(placeDef(race.placeId))];
+  const ex = all.map((u) => Math.exp((u - max) / temp));
   const sum = ex.reduce((a, b) => a + b, 0);
   return { shares: ex.slice(0, -1).map((e) => e / sum), undecided: ex[ex.length - 1]! / sum };
 }
@@ -136,20 +149,31 @@ function normCdf(z: number) {
 /** Electoral votes if every state went to whoever leads it now, and your chance of a majority. */
 export function electoral(state: GameState, race: Race, sd = 0.05) {
   const ev = race.candidates.map(() => 0);
-  let exp = 0;
-  let variance = 0;
+  const rows: { votes: number; margin: number }[] = [];
   let total = 0;
   for (const id of race.districts) {
     const d = decided(districtIntention(state, race, id).shares);
     const votes = evOf(state, id);
     ev[d.indexOf(Math.max(...d))]! += votes;
     total += votes;
-    const p = normCdf((d[0]! - Math.max(...d.slice(1))) / sd);
-    exp += votes * p;
-    variance += votes * votes * p * (1 - p);
+    rows.push({ votes, margin: d[0]! - Math.max(...d.slice(1)) });
   }
   const need = Math.floor(total / 2) + 1;
-  return { ev, need, total, chance: clamp(normCdf((exp - need + 0.5) / Math.sqrt(variance + 25)), 0.01, 0.99) };
+  // The states move together: weigh the count over how far the whole country might swing on the night.
+  const SWINGS = [-0.4, -0.25, -0.1, 0, 0.1, 0.25, 0.4];
+  const WEIGHTS = [0.06, 0.14, 0.2, 0.2, 0.2, 0.14, 0.06];
+  let chance = 0;
+  SWINGS.forEach((k, i) => {
+    let exp = 0;
+    let variance = 0;
+    for (const r of rows) {
+      const p = normCdf((r.margin + k * CAMPAIGN.swing) / sd);
+      exp += r.votes * p;
+      variance += r.votes * r.votes * p * (1 - p);
+    }
+    chance += WEIGHTS[i]! * normCdf((exp - need + 0.5) / Math.sqrt(variance + 25));
+  });
+  return { ev, need, total, chance: clamp(chance, 0.01, 0.99) };
 }
 
 export function winChance(state: GameState, race: Race): number {
@@ -261,7 +285,7 @@ export function startCouncilRace(state: GameState, rng: Rng) {
   const p = placeOf(state);
   const party: Party = state.player.party === 'R' ? 'D' : 'R';
   const q = fieldQuality(rng);
-  const c = opponent(p, 'challenger', pick(rng, CHALLENGERS), party, `Challenging you in ${districtName(state, state.player.districtId)}.${fieldNote(q)}`, 6000, 0.62 + 0.12 * q, 0.12 + 0.12 * q);
+  const c = opponent(p, 'challenger', pick(rng, CHALLENGERS), party, `Challenging you in ${districtName(state, state.player.districtId)}.${fieldNote(q)}`, 6000, 0.62 + 0.12 * q, 0.12 + CAMPAIGN.seatSwing[tierOf(p)] * q);
   startRace(state, rng, { office: 'council', placeId: p.id, districts: [state.player.districtId], electionDay: state.term.electionDay, candidates: [playerCandidate(state, true), c] },
     `${c.name} is running against you`, `Your seat is up on ${formatDay(state.term.electionDay, false)}.`);
 }
@@ -451,7 +475,8 @@ export function chooseDebate(prev: GameState, index: number): GameState {
 
 export function startNight(state: GameState, rng: Rng) {
   const race = state.race!;
-  const common = race.candidates.map(() => (rng.next() - 0.5) * 0.03);
+  // A national race can swing as a whole, past what any poll showed.
+  const common = race.candidates.map((_, c) => (rng.next() - 0.5) * (race.ec ? (c === 0 ? CAMPAIGN.swing : 0) : 0.03));
   const districts: NightDistrict[] = race.districts.map((id, k) => {
     const dec = decided(districtIntention(state, race, id).shares).map((x, c) => Math.max(0.01, x + common[c]! + (rng.next() - 0.5) * 0.05));
     return {

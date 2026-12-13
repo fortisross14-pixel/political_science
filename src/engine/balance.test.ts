@@ -34,6 +34,7 @@ function term(placeId: string, bot: Bot, seed: number) {
     score: sc.score,
     censured: t.censured,
     fiscal: t.events['fiscal']?.length ?? 0,
+    share: s.career.history[0]?.share ?? 0,
   };
 }
 const terms = (ids: string[], bot: Bot, seeds: number[]) => ids.flatMap((id) => seeds.map((seed) => term(id, bot, seed)));
@@ -110,7 +111,8 @@ describe('approval and the vote', () => {
       };
       // Loses, even where the state leans the incumbent's way.
       expect(at(40), id).toBeLessThan(0.5);
-      expect(at(60), id).toBeGreaterThan(0.52);
+      // Ahead at 60%, though across a whole state not by much before the campaign: a serious opponent is in the race.
+      expect(at(60), id).toBeGreaterThan(id.startsWith('state') ? 0.5 : 0.52);
       expect(at(60), id).toBeLessThan(0.76);
       expect(at(60) - at(40), id).toBeGreaterThan(0.1);
       expect(at(60) - at(40), id).toBeLessThan(0.42);
@@ -125,7 +127,9 @@ describe('ways to govern', () => {
 
   it('doing nothing is a coin toss overall; steady, careful government is usually re-elected', () => {
     expect(rate(idle)).toBeGreaterThan(0.25);
-    expect(rate(idle)).toBeLessThan(0.85);
+    expect(rate(idle)).toBeLessThan(0.75);
+    // Winnable, and never a sure thing.
+    expect(rate(sensible)).toBeLessThan(0.97);
     expect(avg(idle.map((r) => r.approval))).toBeGreaterThan(44);
     expect(avg(idle.map((r) => r.approval))).toBeLessThan(64);
     expect(rate(sensible)).toBeGreaterThan(0.65);
@@ -150,6 +154,23 @@ describe('ways to govern', () => {
     expect(avg(pop.map((r) => r.fiscal))).toBeGreaterThanOrEqual(1);
     expect(rate(pop)).toBeLessThanOrEqual(0.5);
     expect(avg(pop.map((r) => r.score))).toBeLessThan(50);
+  });
+
+  it('higher office is harder: careful work usually wins it, doing nothing rarely does', () => {
+    const states = ['state-NY', 'state-OH', 'state-GA'];
+    const govIdle = terms(states, BOTS.idle, [3, 8]);
+    const govCareful = terms(states, BOTS.sensible, [3, 8]);
+    expect(rate(govCareful)).toBeGreaterThanOrEqual(0.5);
+    expect(rate(govIdle)).toBeLessThanOrEqual(0.5);
+    expect(rate(govCareful)).toBeGreaterThan(rate(govIdle));
+    const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const presIdle = terms(['usa'], BOTS.idle, seeds);
+    const presCareful = terms(['usa'], BOTS.sensible, seeds);
+    expect(rate(presIdle)).toBeLessThanOrEqual(0.2);
+    expect(rate(presCareful)).toBeGreaterThanOrEqual(0.4);
+    // A careful president is favored, not safe: the country can swing on the night.
+    expect(avg(presCareful.map((r) => r.share))).toBeLessThan(0.56);
+    expect(avg(presCareful.map((r) => r.share))).toBeGreaterThan(0.49);
   });
 
   it('history grades an idle term about C and a careful one higher', () => {

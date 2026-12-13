@@ -188,8 +188,9 @@ export const sensiblePlay: Play = (s) => {
 export const populistPlay: Play = (s) => {
   if (s.seat !== 'mayor' || s.stats.pc < 15 || s.day - lastOwn(s) < 20) return undefined;
   // Tax cuts and new spending only: the best-liked giveaway on offer, through the legislature if it will, by decree if not.
-  const m = ratedMoves(s).filter((x) => x.dBalance < 0).sort((a, b) => b.people - a.people)[0];
-  if (!m || m.people < 0.35) return undefined;
+  // Of the giveaways most people like, the biggest: a careful pick of cheap favors is not what this bot is for.
+  const m = ratedMoves(s).filter((x) => x.dBalance < 0 && x.people >= 0.5).sort((a, b) => a.dBalance - b.dBalance)[0];
+  if (!m) return undefined;
   return m.passes ? propose(s, m.leverId, m.to) : s.stats.pc >= 30 ? decree(s, m.leverId, m.to) : undefined;
 };
 

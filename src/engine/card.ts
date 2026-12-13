@@ -143,7 +143,7 @@ export function refreshCard(state: GameState) {
   // president is already judged hard on the nation's numbers.
   const tier = placeDef(state.placeId).level;
   const years = state.career.base ? (state.day - state.career.base.day) / 365 : 0;
-  const expected = state.seat === 'mayor' && tier === 'state' ? 4 * clamp((years - 1) / 2, 0, 1) : 0;
+  const expected = state.seat === 'mayor' && tier === 'state' ? 2.5 * clamp((years - 1) / 2, 0, 1) : 0;
   for (const g of GROUP_IDS) {
     const cares = AREAS.map((a) => areaCare(a, g));
     const total = cares.reduce((x, y) => x + y, 0) || 1;
