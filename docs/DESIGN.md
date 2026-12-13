@@ -426,7 +426,7 @@ game: you take the oath on 1 January.
 - *Team.* Heads have competence (1–5), loyalty and a hidden scandal risk. Candidates show only a
   range of stars. Scandals and resignations arrive as events; appointing costs 10 capital.
 - *Approval* is tracked in every ward from how the city is doing (weighted by what each ward
-  cares about), taxes, the reserve, your record and integrity. It feeds re-election in 2031.
+  cares about), taxes, the reserve, your record and integrity. It feeds re-election in November 2032.
 - *15 mayor events* (main breaks, record snow, state aid cuts, a police incident, union talks,
   a riverfront developer, a credit review, an employer shopping for a site, and more).
 - Measured over a term (6 seeds each): a steady mayor (funds departments, hires well, proposes
