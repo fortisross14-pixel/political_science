@@ -58,6 +58,16 @@ export interface Message {
   body?: string;
   kind: 'info' | 'vote' | 'event' | 'action' | 'summary' | 'result' | 'request';
   read: boolean;
+  /** What changed because of this, shown as before → after rows. */
+  impact?: Impact[];
+}
+
+/** One measurable consequence of something you did. */
+export interface Impact {
+  label: string;
+  before?: string;
+  after: string;
+  tone: 'up' | 'down' | 'flat';
 }
 
 export interface ActionDef {
