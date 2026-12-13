@@ -3,7 +3,7 @@ import { formatDay } from '../../engine/calendar';
 import type { GameState } from '../../engine/types';
 import type { Update } from '../Game';
 
-const KIND: Record<string, string> = { info: 'Note', vote: 'Bill', event: 'Decision', action: 'Done', summary: 'Weekly', result: 'Result' };
+const KIND: Record<string, string> = { info: 'Note', vote: 'Council', event: 'Decision', action: 'Done', summary: 'Weekly', result: 'Result', request: 'Request' };
 
 export function InboxView({ state, update }: { state: GameState; update: Update }) {
   const [sel, setSel] = useState<number | undefined>();

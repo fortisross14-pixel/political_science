@@ -1,165 +1,189 @@
 import { describe, expect, it } from 'vitest';
-import { electionDay, formatDay, isMeetingDay, nextMeeting } from './calendar';
-import {
-  castVotes,
-  chooseEventOption,
-  continueSim,
-  newGame,
-  scheduleAction,
-  wardView,
-  whipCount,
-} from './sim';
+import { PLACES, placeDef } from '../world/places';
+import { GROUP_IDS, INDICATOR_IDS } from '../world/groups';
+import { newCity, shares, tickCity } from '../world/model';
+import { councilForecast, support } from '../world/politics';
 import { answerOpening, chooseDebate, nightAdvance } from './campaign';
+import { formatDay, nextMeeting } from './calendar';
+import { castVotes, chooseEventOption, continueSim, decree, dismissNotice, districtView, newGame, propose, scheduleAction, signOrVeto, takeOffice } from './sim';
 import type { GameState, Vote } from './types';
 
-let runForMayor = false;
+type Play = (s: GameState) => GameState | undefined;
 
-/** A simple bot: votes with its ward, answers events with the first option, keeps busy. */
-function botStep(s: GameState): GameState {
-  if (s.pending?.kind === 'meeting') {
+/** Answers whatever is on screen sensibly, then lets `play` act, then runs the clock. */
+export function step(s: GameState, play?: Play, opts: { runForMayor?: boolean; sign?: 'popular' | 'all' } = {}): GameState {
+  const p = s.pending;
+  if (p?.kind === 'meeting') {
     const votes: Record<number, Vote> = {};
-    for (const uid of s.pending.billUids) {
-      const b = s.bills.find((x) => x.uid === uid)!;
-      votes[uid] = wardView(s, b.defId) >= 0 ? 'yes' : 'no';
+    for (const uid of p.uids) {
+      const pr = s.proposals.find((x) => x.uid === uid)!;
+      votes[uid] = districtView(s, pr.leverId, pr.to) >= 0 ? 'yes' : 'no';
     }
     return castVotes(s, votes);
   }
-  if (s.pending?.kind === 'event') return chooseEventOption(s, 0);
-  if (s.pending?.kind === 'opening') return answerOpening(s, runForMayor);
-  if (s.pending?.kind === 'debate') return chooseDebate(s, 1);
-  if (s.pending?.kind === 'night') return nightAdvance(s);
-  if (!s.action) {
-    if (s.stats.energy < 40) return scheduleAction(s, 'rest');
-    if (s.race && s.race.office === 'mayor') {
-      const ward = s.race.wards[s.day % s.race.wards.length]!;
-      return continueSim(scheduleAction(s, s.day % 2 ? 'doors' : 'rally', { wardId: ward }));
-    }
-    return continueSim(scheduleAction(s, s.day % 3 === 0 ? 'canvass' : 'office-hours'));
+  if (p?.kind === 'sign') {
+    const pr = s.proposals.find((x) => x.uid === p.uid)!;
+    return signOrVeto(s, opts.sign === 'all' ? true : support(placeDef(s.placeId), s.city, pr.leverId, pr.to).people >= 0.5);
   }
+  if (p?.kind === 'event') return chooseEventOption(s, 0);
+  if (p?.kind === 'notice') return dismissNotice(s);
+  if (p?.kind === 'opening') return answerOpening(s, !!opts.runForMayor);
+  if (p?.kind === 'debate') return chooseDebate(s, 1);
+  if (p?.kind === 'night') return nightAdvance(s);
+  if (s.career.mayorElect) return takeOffice(s);
+  const acted = play?.(s);
+  if (acted && acted !== s) return acted;
   return continueSim(s);
 }
 
+export function run(s: GameState, until: (s: GameState) => boolean, play?: Play, opts?: Parameters<typeof step>[2]) {
+  for (let i = 0; i < 20000 && !s.gameOver && !until(s); i++) s = step(s, play, opts);
+  return s;
+}
+
+const mayorOf = (placeId: string, seed = 1) => newGame({ name: 'Bot', party: 'D', placeId, districtId: placeDef(placeId).districts[0]!.id, seat: 'mayor', seed });
+const years = (n: number) => (s: GameState) => s.day >= 365 * n;
+
 describe('calendar', () => {
-  it('starts on Fri 1 Jan 2027 and meets on 1st/3rd Mondays', () => {
+  it('starts on Fri 1 Jan 2027; council meets on the 1st and 3rd Monday', () => {
     expect(formatDay(0)).toBe('Fri 1 Jan 2027');
     expect(formatDay(nextMeeting(-1))).toBe('Mon 4 Jan 2027');
-    expect(formatDay(nextMeeting(3))).toBe('Mon 18 Jan 2027');
-    expect(isMeetingDay(3)).toBe(true);
-    expect(formatDay(electionDay(2030))).toBe('Tue 5 Nov 2030');
   });
 });
 
-describe('sim', () => {
-  it('stops at the first council meeting with a vote', () => {
-    let s = newGame('Alex', 'D', 'mill', 42);
-    for (let i = 0; i < 10 && s.pending?.kind !== 'meeting'; i++) {
-      s = s.pending?.kind === 'event' ? chooseEventOption(s, 0) : continueSim(s);
+describe('a mayor who mostly leaves things alone', () => {
+  it('does fine in places that work, and every place runs four years without breaking', () => {
+    const out: Record<string, string> = {};
+    for (const p of PLACES) {
+      const s = run(mayorOf(p.id), years(3.6));
+      for (const g of GROUP_IDS) expect(Number.isFinite(s.politics.approval[g])).toBe(true);
+      out[p.name] = `${s.stats.approval.toFixed(0)}%${s.gameOver ? ' OUT' : ''} anger ${s.politics.anger.toFixed(0)} laws ${s.proposals.filter((x) => x.status === 'passed').length} reserve ${((s.city.reserve / (p.pop * 2)) * 100).toFixed(0)}`;
+      if (p.difficulty === 1) {
+        expect(s.gameOver).toBeUndefined();
+        expect(s.stats.approval).toBeGreaterThan(50);
+      }
     }
-    expect(s.pending?.kind).toBe('meeting');
-    expect(s.day).toBeLessThanOrEqual(3);
+    console.log(out);
+  });
+});
+
+describe('the housing loop', () => {
+  const sim = (placeId: string, yrs: number, change: Record<string, number>) => {
+    const p = placeDef(placeId);
+    const c = newCity(p);
+    Object.assign(c.settings, change);
+    let x = 7;
+    const noise = () => ((x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296);
+    for (let d = 0; d < yrs * 365; d++) tickCity(p, c, noise);
+    return c;
+  };
+  it('a tax cut with no building pushes prices up and renters out; building brings prices down', () => {
+    const p = placeDef('port-sterling');
+    const base = sim(p.id, 5, {});
+    const freeze = sim(p.id, 5, { propertyTax: 0, zoning: 0 });
+    const build = sim(p.id, 5, { zoning: 4 });
+    expect(freeze.price).toBeGreaterThan(base.price + 15);
+    expect(build.price).toBeLessThan(base.price - 25);
+    expect(freeze.mood.young).toBeLessThan(base.mood.young - 5);
+    expect(freeze.mood.affluent).toBeGreaterThan(base.mood.affluent);
+    expect(build.mood.young).toBeGreaterThan(base.mood.young + 10);
+    expect(shares(p, freeze).workers).toBeLessThan(shares(p, build).workers);
+    expect(build.pop).toBeGreaterThan(freeze.pop);
   });
 
-  it('gives a whip count for every colleague', () => {
-    const s = newGame('Alex', 'D', 'mill', 1);
-    const w = whipCount(s, s.bills[0]!);
-    expect(w.rows).toHaveLength(6);
-    expect(w.expectedYes).toBeGreaterThan(0);
+  it('a town that works stays in balance when left alone', () => {
+    const p = placeDef('maple-hollow');
+    const c = sim(p.id, 4, {});
+    for (const i of INDICATOR_IDS) expect(Math.abs(c.ind[i] - p.ind[i])).toBeLessThan(4);
+    expect(Math.abs(c.price - p.price)).toBeLessThan(6);
+  });
+
+  it('slashing the property tax by decree empties the reserve', () => {
+    const s = run(decree(mayorOf('port-sterling'), 'propertyTax', 0), (st) => st.inbox.some((m) => m.title === 'Fiscal emergency') || st.day > 900);
+    expect(s.inbox.some((m) => m.title === 'Fiscal emergency')).toBe(true);
+  });
+});
+
+describe('support', () => {
+  it('retirees hate a property tax rise; renters like rent stabilization; the council follows its districts', () => {
+    const s = mayorOf('ashford-heights');
+    const p = placeDef(s.placeId);
+    const up = support(p, s.city, 'propertyTax', s.city.settings.propertyTax! + 1);
+    expect(up.byGroup.seniors).toBeLessThan(0.3);
+    const rent = support(p, s.city, 'rent', 1);
+    expect(rent.byGroup.young).toBeGreaterThan(0.7);
+    expect(rent.byGroup.business).toBeLessThan(0.3);
+    const f = councilForecast(s, { leverId: 'propertyTax', to: s.city.settings.propertyTax! + 1, sponsor: 'player' });
+    expect(f.expectedYes).toBeLessThan(2.5);
+  });
+});
+
+describe('going around the council', () => {
+  it('a mayor who rules by decree is warned, censured and removed', () => {
+    let s = mayorOf('maple-hollow', 3);
+    let seen = { warned: false, censured: false };
+    const tyrant: Play = (st) => {
+      if (st.stats.pc < 15) return undefined;
+      // Decree whatever the council likes least.
+      const moves = ['propertyTax', 'police', 'zoning', 'schools', 'parks', 'roads', 'businessTax', 'salesTax'].flatMap((id) => {
+        const cur = st.city.settings[id]!;
+        return [cur - 1, cur + 1].filter((to) => to >= 0 && to <= 4).map((to) => ({ id, to, yes: councilForecast(st, { leverId: id, to, sponsor: 'player' }).expectedYes }));
+      }).sort((a, b) => a.yes - b.yes);
+      return decree(st, moves[0]!.id, moves[0]!.to);
+    };
+    s = run(s, (st) => { seen = { warned: seen.warned || st.politics.warned, censured: seen.censured || st.politics.censured }; return st.day > 365 * 3; }, tyrant);
+    expect(seen.warned).toBe(true);
+    expect(seen.censured).toBe(true);
+    expect(s.gameOver).toMatch(/removed|recalled/i);
+  });
+
+  it('working with the council keeps the peace', () => {
+    let s = mayorOf('maple-hollow', 3);
+    const careful: Play = (st) => {
+      if (st.stats.pc < 20 || st.proposals.some((p) => p.status === 'pending')) return undefined;
+      const r = st.politics.requests.find((x) => councilForecast(st, { leverId: x.leverId, to: x.to, sponsor: 'player' }).expectedYes >= 3 && support(placeDef(st.placeId), st.city, x.leverId, x.to).people > 0.5);
+      return r ? propose(st, r.leverId, r.to) : undefined;
+    };
+    s = run(s, years(3.6), careful);
+    expect(s.gameOver).toBeUndefined();
+    expect(s.politics.anger).toBeLessThan(20);
+    expect(s.stats.approval).toBeGreaterThan(52);
+  });
+});
+
+describe('governing against the people', () => {
+  it('a mayor who taxes hard and guts services is recalled or thrown out', () => {
+    let s = mayorOf('ashford-heights', 5);
+    const targets: [string, number][] = [['propertyTax', 6], ['salesTax', 4], ['police', 0], ['schools', 0], ['roads', 0], ['parks', 0], ['health', 0], ['fees', 2]];
+    const cruel: Play = (st) => {
+      if (st.stats.pc < 15) return undefined;
+      const t = targets.find(([id, to]) => st.city.settings[id] !== to);
+      if (!t) return undefined;
+      const cur = st.city.settings[t[0]]!;
+      return decree(st, t[0], cur + Math.sign(t[1] - cur));
+    };
+    s = run(s, years(3.8), cruel);
+    expect(s.gameOver).toBeDefined();
+  });
+});
+
+describe('the council seat', () => {
+  it('plays a full term in every place and can win the mayoralty', () => {
+    for (const p of PLACES.filter((_, i) => i % 3 === 0)) {
+      let s = newGame({ name: 'Bot', party: 'D', placeId: p.id, districtId: p.districts[1]!.id, seat: 'council', seed: 11 });
+      const busy: Play = (st) => (st.action ? undefined : scheduleAction(st, st.stats.energy < 40 ? 'rest' : st.race ? 'doors' : st.day % 2 ? 'office-hours' : 'press', { districtId: st.race?.districts[st.day % (st.race?.districts.length ?? 1)] }));
+      s = run(s, (st) => st.seat === 'mayor' || st.day > 365 * 2.2, busy, { runForMayor: true });
+      expect(s.career.history.some((h) => h.office === 'mayor')).toBe(true);
+      expect(s.proposals.some((x) => x.playerVote)).toBe(true);
+      if (s.seat === 'mayor') expect(s.members).toHaveLength(p.districts.length);
+    }
   });
 
   it('is deterministic for a seed', () => {
-    const run = () => {
-      let s = newGame('A', 'R', 'drum', 7);
-      for (let i = 0; i < 60; i++) s = botStep(s);
-      return [s.day, s.stats.approval, s.laws.length];
+    const go = () => {
+      const s = run(newGame({ name: 'A', party: 'R', placeId: 'oakmont', districtId: 'riverside', seat: 'council', seed: 7 }), (st) => st.day > 200);
+      return [s.day, s.stats.approval, s.city.price];
     };
-    expect(run()).toEqual(run());
-  });
-
-  it('a bot plays a full term to Election Day without breaking', () => {
-    let s = newGame('Bot', 'D', 'downtown', 99);
-    let guard = 0;
-    while (s.term.number === 1 && !s.gameOver && guard++ < 5000) s = botStep(s);
-    expect(guard).toBeLessThan(5000);
-    expect(s.day).toBeGreaterThanOrEqual(electionDay(2030));
-    expect(s.laws.length).toBeGreaterThan(2);
-    expect(Number.isFinite(s.stats.approval)).toBe(true);
-  });
-
-  it('a drafted bill is introduced and voted on', () => {
-    let s = newGame('Alex', 'D', 'mill', 3);
-    s = scheduleAction(s, 'draft', { ideaId: 'ward-streetlights' });
-    let guard = 0;
-    while (!s.bills.some((b) => b.sponsor === 'player' && b.status !== 'committee') && guard++ < 300) s = botStep(s);
-    const mine = s.bills.find((b) => b.sponsor === 'player')!;
-    expect(mine.playerVote).toBe('yes');
-  });
-});
-
-describe('budget season', () => {
-  it('opens in April, takes project asks and is voted in June', () => {
-    let s = newGame('Alex', 'D', 'mill', 11);
-    let sawBudget = false;
-    let asked = false;
-    let guard = 0;
-    while (ymdMonth(s.day) < 6 && guard++ < 400) {
-      if (s.budget && !asked && !s.pending) {
-        sawBudget = true;
-        s = scheduleAction(s, 'budget-ask', { projectId: 'repave' });
-        asked = true;
-      }
-      s = botStep(s);
-    }
-    expect(sawBudget).toBe(true);
-    const budget = s.bills.find((b) => b.defId === 'city-budget')!;
-    expect(budget.status).not.toBe('committee');
-    expect(s.budget).toBeUndefined();
-  });
-});
-
-describe('vote deals', () => {
-  it('a colleague who owes you votes yes; breaking your word costs integrity', () => {
-    let s = newGame('Alex', 'D', 'mill', 5);
-    const m = s.members[0]!;
-    s = { ...s, deals: { [m.id]: { iOwe: 1, theyOwe: 1 } } };
-    // Their bill comes up and you vote no.
-    s = { ...s, bills: [...s.bills.map((b) => ({ ...b, sponsor: b.uid === 1 ? m.id : b.sponsor }))] };
-    while (s.pending?.kind !== 'meeting') s = s.pending?.kind === 'event' ? chooseEventOption(s, 0) : continueSim(s);
-    const before = s.stats.integrity;
-    const relBefore = s.members[0]!.relationship;
-    s = castVotes(s, { 1: 'no' });
-    expect(s.stats.integrity).toBeLessThan(before);
-    expect(s.members[0]!.relationship).toBeLessThan(relBefore - 20);
-    expect(s.deals[m.id]!.iOwe).toBe(0);
-  });
-});
-
-function ymdMonth(day: number) {
-  return new Date(Date.UTC(2027, 0, 1 + day)).getUTCMonth();
-}
-
-describe('campaigns', () => {
-  it('runs the council re-election as a race with an election night', () => {
-    runForMayor = false;
-    let s = newGame('Bot', 'D', 'downtown', 21);
-    let sawNight = false;
-    for (let guard = 0; s.term.number === 1 && !s.gameOver && guard < 6000; guard++) {
-      if (s.pending?.kind === 'night') sawNight = true;
-      s = botStep(s);
-    }
-    expect(sawNight).toBe(true);
-    expect(s.career.history.some((h) => h.office === 'council')).toBe(true);
-  });
-
-  it('a mayoral run plays out in 2028 and either wins the chapter or keeps the seat', () => {
-    runForMayor = true;
-    let s = newGame('Bot', 'R', 'drum', 8);
-    let guard = 0;
-    while (!s.career.history.some((h) => h.office === 'mayor') && !s.gameOver && guard++ < 6000) s = botStep(s);
-    runForMayor = false;
-    const h = s.career.history.find((x) => x.office === 'mayor')!;
-    expect(h).toBeDefined();
-    expect(h.year).toBe(2028);
-    if (h.result === 'won') expect(s.career.chapterDone).toBe('Mayor of Watertown');
-    else expect(s.career.office).toBe('council');
+    expect(go()).toEqual(go());
   });
 });

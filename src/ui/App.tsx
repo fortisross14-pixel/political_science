@@ -10,13 +10,13 @@ import { Start } from './Start';
 
 /** The sound for whatever stopped the clock. */
 function stopSound(s: GameState) {
-  if (s.pending?.kind === 'meeting' || s.pending?.kind === 'election') play('gavel');
-  else if (s.pending?.kind === 'event') play('chime');
-  else if (s.stopReason?.startsWith('Ribbon')) play('pass');
+  const k = s.pending?.kind;
+  if (k === 'meeting' || k === 'night' || k === 'sign') play('gavel');
+  else if (k === 'event' || k === 'notice' || k === 'opening' || k === 'debate') play('chime');
   else play('click');
 }
 
-const stopped = (s: GameState) => !!s.pending || !!s.gameOver || (s.stopReason !== undefined && s.stopReason !== 'Paused');
+const stopped = (s: GameState) => !!s.pending || !!s.gameOver || !!s.career.mayorElect || (s.stopReason !== undefined && s.stopReason !== 'Paused');
 
 export function App() {
   const [state, setState] = useState<GameState | undefined>(() => loadGame());
@@ -50,7 +50,7 @@ export function App() {
 
   const toggleRun = useCallback(() => {
     const cur = stateRef.current;
-    if (!cur || cur.pending || cur.gameOver) return;
+    if (!cur || cur.pending || cur.gameOver || cur.career.mayorElect) return;
     if (running) {
       setRunning(false);
       update({ ...cur, stopReason: 'Paused' });

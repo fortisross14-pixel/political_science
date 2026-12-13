@@ -1,10 +1,9 @@
 # Political Science (working title)
 
-A political career game set in the United States. Start as a city council member, govern
-well and campaign well, and climb office by office: mayor, state legislature, Congress,
-governor, Senate, and finally the presidency. Every level is a real jurisdiction to run,
-with budgets, laws whose effects land months later, a legislature of blocs, appointees,
-scandals and events.
+A political career game set in the United States. Start as a council member, govern well and
+campaign well, and climb: mayor, then state office, governor and the presidency (the last
+three are designed, not built yet). Every place is a living system you steer with policy
+dials, answerable to its people and its council.
 
 Laptop only, one month per turn.
 
@@ -12,18 +11,12 @@ Laptop only, one month per turn.
 
 **Play:** https://fortisross14-pixel.github.io/political_science/
 
-Status: **M1**: the opening chapter's first slice. You're a Watertown council member; the
-clock runs day by day (Continue until the next event), you vote at council meetings, schedule
-actions, answer events, and face re-election in November 2030.
-
-M2 adds the live clock (watch the days pass, pause any time), vote deals with colleagues,
-the yearly city budget with projects for your ward, more events, sound and animation.
-
-M3 adds the first campaign: run for mayor in 2028 (or defend your seat in 2030) with
-rallies, ads, polls, a debate and a live election night.
-
-M4 adds the mayor's office: write the city budget, run five departments and their heads,
-sign or veto the council's bills, issue directives, and keep the books out of the red.
+Status: **M5, the policy engine.** Eleven places in five states (New York, Ohio, Georgia,
+Washington, Vermont), each a linked simulation of services, housing, money and six groups of
+people. You own 34 policy dials in 11 areas. Every change shows who supports it, among the
+people and on the council, and what it should do. Send it to the council, or decree it and
+take the consequences: censure, removal, protests, recall. Play as a council member (voting on
+every change, then running for the top job) or start as mayor.
 
 Game-dev agent skills used to build it live in [`.claude/skills/`](.claude/skills/README.md).
 

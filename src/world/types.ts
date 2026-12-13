@@ -1,0 +1,178 @@
+// The world model's types: groups, indicators, policy dials, places and the live city state.
+
+export type GroupId = 'workers' | 'middle' | 'affluent' | 'seniors' | 'young' | 'business';
+export type IndicatorId =
+  | 'economy' | 'safety' | 'health' | 'schools' | 'roads' | 'parks'
+  | 'transit' | 'environment' | 'safetyNet' | 'cohesion' | 'trust';
+export type FundId = 'police' | 'fire' | 'health' | 'social' | 'housing' | 'schools' | 'culture' | 'parks' | 'roads' | 'transit' | 'econ';
+export type AreaId = 'taxes' | 'safety' | 'health' | 'social' | 'housing' | 'education' | 'parks' | 'streets' | 'economy' | 'environment' | 'civic';
+export type Party = 'D' | 'R' | 'I';
+
+export interface GroupDef {
+  id: GroupId;
+  name: string;
+  short: string;
+  line: string;
+  /** -1 left .. +1 right on money; -1 progressive .. +1 conservative on social questions. */
+  econ: number;
+  soc: number;
+  /** Share that own their home. */
+  owner: number;
+  /** How much recent change bothers them. */
+  fatigue: number;
+  /** How hard a sales tax hits them. */
+  sales: number;
+  /** Partisan lean, for elections. */
+  lean: number;
+  care: Partial<Record<IndicatorId, number>>;
+}
+
+/** Structural inputs an option can set or add to. */
+export interface OptionSet {
+  taxProperty?: number;
+  taxSales?: number;
+  taxBusiness?: number;
+  build?: number;
+  rentCap?: number;
+  inclusion?: number;
+  /** Extra housing demand growth, % a year. */
+  demand?: number;
+  /** Direct shift of the homelessness level. */
+  homeless?: number;
+}
+
+export interface Option {
+  label: string;
+  /** One line: what choosing this does. */
+  note?: string;
+  set?: OptionSet;
+  /** Funding level (0.7..1.3) for a funding dial. */
+  fund?: number;
+  /** Direct shifts to indicator targets. */
+  ind?: Partial<Record<IndicatorId, number>>;
+  /** $ per resident per year. */
+  cost?: number;
+  rev?: number;
+  econ?: number;
+  soc?: number;
+  /** Lasting like or dislike, in mood points. `owners`/`renters` spread by home ownership. */
+  appeal?: Partial<Record<GroupId | 'owners' | 'renters', number>>;
+}
+
+export interface Lever {
+  id: string;
+  area: AreaId;
+  name: string;
+  line: string;
+  /** How the system reacts, for the detail panel. */
+  hint?: string;
+  kind: 'slider' | 'choice';
+  options: Option[];
+  fund?: FundId;
+  /** Taxes and budgets: the council's power of the purse. */
+  purse?: boolean;
+  def: number;
+}
+
+export interface Drivers {
+  taxProperty: number;
+  taxSales: number;
+  taxBusiness: number;
+  fund: Record<FundId, number>;
+  build: number;
+  rentCap: number;
+  inclusion: number;
+  demand: number;
+  homeless: number;
+  ind: Record<IndicatorId, number>;
+  cost: number;
+  rev: number;
+  appeal: Record<GroupId, number>;
+}
+
+export interface StateDef {
+  id: string;
+  name: string;
+  region: string;
+  line: string;
+  lean: number;
+  /** State aid, $ per resident per year. */
+  aid: number;
+  /** State law that limits local dials: highest/lowest allowed option. */
+  locks: Record<string, { max?: number; min?: number; why: string }>;
+}
+
+export interface DistrictDef {
+  id: string;
+  name: string;
+  /** Share of the place's population. */
+  weight: number;
+  /** Multipliers on the place's group shares. */
+  skew: Partial<Record<GroupId, number>>;
+  /** The council member who holds the seat (unless you do). */
+  member: string;
+}
+
+export interface PlaceDef {
+  id: string;
+  name: string;
+  state: string;
+  kind: 'town' | 'city';
+  /** What the executive is called. */
+  title: string;
+  archetype: string;
+  blurb: string;
+  tension: string;
+  difficulty: 1 | 2 | 3;
+  pop: number;
+  lean: number;
+  shares: Record<GroupId, number>;
+  districts: DistrictDef[];
+  ind: Record<IndicatorId, number>;
+  price: number;
+  homeless: number;
+  /** Housing demand growth, % a year. */
+  demandTrend: number;
+  /** Yearly drift of indicator targets (decline, strain). */
+  trends: Partial<Record<IndicatorId, number>>;
+  /** Taxable property value per resident, $. */
+  value: number;
+  costFactor: number;
+  needs: Partial<Record<FundId, number>>;
+  /** Starting yearly balance and reserve, as shares of revenue. */
+  balance: number;
+  reserve: number;
+  mood: number;
+  /** Groups that start happier or angrier than the rest. */
+  moods?: Partial<Record<GroupId, number>>;
+  settings: Record<string, number>;
+  mayor: { name: string; party: Party; econ: number; soc: number };
+  tags: string[];
+}
+
+/** The live state of a place. */
+export interface City {
+  placeId: string;
+  settings: Record<string, number>;
+  ind: Record<IndicatorId, number>;
+  off: Record<IndicatorId, number>;
+  price: number;
+  demand: number;
+  stock: number;
+  pop: number;
+  homeless: number;
+  displacement: number;
+  /** Multipliers on group shares (who moved in, who was pushed out). */
+  shift: Record<GroupId, number>;
+  reserve: number;
+  fixed: number;
+  debt: number;
+  /** Calibrated so the starting budget balances as the place defines. */
+  costScale: number;
+  mood: Record<GroupId, number>;
+  raw0: Record<GroupId, number>;
+  /** Starting values the model measures change against. */
+  s0: { ind: Record<IndicatorId, number>; price: number; taxProperty: number; rent: number; demandDrv: number; d0: number; hraw: number };
+  churn: number;
+  years: number;
+}

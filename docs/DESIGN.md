@@ -249,7 +249,7 @@ judged on approval, district by district, so the record is the campaign.
 | # | Milestone | Status |
 | --- | --- | --- |
 | M1–M4 | Daily clock, council seat, campaigns, election night, a first mayor's office (Watertown) | Done; superseded by M5 |
-| **M5** | **The policy engine**: places and states as data (11 places), six groups, the linked model with housing and money, 34 dials, people and council support, council route / decree / sponsor, anger and removal, protests and recall, requests, both seats on the same engine | **This milestone** |
+| **M5** | **The policy engine**: places and states as data (11 places), six groups, the linked model with housing and money, 34 dials, people and council support, council route / decree / sponsor, anger and removal, protests and recall, requests, both seats on the same engine | **Done** (§12) |
 | M6 | Appointees return on the new engine (department heads with competence, loyalty, scandals); more events per place; place-specific laws and landmark projects | Next |
 | M7 | State level: state dials, legislature, governor; cities and towns as constituencies | |
 | M8 | National level: Congress, presidency, the 50 states | |
@@ -267,3 +267,38 @@ judged on approval, district by district, so the record is the campaign.
 | States | New York, Ohio, Georgia, Washington, Vermont |
 | Start | Council member by default; "start as mayor" is offered for jumping straight into governing |
 | Repo | Finished work goes to `main` and deploys to GitHub Pages |
+
+---
+
+## 12. M5 as built (December 2026)
+
+**Code map.** `src/world/` is the universe and the model: `places.ts` (5 states, 11 places),
+`groups.ts`, `levers.ts` (34 dials), `model.ts` (indicators, housing, money, mood),
+`politics.ts` (people's and council support). `src/engine/` is the game: `sim.ts` (clock,
+council, decrees, patience, requests, events, actions), `campaign.ts`, `core.ts`.
+
+**Numbers that matter** (all tunable in `model.ts` and `sim.ts`):
+- Funding effect on a service: +5.5 / +10 points at 115% / 130%; −10 / −22 at 85% / 70%.
+- Housing: build rate per zoning level 0 / 0.25 / 0.6 / 1.4 / 2.4% a year × (price/100)²;
+  each property-tax step moves demand 0.6% a year; price follows (demand/stock)².
+- A change adds 0.6 churn per step (fades with a 139-day half-life).
+- Council anger: decree +8 to +22 (×1.5 for taxes and budgets), veto +3, −0.04 a day.
+- Your record with a group fades with a 173-day half-life.
+
+**Measured** (automated play, 3.6 years as mayor, only answering what comes up):
+healthy towns end at 65–66% approval (Maple Hollow, Granite Falls); Millhaven 51%,
+Oberfield 54%, Port Sterling 57%. In Port Sterling over five years, "rock-bottom property
+tax + building moratorium" takes home prices from 158 to about 217 and working families'
+mood to the teens; "build by right" brings prices to about 137. A mayor who decrees
+whatever the council likes least is warned, censured and removed within three years; one who
+taxes hard and guts services is recalled. A decree cutting Port Sterling's property tax to
+the bottom opens a $200M hole and a fiscal emergency in seven months.
+
+**Not in yet / changed from earlier milestones:**
+- Department heads (competence, loyalty, scandals) are out until M6; so are ward projects and
+  the April budget season (taxes and funding are dials you can move at any time; the yearly
+  balance and the reserve keep score).
+- Watertown is gone; every place uses the same engine and both seats.
+- State and national levels are designed (§6) but not playable. States already act through
+  aid and through laws that lock local dials.
+- Old saves don't load; the game starts a new career.

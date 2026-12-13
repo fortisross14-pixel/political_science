@@ -1,0 +1,109 @@
+// Small shared helpers on GameState: messages, queued decisions, approval and name recognition.
+import { GROUP_IDS } from '../world/groups';
+import { clamp, districtShares, shares } from '../world/model';
+import { placeDef } from '../world/places';
+import type { GroupId, PlaceDef } from '../world/types';
+import type { GameState, Message, Pending } from './types';
+
+export const placeOf = (state: GameState): PlaceDef => placeDef(state.placeId);
+
+export function message(state: GameState, m: Omit<Message, 'id' | 'day' | 'read'>) {
+  const id = (state.inbox[0]?.id ?? 0) + 1;
+  state.inbox.unshift({ ...m, id, day: state.day, read: false });
+  if (state.inbox.length > 200) state.inbox.length = 200;
+}
+
+/** Queue a decision; it shows now, or after the ones already waiting. */
+export function push(state: GameState, p: Pending) {
+  if (state.pending) state.waiting.push(p);
+  else state.pending = p;
+}
+
+/** The current decision is done; bring up the next one. */
+export function finish(state: GameState) {
+  state.pending = state.waiting.shift();
+  state.stopReason = undefined;
+}
+
+export function notice(state: GameState, eyebrow: string, headline: string, line: string, tone?: 'good' | 'bad') {
+  push(state, { kind: 'notice', eyebrow, headline, line, tone });
+  message(state, { title: headline, line, kind: 'result' });
+}
+
+// ---------- approval ----------
+
+/** The voters you answer to: the whole place as mayor, your district on the council. */
+export function electorate(state: GameState): Record<GroupId, number> {
+  const p = placeOf(state);
+  return state.seat === 'mayor' ? shares(p, state.city) : districtShares(p, state.city, state.player.districtId);
+}
+
+export function approvalOf(state: GameState, sh: Record<GroupId, number>): number {
+  let a = 0;
+  for (const g of GROUP_IDS) a += sh[g] * state.politics.approval[g];
+  return a;
+}
+
+export const districtApproval = (state: GameState, districtId: string) =>
+  approvalOf(state, districtShares(placeOf(state), state.city, districtId));
+
+export function syncApproval(state: GameState) {
+  state.stats.approval = approvalOf(state, electorate(state));
+}
+
+/** Groups judge something you did. Half lands at once; the rest follows as approval drifts. */
+export function addRecord(state: GameState, groups: Partial<Record<GroupId | 'all', number>>, scale = 1) {
+  const pol = state.politics;
+  for (const g of GROUP_IDS) {
+    const d = ((groups[g] ?? 0) + (groups.all ?? 0)) * scale;
+    if (!d) continue;
+    pol.record[g] = clamp(pol.record[g] + d, -30, 30);
+    pol.approval[g] = clamp(pol.approval[g] + d * 0.5, 0, 100);
+  }
+  syncApproval(state);
+}
+
+export function gain(state: GameState, fx: { pc?: number; energy?: number; funds?: number; integrity?: number }) {
+  const s = state.stats;
+  s.pc = clamp(s.pc + (fx.pc ?? 0), 0, 100);
+  s.energy = clamp(s.energy + (fx.energy ?? 0), 0, 100);
+  s.funds = Math.max(0, s.funds + (fx.funds ?? 0));
+  s.integrity = clamp(s.integrity + (fx.integrity ?? 0), 0, 100);
+}
+
+// ---------- name recognition, district by district ----------
+
+export function syncRecognition(state: GameState) {
+  const p = placeOf(state);
+  state.stats.recognition = p.districts.reduce((s, d) => s + d.weight * state.opinion[d.id]!.rec, 0) / p.districts.reduce((s, d) => s + d.weight, 0) * 100;
+}
+
+export function nudgeRec(state: GameState, districtId: string, g: number) {
+  const o = state.opinion[districtId]!;
+  o.rec = clamp(o.rec + g * (1 - o.rec), 0, 1);
+}
+
+export function nudgeFav(state: GameState, districtId: string, delta: number) {
+  const o = state.opinion[districtId]!;
+  o.fav = clamp(o.fav + delta * (1 - Math.max(0, o.fav * Math.sign(delta))), -1, 1);
+}
+
+/** Recognition gained everywhere, in points of the 0..100 stat. */
+export function recognizeAll(state: GameState, points: number) {
+  for (const d of placeOf(state).districts) {
+    if (points >= 0) nudgeRec(state, d.id, points / 100);
+    else state.opinion[d.id]!.rec = clamp(state.opinion[d.id]!.rec + points / 100, 0, 1);
+  }
+  syncRecognition(state);
+}
+
+export function decayOpinion(state: GameState) {
+  for (const d of placeOf(state).districts) {
+    const o = state.opinion[d.id]!;
+    const floor = state.seat === 'mayor' ? 0.7 : d.id === state.player.districtId ? 0.45 : 0.04;
+    if (o.rec > floor) o.rec -= (o.rec - floor) * 0.003;
+    else o.rec = Math.max(o.rec, Math.min(floor, o.rec + 0.01));
+    o.fav *= 0.9995;
+  }
+  syncRecognition(state);
+}

@@ -1,41 +1,36 @@
 import { useEffect, useState } from 'react';
 import { actionDef } from '../data/actions';
-import { formatDay } from '../engine/calendar';
-import { budgetOpen, playerWard, reelectionChance, upcoming } from '../engine/sim';
+import { formatDay, ymd } from '../engine/calendar';
+import { districtName } from '../engine/campaign';
+import { placeOf } from '../engine/core';
+import { reelectionChance, takeOffice, TUNING, upcoming } from '../engine/sim';
 import type { GameState } from '../engine/types';
+import { drivers, finances } from '../world/model';
+import { stateDef } from '../world/places';
+import { AnimatedStat, money } from './bits';
+import { PendingModal } from './Pending';
+import type { Settings, Speed } from './settings';
 import { ActionsView } from './views/Actions';
-import { CampaignView } from './views/Campaign';
-import { TeamView } from './views/Team';
-import { finances, takeOffice } from '../engine/mayor';
 import { CalendarView } from './views/Calendar';
+import { CampaignView } from './views/Campaign';
 import { CityView } from './views/City';
 import { CouncilView } from './views/Council';
 import { InboxView } from './views/Inbox';
-import { WardView } from './views/Ward';
-import { PendingModal } from './Pending';
-import { AnimatedStat } from './bits';
-import type { Settings, Speed } from './settings';
+import { PeopleView } from './views/People';
+import { PoliciesView } from './views/Policies';
 
 export type Update = (s: GameState) => void;
-type Tab = 'inbox' | 'calendar' | 'council' | 'ward' | 'city' | 'team' | 'campaign' | 'actions';
+type Tab = 'inbox' | 'policies' | 'city' | 'people' | 'council' | 'campaign' | 'actions' | 'calendar';
 
-const COUNCIL_TABS: { id: Tab; name: string; key: string }[] = [
+const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'inbox', name: 'Inbox', key: '1' },
-  { id: 'calendar', name: 'Calendar', key: '2' },
-  { id: 'council', name: 'Council', key: '3' },
-  { id: 'ward', name: 'My ward', key: '4' },
-  { id: 'city', name: 'City', key: '5' },
+  { id: 'policies', name: 'Policies', key: '2' },
+  { id: 'city', name: 'City', key: '3' },
+  { id: 'people', name: 'People', key: '4' },
+  { id: 'council', name: 'Council', key: '5' },
   { id: 'campaign', name: 'Campaign', key: '6' },
   { id: 'actions', name: 'Actions', key: '7' },
-];
-const MAYOR_TABS: { id: Tab; name: string; key: string }[] = [
-  { id: 'inbox', name: 'Inbox', key: '1' },
-  { id: 'calendar', name: 'Calendar', key: '2' },
-  { id: 'city', name: 'City Hall', key: '3' },
-  { id: 'team', name: 'Team', key: '4' },
-  { id: 'council', name: 'Council', key: '5' },
-  { id: 'campaign', name: 'Wards & campaign', key: '6' },
-  { id: 'actions', name: 'Actions', key: '7' },
+  { id: 'calendar', name: 'Calendar', key: '8' },
 ];
 
 interface Props {
@@ -51,10 +46,8 @@ interface Props {
 
 export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit }: Props) {
   const [tab, setTab] = useState<Tab>('inbox');
-  const TABS = state.cityHall ? MAYOR_TABS : COUNCIL_TABS;
   const [showSettings, setShowSettings] = useState(false);
 
-  // Number keys switch views (not while a decision is open).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (state.pending || ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
@@ -63,22 +56,26 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state.pending, TABS]);
-  const ward = playerWard(state);
+  }, [state.pending]);
+
+  const place = placeOf(state);
+  const mayor = state.seat === 'mayor';
+  /** Dates in another year show the year. */
+  const when = (day: number) => formatDay(day, ymd(day).y !== ymd(state.day).y);
   const next = upcoming(state, 1)[0];
-  // Weekly summaries and polls don't count as unread mail.
   const unread = state.inbox.filter((m) => !m.read && m.kind !== 'summary' && m.kind !== 'action').length;
   const s = state.stats;
-  const chance = reelectionChance(state);
+  const pol = state.politics;
+  const fin = finances(place, state.city, drivers(state.city.settings));
+  const blocked = !!state.pending || !!state.gameOver || !!state.career.mayorElect;
+  const agenda = state.proposals.filter((p) => p.status === 'pending').length;
 
   return (
     <div className={`game ${running ? 'is-running' : ''}`}>
       <header className="topbar">
         <div className="brand">
-          <div className="brand-name">Political Science</div>
-          <div className="brand-role">
-            {state.player.name} · {state.cityHall ? 'Mayor of Watertown' : `Council Member, ${ward.name}`}
-          </div>
+          <div className="brand-name">{place.name}, {stateDef(place.state).id}</div>
+          <div className="brand-role">{state.player.name} · {mayor ? place.title : `Council Member, ${districtName(state, state.player.districtId)}`}</div>
         </div>
         <div className="clock">
           <div className="clock-date" key={state.day}>{formatDay(state.day)}</div>
@@ -87,26 +84,31 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
           </div>
         </div>
         <div className="continue-wrap">
-          <button className="btn ghost icon" title="Settings" onClick={() => setShowSettings(!showSettings)}>⚙</button>
-          <button className="btn ghost" title="Advance one day (Shift+Space)" disabled={running || !!state.pending || !!state.gameOver} onClick={onStep}>
-            +1 day
-          </button>
-          <button className={`btn primary continue ${running ? 'running' : ''}`} disabled={!!state.pending || !!state.gameOver} onClick={onContinue}>
+          <button className="btn ghost icon" title="Settings" aria-label="Settings" onClick={() => setShowSettings(!showSettings)}>⚙</button>
+          <button className="btn ghost" title="Advance one day (Shift+Space)" disabled={running || blocked} onClick={onStep}>+1 day</button>
+          <button className={`btn primary continue ${running ? 'running' : ''}`} disabled={blocked} onClick={onContinue}>
             <span>{running ? 'Pause' : 'Continue'}</span>
-            <small>{running ? 'Space to pause' : next ? `next: ${next.title}, ${formatDay(next.day, false)}` : 'Space'}</small>
+            <small>{running ? 'Space to pause' : next ? `next: ${next.title}, ${when(next.day)}` : 'Space'}</small>
           </button>
           {showSettings && <SettingsPanel settings={settings} setSettings={setSettings} onClose={() => setShowSettings(false)} />}
         </div>
       </header>
 
       <div className="statbar">
-        <AnimatedStat label={state.cityHall ? 'City approval' : 'Ward approval'} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 45 ? 'bad' : undefined} quiet={running} />
-        <AnimatedStat label={state.race ? (state.race.office === 'mayor' ? 'Mayor: win chance' : 'Win chance') : 'Re-election odds'} value={chance * 100} format={(v) => `${Math.round(v)}%`} quiet={running} />
-        <AnimatedStat label="Citywide recognition" value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} />
-        <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} />
-        <AnimatedStat label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} />
-        <AnimatedStat label="War chest" value={s.funds} format={(v) => `$${Math.round(v).toLocaleString()}`} quiet={running} money />
-        <AnimatedStat label="Integrity" value={s.integrity} format={(v) => v.toFixed(0)} meter quiet={running} />
+        <AnimatedStat label={mayor ? 'Approval' : 'District approval'} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 40 ? 'bad' : undefined} quiet={running} />
+        <AnimatedStat label={state.race ? 'Win chance' : 'Re-election odds'} value={reelectionChance(state) * 100} format={(v) => `${Math.round(v)}%`} quiet={running} step={2} />
+        {mayor ? (
+          <>
+            <AnimatedStat label="Council anger" value={pol.anger} format={(v) => v.toFixed(0)} meter tone={pol.anger >= TUNING.angerCensure ? 'bad' : undefined} quiet={running} step={2} />
+            <AnimatedStat label={`Reserve · ${fin.balance >= 0 ? '+' : '−'}${money(Math.abs(fin.balance)).slice(1)}/yr`} value={state.city.reserve} format={money} tone={state.city.reserve < 0 ? 'bad' : undefined} quiet step={1e12} />
+          </>
+        ) : (
+          <AnimatedStat label="Known citywide" value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} step={1} />
+        )}
+        <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} step={2} />
+        <AnimatedStat label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} step={3} />
+        <AnimatedStat label="War chest" value={s.funds} format={(v) => `$${Math.round(v).toLocaleString()}`} quiet={running} step={200} popFormat={(d) => `${d > 0 ? '+' : '−'}$${Math.round(Math.abs(d)).toLocaleString()}`} />
+        <AnimatedStat label="Integrity" value={s.integrity} format={(v) => v.toFixed(0)} meter quiet={running} step={1} />
       </div>
 
       <nav className="sidenav">
@@ -114,26 +116,26 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <span>{t.name}</span>
             {t.id === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
+            {t.id === 'council' && agenda > 0 && <span className="badge">{agenda}</span>}
+            {t.id === 'policies' && pol.requests.length > 0 && <span className="badge ask">{pol.requests.length}</span>}
             {t.id === 'campaign' && state.race && <span className="badge live">LIVE</span>}
             <kbd>{t.key}</kbd>
           </button>
         ))}
         <div className="sidenav-foot">
-          <button className="link" onClick={() => confirm('Abandon this career and start over?') && onQuit()}>
-            New career
-          </button>
+          <button className="link" onClick={() => confirm('Abandon this career and start over?') && onQuit()}>New career</button>
         </div>
       </nav>
 
       <main className="main">
         {tab === 'inbox' && <InboxView state={state} update={update} />}
-        {tab === 'calendar' && <CalendarView state={state} />}
-        {tab === 'council' && <CouncilView state={state} update={update} goActions={() => setTab('actions')} />}
-        {tab === 'ward' && <WardView state={state} />}
+        {tab === 'policies' && <PoliciesView state={state} update={update} />}
         {tab === 'city' && <CityView state={state} />}
+        {tab === 'people' && <PeopleView state={state} />}
+        {tab === 'council' && <CouncilView state={state} update={update} />}
         {tab === 'campaign' && <CampaignView state={state} />}
-        {tab === 'team' && state.cityHall && <TeamView state={state} update={update} />}
         {tab === 'actions' && <ActionsView state={state} update={update} />}
+        {tab === 'calendar' && <CalendarView state={state} />}
       </main>
 
       <aside className="rail">
@@ -141,80 +143,58 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
           <h3>Coming up</h3>
           {upcoming(state, 6).map((u, i) => (
             <div key={i} className={`upc upc-${u.kind}`}>
-              <span className="upc-date">{formatDay(u.day, false)}</span>
+              <span className="upc-date">{when(u.day)}</span>
               <span>{u.title}</span>
             </div>
           ))}
         </section>
-        {state.cityHall && (
-          <section className="budget-box">
-            <h3>City finances</h3>
-            <div className="budget-big">{(state.city.reserve / 1000).toFixed(2)}M reserve</div>
-            <div className={`small ${finances(state).balance >= 0 ? 'good-text' : 'bad-text'}`}>
-              {finances(state).balance >= 0 ? 'Surplus' : 'Deficit'} {(Math.abs(finances(state).balance) / 1000).toFixed(2)}M a year
-            </div>
-            {state.cityHall.proposal && <div className="muted small">Your budget is before the council.</div>}
-          </section>
-        )}
-        {budgetOpen(state) && state.budget && (
-          <section className="budget-box">
-            <h3>Budget season · FY{state.budget.year + 1}</h3>
-            <div className="budget-big">{state.budget.change >= 0 ? '+' : ''}{state.budget.change}% spending</div>
-            <div className="muted small">
-              {state.budget.projects.length
-                ? `In it for your ward: ${state.budget.projects.length} project${state.budget.projects.length > 1 ? 's' : ''}`
-                : 'Nothing for your ward yet. Fight for a project in Actions.'}
-            </div>
-          </section>
-        )}
         <section>
           <h3>Your schedule</h3>
-          {!state.action && <p className="muted">Nothing scheduled. Plan something in Actions.</p>}
+          {!state.action && <p className="muted small">Nothing scheduled. Plan something in Actions.</p>}
           {[state.action, ...state.queue].filter(Boolean).map((a, i) => {
-            const def = actionDef(a!.defId);
             const total = a!.end - a!.start + 1;
             const done = Math.max(0, Math.min(total, state.day - a!.start + 1));
             return (
               <div key={i} className="sched">
                 <div className="sched-top">
-                  <strong>{def.name}</strong>
-                  <span className="muted">{formatDay(a!.start, false)}{total > 1 ? ` – ${formatDay(a!.end, false)}` : ''}</span>
+                  <strong>{actionDef(a!.defId).name}</strong>
+                  <span className="muted small">{formatDay(a!.start, false)}{total > 1 ? ` – ${formatDay(a!.end, false)}` : ''}</span>
                 </div>
                 <div className="meter"><i style={{ width: `${(done / total) * 100}%` }} /></div>
               </div>
             );
           })}
         </section>
+        <section>
+          <h3>{place.name}</h3>
+          <div className="mini"><span>Home prices</span><b>{state.city.price.toFixed(0)}</b></div>
+          <div className="mini"><span>Economy</span><b>{state.city.ind.economy.toFixed(0)}</b></div>
+          <div className="mini"><span>Safety</span><b>{state.city.ind.safety.toFixed(0)}</b></div>
+          <div className="mini"><span>Budget</span><b className={fin.balance >= 0 ? 'good-text' : 'bad-text'}>{fin.balance >= 0 ? '+' : ''}{money(fin.balance)}/yr</b></div>
+        </section>
       </aside>
 
       {state.pending && <PendingModal state={state} update={update} />}
-      {state.career.chapterDone && !state.pending && (
+      {state.career.mayorElect && !state.pending && (
         <div className="modal-back">
-          <div className="modal pop-in chapter">
+          <div className="modal pop-in chapter" role="dialog" aria-modal="true">
             <div className="eyebrow">Chapter complete</div>
-            <h2 className="headline">Mayor-elect of Watertown</h2>
-            <p className="lead">From a council seat in {ward.name} to City Hall.</p>
-            <div className="kv">
-              <div><span>Years on the council</span><b>{(state.day / 365).toFixed(1)}</b></div>
-              <div><span>Laws passed while you served</span><b>{state.laws.length}</b></div>
-              <div><span>Known citywide</span><b>{state.stats.recognition.toFixed(0)}%</b></div>
-              <div><span>Integrity</span><b>{state.stats.integrity.toFixed(0)}</b></div>
-            </div>
-            <p className="muted">Next: running the city. Five departments, a $30 million budget, and the council across the table.</p>
+            <h2 className="headline">{place.title}-elect of {place.name}</h2>
+            <p className="lead">From a council seat in {districtName(state, state.player.districtId)} to the top job.</p>
+            <p className="muted">On 1 January the dials are yours: propose, decree, sign or veto. The council will have opinions.</p>
             <div className="row-gap">
-              <button autoFocus className="btn primary big" onClick={() => update(takeOffice(state))}>Take the oath as mayor →</button>
-              <button className="btn ghost" onClick={() => confirm('Start a new career? This one will be lost.') && onQuit()}>Start a new career</button>
+              <button autoFocus className="btn primary big" onClick={() => update(takeOffice(state))}>Take the oath →</button>
             </div>
           </div>
         </div>
       )}
-      {state.gameOver && (
+      {state.gameOver && !state.pending && (
         <div className="modal-back">
-          <div className="modal">
-            <div className="eyebrow">Career over</div>
-            <h2>{state.gameOver}</h2>
-            <p className="muted">You served until {formatDay(state.day)}. Later versions will let you run again or try another path.</p>
-            <button className="btn primary" onClick={onQuit}>Start a new career</button>
+          <div className="modal pop-in" role="dialog" aria-modal="true">
+            <div className="eyebrow">Career over · {formatDay(state.day)}</div>
+            <h2 className="headline">{state.gameOver}</h2>
+            <p className="muted">{state.proposals.filter((p) => p.status === 'passed').length} policy changes took effect on your watch; {pol.decrees} by decree.</p>
+            <button autoFocus className="btn primary" onClick={onQuit}>Start a new career</button>
           </div>
         </div>
       )}
@@ -235,9 +215,7 @@ function SettingsPanel({ settings, setSettings, onClose }: { settings: Settings;
       <div className="settings-row">
         <span>Clock speed</span>
         <div className="seg">
-          {SPEEDS.map((sp) => (
-            <button key={sp.id} className={settings.speed === sp.id ? 'on' : ''} onClick={() => setSettings({ speed: sp.id })}>{sp.name}</button>
-          ))}
+          {SPEEDS.map((sp) => <button key={sp.id} className={settings.speed === sp.id ? 'on' : ''} onClick={() => setSettings({ speed: sp.id })}>{sp.name}</button>)}
         </div>
       </div>
       <label className="settings-row">

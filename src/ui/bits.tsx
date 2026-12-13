@@ -1,57 +1,76 @@
 // Small shared pieces.
 import { useEffect, useRef, useState } from 'react';
-import { leanLabel } from '../engine/sim';
-import type { CouncilMember, EventOption } from '../engine/types';
+import type { Fx, Member } from '../engine/types';
+import { GROUPS, INDICATORS } from '../world/groups';
+import type { GroupId, IndicatorId } from '../world/types';
 
-export function WardViewTag({ v }: { v: number }) {
-  if (v > 0.4) return <span className="tag good">Your ward wants it</span>;
-  if (v < -0.4) return <span className="tag bad">Your ward opposes it</span>;
-  return <span className="tag">Your ward is split</span>;
+export const money = (k: number) => {
+  const a = Math.abs(k);
+  return `${k < 0 ? '−' : ''}$${a >= 1000 ? `${(a / 1000).toFixed(a >= 100000 ? 0 : a >= 10000 ? 1 : 2)}M` : `${Math.round(a)}k`}`;
+};
+export const pct = (x: number) => `${Math.round(x * 100)}%`;
+export const signed = (x: number, digits = 0) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(digits)}`;
+
+/** How an electorate sees a change, as a tag. */
+export function ViewTag({ v, who }: { v: number; who: string }) {
+  if (v > 0.6) return <span className="tag good">{who} wants it</span>;
+  if (v < -0.6) return <span className="tag bad">{who} is against it</span>;
+  return <span className="tag">{who} is split</span>;
 }
 
-const LEAN_CLASS: Record<string, string> = { Yes: 'y', 'Lean yes': 'ly', Undecided: 'u', 'Lean no': 'ln', No: 'n' };
+const leanClass = (p: number) => (p >= 0.8 ? 'y' : p >= 0.6 ? 'ly' : p > 0.4 ? 'u' : p > 0.2 ? 'ln' : 'n');
+export const leanWord = (p: number) => (p >= 0.8 ? 'Yes' : p >= 0.6 ? 'Lean yes' : p > 0.4 ? 'Undecided' : p > 0.2 ? 'Lean no' : 'No');
 
-export function CityTag({ v }: { v: number }) {
-  if (v > 0.3) return <span className="tag good">The city wants it</span>;
-  if (v < -0.3) return <span className="tag bad">The city is against it</span>;
-  return <span className="tag">The city is split</span>;
-}
-
-export function WhipBar({ rows, expected, mayor }: { rows: { member: CouncilMember; p: number }[]; expected: number; mayor?: boolean }) {
+/** One dot per council seat, colored by how they lean. `you` adds your own seat. */
+export function WhipBar({ rows, expected, you }: { rows: { member: Member; p: number }[]; expected: number; you?: boolean }) {
   const sorted = rows.slice().sort((a, b) => b.p - a.p);
+  const seats = rows.length + (you ? 1 : 0);
   return (
     <div className="whip">
       <div className="whip-seats">
-        {sorted.map((r) => {
-          const l = leanLabel(r.p);
-          return <span key={r.member.id} className={`seat s-${LEAN_CLASS[l]}`} title={`${r.member.name}: ${l} (${Math.round(r.p * 100)}%)`} />;
-        })}
-        {!mayor && <span className="seat s-you" title="You" />}
+        {sorted.map((r) => (
+          <span key={r.member.id} className={`seat s-${leanClass(r.p)}`} title={`${r.member.name}: ${leanWord(r.p)} (${Math.round(r.p * 100)}%)`} />
+        ))}
+        {you && <span className="seat s-you" title="You" />}
       </div>
       <span className="whip-label">
-        {mayor ? `~${expected.toFixed(1)} of 7 yes · needs 4` : `~${expected.toFixed(1)} of 6 colleagues yes · needs 4 of 7`}
+        ~{expected.toFixed(1)} of {rows.length} {you ? 'colleagues ' : ''}yes · needs {Math.floor(seats / 2) + 1}
       </span>
     </div>
   );
 }
 
-export function EffectChips({ fx, who }: { fx: EventOption['effects']; who?: string }) {
-  const chips: [string, number, string?][] = [];
-  if (fx.approval) chips.push(['Approval', fx.approval]);
-  if (fx.recognition) chips.push(['Recognition', fx.recognition]);
-  if (fx.pc) chips.push(['Capital', fx.pc]);
-  if (fx.energy) chips.push(['Energy', fx.energy]);
-  if (fx.funds) chips.push(['$', fx.funds, 'money']);
-  if (fx.integrity) chips.push(['Integrity', fx.integrity]);
-  if (fx.relationship) chips.push([who ?? 'Colleague', fx.relationship]);
-  if (!chips.length && !fx.followUp) return <div className="chips"><span className="chip">No effect</span></div>;
+/** A horizontal share bar: 0..1. */
+export function Bar({ value, tone }: { value: number; tone?: 'good' | 'bad' | 'auto' }) {
+  const t = tone === 'auto' ? (value >= 0.55 ? 'good' : value < 0.45 ? 'bad' : '') : (tone ?? '');
+  return (
+    <div className={`bar ${t}`}>
+      <i style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
+    </div>
+  );
+}
+
+export function FxChips({ fx, who, group, pop }: { fx: Fx; who?: string; group?: GroupId; pop: number }) {
+  const chips: { text: string; up: boolean }[] = [];
+  const add = (label: string, v: number | undefined, good = true) => {
+    if (v) chips.push({ text: `${label} ${signed(v, Math.abs(v) < 10 && v % 1 ? 1 : 0)}`, up: v > 0 === good });
+  };
+  for (const [g, v] of Object.entries(fx.groups ?? {})) add(g === 'all' ? 'Approval' : GROUPS[g as GroupId].short, v);
+  if (group) add(GROUPS[group].short, fx.who);
+  add('Recognition', fx.rec);
+  add('Capital', fx.pc);
+  add('Energy', fx.energy);
+  if (fx.funds) chips.push({ text: `${fx.funds > 0 ? '+' : '−'}$${Math.abs(fx.funds).toLocaleString()} war chest`, up: fx.funds > 0 });
+  add('Integrity', fx.integrity);
+  add(who ?? 'Colleague', fx.rel);
+  add('Council', fx.council);
+  add('Council anger', fx.anger, false);
+  for (const [i, v] of Object.entries(fx.ind ?? {})) add(INDICATORS[i as IndicatorId].name, v);
+  if (fx.cost) chips.push({ text: `Treasury ${money((-fx.cost * pop) / 1000)}`, up: fx.cost < 0 });
+  if (!chips.length && !fx.followUp && !fx.special) return <div className="chips"><span className="chip">No effect</span></div>;
   return (
     <div className="chips">
-      {chips.map(([k, v, kind]) => (
-        <span key={k} className={`chip ${v > 0 ? 'up' : 'down'}`}>
-          {kind === 'money' ? `${v > 0 ? '+' : '−'}$${Math.abs(v).toLocaleString()}` : `${k} ${v > 0 ? '+' : '−'}${Math.abs(v)}`}
-        </span>
-      ))}
+      {chips.map((c) => <span key={c.text} className={`chip ${c.up ? 'up' : 'down'}`}>{c.text}</span>)}
       {fx.followUp && <span className="chip warn">This may come back</span>}
     </div>
   );
@@ -72,7 +91,7 @@ export function Sparkline({ points, height = 60 }: { points: number[]; height?: 
   );
 }
 
-/** A stat that tweens to its new value and floats a +/- tag when it changes (game-feel skill). */
+/** A stat that tweens to its new value and floats a +/- tag when it changes. */
 export function AnimatedStat(props: {
   label: string;
   value: number;
@@ -80,11 +99,13 @@ export function AnimatedStat(props: {
   big?: boolean;
   meter?: boolean;
   tone?: 'good' | 'bad';
-  /** While the clock runs, update silently (no pops every day). */
+  /** While the clock runs, update silently. */
   quiet?: boolean;
-  money?: boolean;
+  /** Smallest change worth showing. */
+  step?: number;
+  popFormat?: (d: number) => string;
 }) {
-  const { label, value, format, big, meter, tone, quiet, money } = props;
+  const { label, value, format, big, meter, tone, quiet, step = 0.5, popFormat } = props;
   const [shown, setShown] = useState(value);
   const [pop, setPop] = useState<{ id: number; delta: number } | undefined>();
   const prev = useRef(value);
@@ -95,25 +116,23 @@ export function AnimatedStat(props: {
     const from = prev.current;
     prev.current = value;
     const delta = value - from;
-    const threshold = money ? 50 : 0.5;
     const reduce = document.documentElement.classList.contains('reduce-motion');
-    if (quietRef.current || reduce || Math.abs(delta) < threshold) {
+    if (quietRef.current || reduce || Math.abs(delta) < step) {
       setShown(value);
       return;
     }
     setPop({ id: Date.now(), delta });
     const start = performance.now();
     let raf = 0;
-    const step = (t: number) => {
+    const run = (t: number) => {
       const k = Math.min(1, (t - start) / 600);
-      const ease = 1 - (1 - k) ** 3; // ease-out cubic
-      setShown(from + delta * ease);
-      if (k < 1) raf = requestAnimationFrame(step);
-      else setShown(value); // land exactly on the rest value
+      setShown(from + delta * (1 - (1 - k) ** 3));
+      if (k < 1) raf = requestAnimationFrame(run);
+      else setShown(value);
     };
-    raf = requestAnimationFrame(step);
+    raf = requestAnimationFrame(run);
     return () => cancelAnimationFrame(raf);
-  }, [value, money]);
+  }, [value, step]);
 
   const mag = Math.abs(pop?.delta ?? 0);
   return (
@@ -123,16 +142,11 @@ export function AnimatedStat(props: {
         {format(shown)}
         {pop && (
           <span key={pop.id} className={`stat-pop ${pop.delta > 0 ? 'up' : 'down'}`} onAnimationEnd={() => setPop(undefined)}>
-            {pop.delta > 0 ? '+' : '−'}
-            {money ? `$${Math.round(mag).toLocaleString()}` : mag.toFixed(mag < 10 ? 1 : 0)}
+            {popFormat ? popFormat(pop.delta) : `${pop.delta > 0 ? '+' : '−'}${mag.toFixed(mag < 10 ? 1 : 0)}`}
           </span>
         )}
       </div>
-      {meter && (
-        <div className="meter thin">
-          <i style={{ width: `${Math.max(0, Math.min(100, shown))}%` }} />
-        </div>
-      )}
+      {meter && <div className="meter thin"><i style={{ width: `${Math.max(0, Math.min(100, shown))}%` }} /></div>}
     </div>
   );
 }
