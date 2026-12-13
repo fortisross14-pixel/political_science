@@ -2,7 +2,7 @@
 import type { GameState, Member } from '../engine/types';
 import { GROUP_IDS, GROUPS } from './groups';
 import { leverDef, leversOf } from './levers';
-import { districtShares, groupIdeal, lockOf, outlook, shares, type Outlook } from './model';
+import { clamp, debtRatio, districtShares, drivers, finances, groupIdeal, lockOf, outlook, shares, type Outlook } from './model';
 import { placeDef } from './places';
 import type { City, GroupId, IndicatorId, Option, PlaceDef } from './types';
 
@@ -22,9 +22,56 @@ function stanceGain(a: Option, b: Option, econ: number, soc: number): number {
   return x;
 }
 
+/** How the budget weighs on a change. Views are in points; about 2.5 points move a group from 50% to 73%. */
+export const MONEY = {
+  /** No single change is loved or hated without limit: views level off here. */
+  saturate: 4.5,
+  /** The most an unpaid-for change can cost, and the most closing a gap can earn, in points. */
+  dig: 2.8,
+  fill: 3.2,
+  /** A hole of this share of yearly revenue already costs about two thirds of the maximum. */
+  knee: 0.08,
+  /** The country is used to borrowing: only a deficit beyond this share of revenue counts as a gap. */
+  nationUsual: 0.25,
+  /** A fat reserve excuses part of a hole. */
+  cushion: 0.25,
+};
+
+/** Who minds red ink most: retirees and homeowners first, the young last. */
+const MONEY_CARE: Record<GroupId, number> = { seniors: 1.4, middle: 1.25, affluent: 1.1, business: 1, workers: 0.75, young: 0.55 };
+
+/** How visibly broke the place is, 0 (fine) to 2 (everyone knows). */
+export function fiscalStress(place: PlaceDef, city: City): number {
+  const f = finances(place, city, drivers(city.settings));
+  if (place.level === 'nation') return clamp((debtRatio(city) - 4) / 4, 0, 2);
+  return clamp(Math.max(0, -f.balance / f.revenue) / 0.06 + Math.max(0, 0.05 - city.reserve / f.revenue) / 0.05, 0, 2);
+}
+
+/**
+ * What the budget office's number does to opinion, in points before each group's own weight.
+ * Digging the yearly gap deeper costs support; closing a gap earns some, more the more visibly broke the place is.
+ * Spending a surplus is free.
+ */
+export function moneyPoints(place: PlaceDef, city: City, dBalance: number): number {
+  const f = finances(place, city, drivers(city.settings));
+  const usual = place.level === 'nation' ? MONEY.nationUsual : 0;
+  const bal0 = f.balance / f.revenue + usual;
+  const bal1 = bal0 + dBalance / f.revenue;
+  const stress = fiscalStress(place, city);
+  let dug = Math.max(0, -bal1) - Math.max(0, -bal0);
+  if (dug > 0) {
+    if (place.level !== 'nation') dug = Math.max(0.25 * dug, dug - MONEY.cushion * Math.max(0, city.reserve / f.revenue - 0.05));
+    return -MONEY.dig * (1 - Math.exp(-dug / MONEY.knee)) * (0.85 + 0.25 * stress);
+  }
+  if (dug < 0) return MONEY.fill * (1 - Math.exp(dug / MONEY.knee)) * Math.min(1.5, 0.25 + stress);
+  return 0;
+}
+
 export interface Support {
   /** Each group's view in points: positive likes it. */
   views: Record<GroupId, number>;
+  /** The part of the views that comes from the budget, before each group's weight: negative when the change is not paid for. */
+  money: number;
   /** Share of each group in favor, 0..1. */
   byGroup: Record<GroupId, number>;
   /** Share of the whole place in favor. */
@@ -46,6 +93,7 @@ export function support(place: PlaceDef, city: City, leverId: string, to: number
   const views = {} as Record<GroupId, number>;
   const byGroup = {} as Record<GroupId, number>;
   const sh = electorate ?? shares(place, city);
+  const money = moneyPoints(place, city, out.dBalance);
   let people = 0;
   for (const g of GROUP_IDS) {
     const G = GROUPS[g];
@@ -59,11 +107,12 @@ export function support(place: PlaceDef, city: City, leverId: string, to: number
     v += appealOf(b, g) - appealOf(a, g);
     v -= 0.3 * (1 - G.owner) * out.dRent;
     v -= 0.3 * G.fatigue * (Math.abs(to - from) - 1);
+    v = MONEY.saturate * Math.tanh(v / MONEY.saturate) + MONEY_CARE[g] * money;
     views[g] = v;
     byGroup[g] = sigmoid(v / 2.5);
     people += sh[g] * byGroup[g];
   }
-  return { views, byGroup, people, out };
+  return { views, money, byGroup, people, out };
 }
 
 export interface Change {
@@ -85,6 +134,8 @@ export function memberChance(state: GameState, m: Member, c: Change, sup?: Suppo
   const from = state.city.settings[c.leverId] ?? l.def;
   const own = 4 * stanceGain(l.options[from]!, l.options[c.to]!, m.econ, m.soc);
   let score = (0.55 * district + 0.45 * own) / 2.5;
+  // Lawmakers read the budget office too; the ones who lean toward saving read it twice.
+  score += (s.money * (0.3 + 0.6 * Math.max(0, m.econ))) / 2.5;
   if (c.sponsor === 'player') {
     score += m.rel / 50 + (state.seat === 'mayor' ? 0.2 : 0) - (state.politics.censured ? 0.6 : 0);
     if ((state.deals[m.id]?.theyOwe ?? 0) > 0) score += 4;

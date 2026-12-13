@@ -6,7 +6,7 @@ import { districtName } from './campaign';
 import { placeOf } from './core';
 import type { GameState, OfficeRecord } from './types';
 
-const grade = (s: number) => (s >= 75 ? 'A' : s >= 62 ? 'B' : s >= 50 ? 'C' : s >= 38 ? 'D' : 'F');
+const grade = (s: number) => (s >= 74 ? 'A' : s >= 60 ? 'B' : s >= 50 ? 'C' : s >= 38 ? 'D' : 'F');
 
 /** What you start an office with; the yardstick for what you leave behind. */
 export function setBaseline(state: GameState) {
@@ -38,25 +38,28 @@ export function officeScore(state: GameState): Score {
   }
   const ids = INDICATOR_IDS.filter((i) => i !== 'trust' && (i !== 'standing' || isNation(place)));
   const delta = ids.reduce((a, i) => a + state.city.ind[i] - base.ind[i], 0) / ids.length;
-  const services = clamp(50 + 5 * delta, 0, 100);
+  const services = clamp(50 + 6 * delta, 0, 100);
   parts.push({ label: 'Services and the economy', value: services, line: `${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)} points on average since you took office` });
   parts.push({ label: 'Approval', value: approval, line: `${approval.toFixed(0)}% approve` });
   let money: number;
   if (isNation(place)) {
     const d = debtRatio(state.city) - base.debt;
-    money = clamp(50 - 40 * d, 0, 100);
+    money = clamp(50 - 40 * d - 8 * (pol.emergencies ?? 0), 0, 100);
     parts.push({ label: 'The debt', value: money, line: d > 0.05 ? `Grew by ${(d * 100).toFixed(0)}% of a year’s revenue` : d < -0.05 ? 'Shrank on your watch' : 'About where you found it' });
   } else {
     const f = finances(place, state.city, drivers(state.city.settings));
     const d = state.city.reserve / f.revenue - base.reserve;
-    money = clamp(50 + 250 * d, 0, 100);
-    parts.push({ label: 'The books', value: money, line: d >= 0 ? 'A bigger reserve than you found' : 'You spent down the reserve' });
+    // Bonds you leave behind and emergencies on your watch count against you.
+    const service = state.city.debt / Math.max(1, state.city.s0.rev);
+    const crises = pol.emergencies ?? 0;
+    money = clamp(50 + 250 * d - 600 * service - 12 * crises, 0, 100);
+    parts.push({ label: 'The books', value: money, line: crises ? `${crises} fiscal emergenc${crises > 1 ? 'ies' : 'y'} on your watch` : d >= 0 ? 'A bigger reserve than you found' : 'You spent down the reserve' });
   }
   const dp = state.city.price - base.price;
   const housing = clamp(50 - 0.9 * dp, 0, 100);
   parts.push({ label: 'The cost of a home', value: housing, line: `${dp >= 0 ? 'Up' : 'Down'} ${Math.abs(dp).toFixed(0)} points` });
   parts.push({ label: 'Integrity', value: state.stats.integrity, line: `${state.stats.integrity.toFixed(0)} of 100` });
-  const consent = clamp(100 - pol.anger - pol.decrees * 3, 0, 100);
+  const consent = clamp(100 - pol.anger - pol.decrees * 5 - (pol.censured ? 10 : 0), 0, 100);
   parts.push({ label: `Work with ${theBody(place)}`, value: consent, line: pol.decrees ? `${pol.decrees} decree${pol.decrees > 1 ? 's' : ''}` : 'Never went around them' });
   const score = 0.3 * services + 0.25 * approval + 0.15 * money + 0.1 * housing + 0.1 * state.stats.integrity + 0.1 * consent;
   return { score, grade: grade(score), parts };

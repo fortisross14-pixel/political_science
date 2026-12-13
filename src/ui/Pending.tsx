@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { eventDef } from '../data/events';
 import { formatDay } from '../engine/calendar';
 import { answerOpening, chooseDebate, DEBATE_OPTIONS } from '../engine/campaign';
-import { electorate, placeOf } from '../engine/core';
+import { electorate, fundsLabel, placeOf } from '../engine/core';
 import { castVotes, chooseEventOption, dismissNotice, eventText, proposalTitle, signOrVeto, sponsorName, whip } from '../engine/sim';
 import type { GameState, Proposal, Vote } from '../engine/types';
 import { GROUP_IDS } from '../world/groups';
@@ -27,7 +27,7 @@ export function PendingModal({ state, update }: { state: GameState; update: Upda
       const who = state.members.find((m) => m.id === p.memberId)?.name;
       return (
         <Choice state={state} eyebrow={eventText(state, ev.title, p)} headline={eventText(state, ev.headline, p)} line={eventText(state, ev.line, p)}
-          options={ev.options.map((o) => ({ label: o.label, line: eventText(state, o.line, p), extra: <FxChips fx={o.fx} who={who} group={p.group} pop={state.city.pop} /> }))}
+          options={ev.options.map((o) => ({ label: o.label, line: eventText(state, o.line, p), extra: <FxChips fx={o.fx} who={who} group={p.group} pop={state.city.pop} funds={(u) => fundsLabel(state, u)} /> }))}
           onPick={(i) => update(chooseEventOption(state, i))} />
       );
     }

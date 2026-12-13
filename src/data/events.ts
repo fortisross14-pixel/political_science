@@ -93,7 +93,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'donor-favor', seat: 'any', level: 'any', weight: 1.5, title: 'A donor asks a favor', headline: '$5,000 on the table',
+    id: 'donor-favor', seat: 'any', level: 'any', weight: 1.5, title: 'A donor asks a favor', headline: '{$5000} on the table',
     line: 'A contractor offers to host a fundraiser and hopes you’ll remember him at bid time.',
     options: [
       { label: 'Take the fundraiser', line: 'Money now, questions later.', fx: { funds: 5000, integrity: -6, followUp: { eventId: 'donor-story', inDays: 60 } } },
@@ -242,7 +242,7 @@ export const EVENTS: EventDef[] = [
     line: 'The comptroller says {place} can’t make payroll in eight weeks. The state is watching.',
     options: [
       { label: 'Emergency tax increase', line: 'Property tax up one step, now.', fx: { special: 'emTax' } },
-      { label: 'Cut every service one step', line: 'Services slip for years.', fx: { special: 'emCut' } },
+      { label: 'Cut the four biggest budgets', line: 'Each loses a step. Services slip for years.', fx: { special: 'emCut' } },
       { label: 'Borrow', line: 'Fixes today. Payments for a decade.', fx: { special: 'borrow', integrity: -1 } },
     ],
   },
@@ -269,7 +269,7 @@ export const EVENTS: EventDef[] = [
     line: 'Evacuation routes are jammed. The damage will run into the billions.', shock: { roads: -4, economy: -2 },
     options: [
       { label: 'Full mobilization', line: 'Shelters, Guard, emergency repairs.', fx: { cost: 40, groups: { all: 2 }, ind: { roads: 2 } } },
-      { label: 'Wait for federal help', line: 'It will come. Eventually.', fx: { cost: 8, groups: { all: -2.5 } } },
+      { label: 'Wait for federal help', line: 'It will come. Eventually.', fx: { cost: 8, groups: { all: -1.8 } } },
     ],
   },
   {
@@ -295,7 +295,7 @@ export const EVENTS: EventDef[] = [
     options: [
       { label: 'Bail them out', line: 'Buys a few years.', fx: { cost: 25, ind: { health: 3 }, groups: { seniors: 2 } } },
       { label: 'Force a merger', line: 'One survives. Two towns are furious.', fx: { ind: { health: -1.5 }, groups: { seniors: -1 }, pc: -5 } },
-      { label: 'Let them close', line: 'The market has spoken.', fx: { ind: { health: -4 }, groups: { seniors: -3, workers: -1.5 } } },
+      { label: 'Let them close', line: 'The market has spoken.', fx: { ind: { health: -3 }, groups: { seniors: -2.5, workers: -1 } } },
     ],
   },
   {
@@ -311,7 +311,7 @@ export const EVENTS: EventDef[] = [
     line: 'Congress trimmed what it sends the states. Someone has to pay, or someone loses coverage.',
     options: [
       { label: 'Fill the gap', line: 'From the reserve, this year.', fx: { cost: 60 } },
-      { label: 'Trim the rolls', line: 'Fewer people covered.', fx: { ind: { health: -4, safetyNet: -3 }, groups: { workers: -3 } } },
+      { label: 'Trim the rolls', line: 'Fewer people covered.', fx: { ind: { health: -3, safetyNet: -2 }, groups: { workers: -2.5 } } },
     ],
   },
   {
@@ -354,7 +354,7 @@ export const EVENTS: EventDef[] = [
     options: [
       { label: 'Fire them today', line: 'Clean and quick.', fx: { integrity: 2, groups: { all: 0.5 } } },
       { label: 'Wait for the inquiry', line: 'Fair. The story runs for weeks.', fx: { groups: { all: -1.5 } } },
-      { label: 'Defend them', line: 'Loyalty has a price.', fx: { integrity: -5, groups: { all: -2.5 } } },
+      { label: 'Defend them', line: 'Loyalty has a price.', fx: { integrity: -4, groups: { all: -1.5 }, loyalty: 0.2 } },
     ],
   },
 
@@ -431,7 +431,7 @@ export const EVENTS: EventDef[] = [
     line: 'Governors are on the phone asking for a disaster declaration.', shock: { roads: -2 },
     options: [
       { label: 'Everything the government has', line: 'Declare it now, go there tomorrow.', fx: { cost: 60, groups: { all: 1.5 }, energy: -10 } },
-      { label: 'Let the states lead', line: 'Washington follows the paperwork.', fx: { cost: 15, groups: { all: -2.5 } } },
+      { label: 'Let the states lead', line: 'Washington follows the paperwork.', fx: { cost: 15, groups: { all: -1.8 } } },
     ],
   },
   {
@@ -489,9 +489,9 @@ export const EVENTS: EventDef[] = [
     id: 'n-debt-ceiling', seat: 'mayor', level: 'nation', weight: 0, chainOnly: true, title: 'The debt ceiling', headline: 'The Treasury is out of room to borrow',
     line: 'The debt has grown again. Congress must raise the limit, and wants something for it.',
     options: [
-      { label: 'Trade it for spending cuts', line: 'Every service loses a step.', fx: { special: 'emCut', council: 4 } },
+      { label: 'Trade it for spending cuts', line: 'The three biggest programs lose a step.', fx: { special: 'trim', council: 4 } },
       { label: 'Demand a clean raise', line: 'They give in, furious.', fx: { anger: 7 } },
-      { label: 'Go to the brink', line: 'Markets do not enjoy this.', fx: { ind: { economy: -3, standing: -3, trust: -3 }, groups: { all: -1.5 } } },
+      { label: 'Go to the brink', line: 'Markets do not enjoy this.', fx: { ind: { economy: -2, standing: -2, trust: -2 }, groups: { all: -1 }, anger: 3 } },
     ],
   },
 

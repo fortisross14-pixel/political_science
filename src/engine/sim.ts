@@ -15,21 +15,38 @@ import {
 } from './campaign';
 import {
   addRecord, decayOpinion, electorate, finish, gain, message, notice, nudgeFav, nudgeRec, placeOf, push, recognizeAll,
-  syncApproval, syncRecognition,
-} from './core';
+  syncApproval, syncRecognition, fundsLabel } from './core';
 import { closeOffice, setBaseline } from './legacy';
 import { makeRng, pick, weighted, type Rng } from './rng';
 import { applyTeamFx, newTeam, postTitle, teamExtra, tickTeam } from './team';
 import type { Fx, GameState, Member, PostId, Proposal, Request, ScheduledAction, Seat, Vote } from './types';
 
 export const TUNING = {
-  eventChance: 0.05,
+  eventChance: 0.06,
   pcPerDay: 0.35,
   energyPerDay: 1.5,
   maxDays: 400,
   proposeCost: 8,
   decreeCost: 15,
   churnPerStep: 0.6,
+  /** A decree angers lawmakers by decreeBase, plus decreeOpposed if they would all have voted no, times decreePurse for taxes and budgets, plus decreeHabit for each decree in the last year. */
+  decreeBase: 10,
+  decreeOpposed: 12,
+  decreePurse: 1.4,
+  decreeHabit: 5,
+  vetoAnger: 4,
+  /** The same event does not return for this many days. */
+  eventCooldown: 300,
+  /** Yearly payment on emergency bonds, as a share of what was borrowed. */
+  bondRate: 0.11,
+  /** What sitting out a vote costs a legislator at home. */
+  abstain: 0.8,
+  /** Each week the country borrows past nationDeficit, prices cost the president this much with everyone, per point of revenue. */
+  prices: 3,
+  /** The yearly deficit, as a share of revenue, the country can run before the economy pays for it. */
+  nationDeficit: 0.34,
+  /** What an emergency costs you with everyone, whatever you choose. */
+  fiscalBlame: 2,
   angerWarn: 40,
   angerCensure: 60,
   angerRemoval: 80,
@@ -112,10 +129,10 @@ export function newGame(o: NewGame): GameState {
       record: Object.fromEntries(GROUP_IDS.map((g) => [g, 0])) as Record<GroupId, number>,
       approval: Object.fromEntries(GROUP_IDS.map((g) => [g, mayor ? city.mood[g] + 4 : 52])) as Record<GroupId, number>,
       anger: 0, warned: false, censured: false, lowDays: 0, lastProtest: -999, lastFiscal: -999, decrees: 0, vetoes: 0,
-      requests: [], nextRequest: 6, suits: [],
+      requests: [], nextRequest: 6, suits: [], decreeDays: [], loans: 0,
     },
     opinion: Object.fromEntries(place.districts.map((d) => [d.id, mayor ? { rec: 0.75, fav: 0.1 } : d.id === o.districtId ? { rec: 0.6, fav: 0.15 } : { rec: 0.06, fav: 0 }])),
-    deals: {}, inbox: [], queue: [], chains: [], waiting: [], history: [], lastDone: {},
+    deals: {}, inbox: [], queue: [], chains: [], waiting: [], history: [], lastDone: {}, eventLast: {},
     // Legislators' and executives' elections alternate, so a run for the next office never costs you your seat.
     term: { start: 0, electionDay: electionDay(ownElection(place, o.seat, 2027)), number: 1 },
     career: { history: [], record: [], mayorYear: next.year, target: next.target },
@@ -183,7 +200,7 @@ export const pendingProposals = (state: GameState) => state.proposals.filter((p)
 
 export function reelectionChance(state: GameState): number {
   if (state.race) return winChance(state, state.race);
-  return sigmoid((state.stats.approval - 48) / 6);
+  return sigmoid((state.stats.approval - 50) / 4.5);
 }
 
 const scaleViews = (sup: Support, k: number) => Object.fromEntries(GROUP_IDS.map((g) => [g, clamp(sup.views[g], -8, 8) * k]));
@@ -214,7 +231,8 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
     const met = Math.sign(to - r.from) === Math.sign(r.to - r.from) && Math.abs(to - r.from) >= Math.abs(r.to - r.from);
     if (!met) continue;
     pol.requests = pol.requests.filter((x) => x.id !== r.id);
-    if (r.group) addRecord(state, { [r.group]: 3 });
+    // Full thanks when the change was yours; a nod when you only signed it or voted for it.
+    if (r.group) addRecord(state, { [r.group]: credit >= 0.5 ? 3 : 1.2 });
     if (r.memberId) {
       const m = state.members.find((x) => x.id === r.memberId);
       if (m) m.rel = clamp(m.rel + 12, -100, 100);
@@ -250,7 +268,9 @@ export function propose(prev: GameState, leverId: string, to: number): GameState
 export function decreePreview(state: GameState, leverId: string, to: number) {
   const f = councilForecast(state, { leverId, to, sponsor: 'player' });
   const opposed = f.rows.filter((r) => r.p < 0.5).reduce((a, r) => a + r.member.seats, 0) / Math.max(1, f.total);
-  return { anger: (8 + 14 * opposed) * (leverDef(leverId).purse ? 1.5 : 1), opposed, rows: f.rows };
+  const recent = (state.politics.decreeDays ?? []).filter((d) => state.day - d < 365).length;
+  const anger = (TUNING.decreeBase + TUNING.decreeOpposed * opposed) * (leverDef(leverId).purse ? TUNING.decreePurse : 1) + TUNING.decreeHabit * recent;
+  return { anger, opposed, rows: f.rows };
 }
 
 /** Mayor: enact a change today, around the council. */
@@ -264,6 +284,7 @@ export function decree(prev: GameState, leverId: string, to: number): GameState 
   for (const r of pre.rows) if (r.p < 0.5) r.member.rel = clamp(r.member.rel - 6 - 20 * (0.5 - r.p), -100, 100);
   pol.anger = clamp(pol.anger + pre.anger, 0, 100);
   pol.decrees++;
+  (pol.decreeDays ??= []).push(state.day);
   gain(state, { pc: -TUNING.decreeCost });
   enact(state, leverId, to, 0.8);
   state.city.churn += 0.3;
@@ -290,7 +311,7 @@ export function signOrVeto(prev: GameState, sign: boolean): GameState {
   } else {
     const yes = p.result?.yes ?? 0;
     state.politics.vetoes++;
-    state.politics.anger = clamp(state.politics.anger + 3, 0, 100);
+    state.politics.anger = clamp(state.politics.anger + TUNING.vetoAnger, 0, 100);
     if (sponsor) sponsor.rel = clamp(sponsor.rel - 15, -100, 100);
     if (yes >= chamber(state).twoThirds) {
       p.status = 'passed';
@@ -369,7 +390,7 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
       // Your district judges your vote.
       if (pv === 'yes') addRecord(state, scaleViews(sup, 0.5));
       if (pv === 'no') addRecord(state, scaleViews(sup, -0.35));
-      if (pv === 'abstain') addRecord(state, { all: -0.3 });
+      if (pv === 'abstain') addRecord(state, { all: -TUNING.abstain });
       if (p.sponsor === 'player' && passed) {
         addRecord(state, scaleViews(sup, 0.3));
         recognizeAll(state, 3);
@@ -424,7 +445,7 @@ function aiPropose(state: GameState, rng: Rng, sponsor: string, voteDay: number,
     if (!m && fin.balance < 0) score += (sup.out.dBalance / Math.max(1, fin.revenue)) * 60;
     if (!m && fin.balance >= 0 && sup.out.dBalance < -0.03 * fin.revenue) score -= 1;
     return { ...mv, score };
-  }).filter((x) => force || x.score > 1.1);
+  }).filter((x) => force || x.score > (state.seat === 'council' ? 0.8 : 1.1));
   if (!scored.length) return undefined;
   scored.sort((a, b) => b.score - a.score);
   const choice = pick(rng, scored.slice(0, 3));
@@ -436,8 +457,9 @@ function aiPropose(state: GameState, rng: Rng, sponsor: string, voteDay: number,
 function afterMeeting(state: GameState, rng: Rng) {
   if (pendingProposals(state).length >= 4) return;
   const voteDay = nextMeeting(state.day, 1);
-  if (state.seat === 'council' && rng.next() < 0.35) aiPropose(state, rng, 'mayor', voteDay);
-  if (rng.next() < (state.seat === 'council' ? 0.15 : 0.2)) aiPropose(state, rng, pick(rng, state.members).id, voteDay);
+  // A legislator's job is to vote: something should come up most months.
+  if (state.seat === 'council' && rng.next() < 0.6) aiPropose(state, rng, 'mayor', voteDay);
+  if (rng.next() < 0.3) aiPropose(state, rng, pick(rng, state.members).id, voteDay);
 }
 
 // ---------- requests ----------
@@ -555,14 +577,14 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
     case 'office-hours': {
       const f = fresh(30);
       addRecord(state, { all: 0.8 * f });
-      nudgeFav(state, home, 0.02 * f);
+      nudgeFav(state, home, 0.008 * f);
       return f > 0.6 ? 'A steady line of neighbors. They noticed you showed up.' : 'Only a few people came. You were just here.';
     }
     case 'canvass': {
       const f = fresh(120);
       addRecord(state, { all: 2 * f });
       nudgeRec(state, home, 0.1 * f);
-      nudgeFav(state, home, 0.04 * f);
+      nudgeFav(state, home, 0.02 * f);
       return f > 0.6 ? 'Five days of doors. Your district knows your face now.' : 'Plenty of “you were here already”. It helped a little.';
     }
     case 'press': {
@@ -621,7 +643,7 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
     case 'fundraiser': {
       const raised = Math.round(1000 + state.stats.recognition * 80);
       gain(state, { funds: raised });
-      return `You raised $${raised.toLocaleString()}.`;
+      return `You raised ${fundsLabel(state, raised)}.`;
     }
     case 'rest':
       gain(state, { energy: 35 });
@@ -669,17 +691,48 @@ function applyFx(state: GameState, fx: Fx, ctx: { memberId?: string; group?: Gro
   if (fx.followUp) state.chains.push({ day: state.day + fx.followUp.inDays, eventId: fx.followUp.eventId });
   if (fx.special) {
     const rev = finances(place, city, drivers(city.settings)).revenue;
-    if (fx.special === 'emTax') {
+    // The hole is not forgiven: it becomes bonds, paid off over a decade. The nation simply owes every dollar.
+    const refinance = (extra = 0) => {
+      if (isNation(place)) return;
+      const need = Math.max(0, 0.01 * rev - city.reserve) + extra;
+      city.reserve += need;
+      city.debt += need * TUNING.bondRate;
+    };
+    const raise = () => {
       const tax = mainTax(state);
       if (tax.canRaise) enact(state, tax.id, city.settings[tax.id]! + 1, 0.8);
-      if (!isNation(place)) city.reserve = Math.max(city.reserve, 0.01 * rev);
+    };
+    // In an emergency people blame the cuts on the emergency more than on you.
+    const funded = () => leversOf(place).filter((l) => l.fund && city.settings[l.id]! > 0);
+    const cut = () => {
+      for (const l of funded()) enact(state, l.id, city.settings[l.id]! - 1, 0.15);
+    };
+    // The biggest budgets give up a step: three in a budget deal, four in an emergency.
+    const trim = (n: number) => {
+      const depts = finances(place, city, drivers(city.settings)).depts;
+      for (const l of funded().sort((a, b) => depts[b.fund!] - depts[a.fund!]).slice(0, n)) enact(state, l.id, city.settings[l.id]! - 1, 0.15);
+    };
+    if (fx.special === 'trim') trim(3);
+    else if (fx.special === 'emTax') {
+      raise();
+      refinance();
     } else if (fx.special === 'emCut') {
-      for (const l of leversOf(place)) if (l.fund && city.settings[l.id]! > 0) enact(state, l.id, city.settings[l.id]! - 1, 0.4);
-      // A town starts again from empty; the nation still owes every dollar.
-      if (!isNation(place)) city.reserve = Math.max(city.reserve, 0.01 * rev);
+      trim(4);
+      refinance();
     } else {
-      city.reserve += 0.08 * rev;
-      city.debt += 0.08 * rev * 0.11;
+      const pol = state.politics;
+      pol.loans = (pol.loans ?? 0) + 1;
+      if (pol.loans > 2) {
+        // Nobody lends a third time. The creditors write the budget.
+        raise();
+        cut();
+        refinance();
+        addRecord(state, { all: -3 });
+        message(state, { title: 'The lenders said no', line: 'A third emergency loan found no takers. A control board raised the main tax and cut every service a step.', kind: 'info' });
+      } else {
+        refinance(0.08 * rev);
+        addRecord(state, { all: -1 });
+      }
     }
   }
 }
@@ -710,7 +763,8 @@ export function eventText(state: GameState, text: string, ctx: { memberId?: stri
     .replaceAll('{town}', ctx.memberId ? (placeTownOf(state, ctx.memberId) ?? 'a small town') : 'a small town')
     .replaceAll('{district}', districtName(state, state.player.districtId))
     .replaceAll('{member}', ctx.memberId ? (state.members.find((m) => m.id === ctx.memberId)?.name ?? 'A colleague') : '')
-    .replaceAll('{group}', ctx.group ? GROUPS[ctx.group].name : '');
+    .replaceAll('{group}', ctx.group ? GROUPS[ctx.group].name : '')
+    .replace(/\{\$(\d+)\}/g, (_, n: string) => fundsLabel(state, Number(n)));
 }
 
 function placeTownOf(state: GameState, memberId: string): string | undefined {
@@ -792,6 +846,11 @@ export function takeOffice(prev: GameState): GameState {
   pol.recallDay = undefined;
   pol.lowDays = 0;
   pol.suits = [];
+  pol.decreeDays = [];
+  pol.loans = 0;
+  pol.emergencies = 0;
+  pol.decrees = 0;
+  pol.vetoes = 0;
   for (const d of place.districts) state.opinion[d.id]!.rec = Math.max(state.opinion[d.id]!.rec, 0.75);
   state.lastDone = {};
   syncApproval(state);
@@ -833,11 +892,15 @@ function mayorChecks(state: GameState, rng: Rng, stop: (r: string) => void) {
     const grown = debtRatio(city) - city.s0.debt;
     if (grown > 0.6 * ((pol.debtStep ?? 0) + 1)) {
       pol.debtStep = (pol.debtStep ?? 0) + 1;
+      addRecord(state, { all: -TUNING.fiscalBlame });
+      pol.emergencies = (pol.emergencies ?? 0) + 1;
       push(state, { kind: 'event', eventId: 'n-debt-ceiling' });
       stop('The debt ceiling');
     }
   } else if (city.reserve < 0 && state.day - pol.lastFiscal > 180) {
     pol.lastFiscal = state.day;
+    addRecord(state, { all: -TUNING.fiscalBlame });
+    pol.emergencies = (pol.emergencies ?? 0) + 1;
     push(state, { kind: 'event', eventId: 'fiscal' });
     stop('Fiscal emergency');
   }
@@ -906,6 +969,22 @@ function mayorChecks(state: GameState, rng: Rng, stop: (r: string) => void) {
 export function targetsExtra(state: GameState): Partial<Record<IndicatorId, number>> {
   const extra = teamExtra(state);
   extra.trust = (extra.trust ?? 0) + (state.stats.integrity - 60) * 0.2 - state.politics.anger * 0.15;
+  // Bond payments crowd out everything else, and everyone can see whose bonds they are.
+  const service = state.city.debt / Math.max(1, state.city.s0.rev);
+  if (service > 0) {
+    extra.trust -= 150 * service;
+    extra.economy = (extra.economy ?? 0) - 60 * service;
+  }
+  // The country can borrow a third of what it collects for years. Past that, prices and interest rates answer.
+  const place = placeOf(state);
+  if (isNation(place)) {
+    const f = finances(place, state.city, drivers(state.city.settings));
+    const excess = Math.max(0, -f.balance / f.revenue - TUNING.nationDeficit);
+    if (excess > 0) {
+      extra.economy = (extra.economy ?? 0) - 120 * excess;
+      extra.trust -= 40 * excess;
+    }
+  }
   return extra;
 }
 
@@ -943,6 +1022,11 @@ function tick(state: GameState, rng: Rng): string | undefined {
       message(state, { title: 'New poll', line: order.map(([c, x]) => `${c.player ? 'You' : c.name} ${(x * 100).toFixed(0)}%`).join(' · '), body: race.log.slice(0, 3).map((l) => l.text).join('\n'), kind: 'summary' });
     }
     s.funds += Math.round(s.recognition * 4);
+    if (state.seat === 'mayor' && isNation(place)) {
+      const f = finances(place, city, drivers(city.settings));
+      const excess = Math.max(0, -f.balance / f.revenue - TUNING.nationDeficit);
+      if (excess > 0) addRecord(state, { all: -Math.min(1.2, TUNING.prices * excess) });
+    }
     const last = state.history[state.history.length - 1]!;
     state.history.push({ day: state.day, approval: s.approval });
     const d = s.approval - last.approval;
@@ -1024,11 +1108,15 @@ function tick(state: GameState, rng: Rng): string | undefined {
   } else if (!state.pending && rng.next() < TUNING.eventChance) {
     const tier = tierOf(place);
     const fits = (lv: string) => lv === 'any' || lv === tier || (lv === 'upper' && tier !== 'local');
-    const pool = EVENTS.filter((e) => !e.chainOnly && (e.seat === 'any' || e.seat === state.seat) && fits(e.level ?? 'local') && (!e.tags || e.tags.some((t) => place.tags.includes(t))));
-    const ev = weighted(rng, pool);
-    if (ev.shock && state.seat === 'mayor') for (const [i, v] of Object.entries(ev.shock)) city.ind[i as IndicatorId] = clamp(city.ind[i as IndicatorId] + v, 0, 100);
-    push(state, { kind: 'event', eventId: ev.id, memberId: ev.member ? pick(rng, state.members).id : undefined });
-    stop(ev.title);
+    const last = (state.eventLast ??= {});
+    const pool = EVENTS.filter((e) => !e.chainOnly && (e.seat === 'any' || e.seat === state.seat) && fits(e.level ?? 'local') && (!e.tags || e.tags.some((t) => place.tags.includes(t))) && state.day - (last[e.id] ?? -9999) >= TUNING.eventCooldown);
+    if (pool.length) {
+      const ev = weighted(rng, pool);
+      last[ev.id] = state.day;
+      if (ev.shock && state.seat === 'mayor') for (const [i, v] of Object.entries(ev.shock)) city.ind[i as IndicatorId] = clamp(city.ind[i as IndicatorId] + v, 0, 100);
+      push(state, { kind: 'event', eventId: ev.id, memberId: ev.member ? pick(rng, state.members).id : undefined });
+      stop(ev.title);
+    }
   }
   return reason;
 }

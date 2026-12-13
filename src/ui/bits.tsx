@@ -58,7 +58,7 @@ export function Bar({ value, tone }: { value: number; tone?: 'good' | 'bad' | 'a
   );
 }
 
-export function FxChips({ fx, who, group, pop }: { fx: Fx; who?: string; group?: GroupId; pop: number }) {
+export function FxChips({ fx, who, group, pop, funds }: { fx: Fx; who?: string; group?: GroupId; pop: number; funds?: (units: number) => string }) {
   const chips: { text: string; up: boolean }[] = [];
   const add = (label: string, v: number | undefined, good = true) => {
     if (v) chips.push({ text: `${label} ${signed(v, Math.abs(v) < 10 && v % 1 ? 1 : 0)}`, up: v > 0 === good });
@@ -68,7 +68,7 @@ export function FxChips({ fx, who, group, pop }: { fx: Fx; who?: string; group?:
   add('Recognition', fx.rec);
   add('Capital', fx.pc);
   add('Energy', fx.energy);
-  if (fx.funds) chips.push({ text: `${fx.funds > 0 ? '+' : '−'}$${Math.abs(fx.funds).toLocaleString()} war chest`, up: fx.funds > 0 });
+  if (fx.funds) chips.push({ text: `${fx.funds > 0 ? '+' : '−'}${funds ? funds(Math.abs(fx.funds)) : `$${Math.abs(fx.funds).toLocaleString()}`} war chest`, up: fx.funds > 0 });
   add('Integrity', fx.integrity);
   add(who ?? 'Colleague', fx.rel);
   add('Council', fx.council);

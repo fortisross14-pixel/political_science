@@ -166,7 +166,7 @@ export const LEVERS: Lever[] = [
   choice('cannabis', 'economy', 'Cannabis', 'Whether it may be sold in town.', [
     { label: 'Banned', soc: 0.9 },
     { label: 'Medical only', soc: 0, rev: 3 },
-    { label: 'Licensed shops', soc: -0.8, rev: 22, ind: { economy: 1 }, appeal: { young: 2, seniors: -1.5 } },
+    { label: 'Licensed shops', soc: -0.8, rev: 22, ind: { economy: 1, safety: -1.5 }, appeal: { young: 2, seniors: -1.5 } },
   ], 0),
 
   // ---------- environment ----------
@@ -290,7 +290,7 @@ export const STATE_LEVERS: Lever[] = [
   choice('s-schoolChoice', 'education', 'School choice', 'Where public money may follow a child.', [
     { label: 'Public schools only', econ: -0.6 },
     { label: 'Charter schools', econ: 0.2, ind: { schools: 0.5 } },
-    { label: 'Vouchers for private schools', econ: 0.9, cost: 40, ind: { schools: -1.5, cohesion: -2 }, appeal: { affluent: 2, middle: 1 } },
+    { label: 'Vouchers for private schools', econ: 0.9, cost: 40, ind: { schools: -1.5, cohesion: -2 }, appeal: { affluent: 3, middle: 2.5, seniors: 1, business: 1 } },
   ], 1),
 
   // ---------- parks & land ----------

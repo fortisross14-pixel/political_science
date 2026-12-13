@@ -7,6 +7,26 @@ import type { GameState, Message, Pending } from './types';
 
 export const placeOf = (state: GameState): PlaceDef => placeDef(state.placeId);
 
+// ---------- campaign money ----------
+
+/** Campaign money is kept in one unit at every level; a unit is worth more the bigger the office. */
+export const moneyScale = (place: PlaceDef): number => (place.level === 'nation' ? 20000 : place.level === 'state' ? 200 : 1);
+
+/** The scale your war chest is counted in: the race you are in, or else the office you hold. */
+export const fundsScale = (state: GameState): number => moneyScale(state.race ? placeDef(state.race.placeId) : placeOf(state));
+
+export function dollars(amount: number): string {
+  const a = Math.abs(amount);
+  const sign = amount < 0 ? '-' : '';
+  if (a >= 1e9) return sign + '$' + (a / 1e9).toFixed(a >= 1e10 ? 0 : 1) + 'B';
+  if (a >= 1e6) return sign + '$' + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M';
+  if (a >= 1e5) return sign + '$' + Math.round(a / 1e3) + 'K';
+  return sign + '$' + Math.round(a).toLocaleString('en-US');
+}
+
+/** Campaign money as the player should read it: "$2,000" in a town, "$400K" in a state, "$40M" in a presidential race. */
+export const fundsLabel = (state: GameState, units: number): string => dollars(units * fundsScale(state));
+
 export function message(state: GameState, m: Omit<Message, 'id' | 'day' | 'read'>) {
   const id = (state.inbox[0]?.id ?? 0) + 1;
   state.inbox.unshift({ ...m, id, day: state.day, read: false });
@@ -116,10 +136,10 @@ export function recognizeAll(state: GameState, points: number) {
 export function decayOpinion(state: GameState) {
   for (const d of placeOf(state).districts) {
     const o = state.opinion[d.id]!;
-    const floor = state.seat === 'mayor' ? 0.7 : d.id === state.player.districtId ? 0.45 : 0.04;
+    const floor = state.seat === 'mayor' ? 0.7 : d.id === state.player.districtId ? 0.45 : 0.2;
     if (o.rec > floor) o.rec -= (o.rec - floor) * 0.003;
     else o.rec = Math.max(o.rec, Math.min(floor, o.rec + 0.01));
-    o.fav *= 0.9995;
+    o.fav *= 0.998;
   }
   syncRecognition(state);
 }

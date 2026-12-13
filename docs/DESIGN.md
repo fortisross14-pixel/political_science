@@ -511,8 +511,59 @@ Everything the owner has asked for so far, and where it stands.
   when you move up, the place you left stops being simulated.
 - **Ladder gaps.** No U.S. House seat; a council member cannot move to the state senate; a
   governor cannot run for the U.S. Senate.
-- **Campaign money is not scaled to the office.** A president's war chest is counted in
-  thousands of dollars.
 - **No budget season, no scenarios, no art.** Budgets are dials you move at any time.
-- **Balance at state and national level is rough.** Example: cutting the federal income tax
-  from 14% to 6% polls at 87%. This is the planned balance pass.
+- **Balance** has had its first full pass (§16); what is still outside its target is listed
+  there.
+
+---
+
+## 16. Balance pass (December 2026)
+
+Measured with bots (`src/engine/bots.ts`) playing full terms in the 11 towns, the 5 states
+and the nation, several seeds each. `src/engine/balance.test.ts` holds 17 guard tests with
+wide bands so later changes cannot quietly undo this.
+
+### What changed
+
+- **Support weighs money.** People and lawmakers now read the budget number. A change that
+  digs the yearly gap deeper loses support, more so in a place that is visibly broke;
+  closing a gap earns some. Retirees and homeowners mind red ink most, the young least.
+  Views also level off, so no change is loved or hated without limit. The Policies screen
+  says when the budget is costing a change support.
+- **Approval moves votes less steeply:** about 1.3 vote points per approval point (was 2.4).
+- **Campaign money is scaled to the office:** one unit is $1 in a town, $200 in a state,
+  $20,000 in a presidential race (`moneyScale`, `fundsLabel` in `src/engine/core.ts`). A
+  message explains the change when you enter or leave a bigger race.
+- **Decrees escalate.** One a year never draws a warning; four in a year reach censure. A
+  veto costs far less than a decree.
+- **Fiscal emergencies are no longer free.** The hole becomes bonds with yearly payments,
+  and a third loan is refused.
+- **Events:** the same event cannot return within 300 days; the most punishing options were
+  softened; legislators get more votes to cast.
+- **Legacy grades** count emergencies, debt and censure.
+
+### Results
+
+| | Before | After |
+|---|---|---|
+| Federal income tax to zero | 81% of people, 83% of Congress | 53% of people, 37% of Congress |
+| Most / least popular opening move, any place | 98% / 2% | 67–74% / 15–23% |
+| Idle executive re-elected (town / state / nation) | 68% / 47% / 0% | 57% / 80% / 40% |
+| Sensible executive re-elected | 77% / 67% / n.a. | 89% / 88% / 5 of 5 |
+| Giveaway populist re-elected | 100% | 25% / 8% / 0% |
+| Rules by decree | removed 11 of 44 | removed 42 of 44 towns, 23 of 25 states, 5 of 5 nation |
+| Legislator voting with the district / at random / idle | 100 / 17–33 / 8–17% | town 92 / 56 / 39%, state 100 / 61 / 28%, nation 100 / 33 / 0% |
+| President at 45 / 50 / 55% approval | n.a. | 195 / 319 / 376 electoral votes |
+| Hands-off budget drift per year (town / state) | −2.5% / −1.9% of revenue | −1.8% / −0.9% |
+
+### Still outside its target
+
+- An idle governor is re-elected 80% of the time (target 35–60%): states start healthier
+  than towns.
+- Running for the next office with a good record wins 75–100% for mayor to governor and
+  governor to president (target 50–65%).
+- Legislators who vote with their district win 92–100% (target 80–90%).
+- A giveaway populist in a town grades C, not D: the council blocks most giveaways.
+- The harshest event options at state and national level cost 8–10 approval points.
+- An idle local legislator gets about two decisions a month, the low end of the target.
+

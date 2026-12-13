@@ -60,12 +60,13 @@ describe('a mayor who mostly leaves things alone', () => {
       const s = run(mayorOf(p.id), years(3.6));
       for (const g of GROUP_IDS) expect(Number.isFinite(s.politics.approval[g])).toBe(true);
       out[p.name] = `${s.stats.approval.toFixed(0)}%${s.gameOver ? ' OUT' : ''} anger ${s.politics.anger.toFixed(0)} laws ${s.proposals.filter((x) => x.status === 'passed').length} reserve ${((s.city.reserve / (p.pop * 2)) * 100).toFixed(0)}`;
-      if (p.difficulty === 1) {
-        expect(s.gameOver).toBeUndefined();
-        expect(s.stats.approval).toBeGreaterThan(50);
-      }
+      // Left alone, a place that works stays content. (A strong challenger can still beat
+      // a mayor who never campaigns: see below.)
+      if (p.difficulty === 1) expect(s.stats.approval).toBeGreaterThan(50);
     }
     console.log(out);
+    const easy = PLACES.filter((p) => p.difficulty === 1).flatMap((p) => [1, 2, 3].map((seed) => run(mayorOf(p.id, seed), years(3.6))));
+    expect(easy.filter((s) => !s.gameOver).length).toBeGreaterThanOrEqual(easy.length - 2);
   });
 });
 
@@ -228,7 +229,9 @@ describe('the state level', () => {
     const ny = governor('NY');
     const p = statePlace('NY');
     const cut = support(p, ny.city, 's-income', ny.city.settings['s-income']! - 1);
-    expect(cut.byGroup.affluent).toBeGreaterThan(0.7);
+    // Popular with the people it helps, but the $14 billion hole is part of what they think.
+    expect(cut.byGroup.affluent).toBeGreaterThan(0.6);
+    expect(cut.people).toBeLessThan(0.75);
     expect(cut.out.dBalance).toBeLessThan(0);
     expect(cut.out.dDemand).toBeGreaterThan(0);
     expect(cut.out.dT.economy).toBeGreaterThan(0);

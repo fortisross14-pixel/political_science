@@ -149,6 +149,8 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
         <span className={`support-num ${mine >= 0.55 ? 'good-text' : mine < 0.45 ? 'bad-text' : ''}`}>{pct(mine)}</span>
         <span className="muted">{mayor ? `of ${place.name} in favor` : `of your ${unitName(place)} in favor`}{!mayor && ` · ${pct(sup.people)} ${place.level === 'nation' ? 'nationwide' : isState(place) ? 'statewide' : 'citywide'}`}</span>
       </div>
+      {sup.money <= -0.6 && <p className="small bad-text">It is not paid for: the hole it leaves in the budget is costing it support.</p>}
+      {sup.money >= 0.6 && <p className="small good-text">It helps close the budget gap, and people give it credit for that.</p>}
       <div className="group-rows">
         {GROUP_IDS.map((g) => (
           <div key={g} className="group-row" title={GROUPS[g].line}>

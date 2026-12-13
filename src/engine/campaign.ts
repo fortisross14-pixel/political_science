@@ -2,14 +2,35 @@
 // Vote model after Political Chronicle; opponents pick moves by utility scoring.
 import { GROUP_IDS, GROUPS } from '../world/groups';
 import { clamp } from '../world/model';
-import { cap, memberTitle, placeDef } from '../world/places';
+import { cap, memberTitle, placeDef, tierOf } from '../world/places';
 import type { PlaceDef } from '../world/types';
 import { dayOf, electionDay, formatDay, weekday, ymd } from './calendar';
-import { addRecord, districtApproval, finish, gain, message, nudgeFav, nudgeRec, ownerOf, placeOf, push, recognizeAll, sharesIn, syncRecognition } from './core';
+import { addRecord, districtApproval, dollars, finish, gain, message, moneyScale, nudgeFav, nudgeRec, ownerOf, placeOf, push, recognizeAll, sharesIn, syncRecognition } from './core';
 import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 
-export const CAMPAIGN = { undecided: 0.45, temperature: 0.5, ecPersonal: 0.24, ecParty: 0.35, ecFatigue: 0.05 };
+export const CAMPAIGN = {
+  undecided: 0.45, temperature: 0.5, ecPersonal: 0.24, ecParty: 0.35, ecFatigue: 0.02,
+  /** Running for president from outside the White House, the other side starts with this much of a head start. */
+  ecOpen: 0.06,
+  /** Below the presidency: what an incumbent's approval adds on top of what voters already think of them. With it, ten points of approval are worth about twelve points of the vote. */
+  incumbent: 0.6,
+  /** How much party fit counts in local and state races. */
+  localFit: 0.3,
+  /** Strength of rallies, doors and ads. */
+  actions: 0.8,
+  /** Anyone on the ballot gets this much name recognition from the race itself; a presidential nominee gets more. */
+  ballot: 0.5,
+  /** Every ad buy after the first in a race is worth less: 1 / (1 + adFatigue x buys so far). */
+  adFatigue: 0.25,
+  nominee: 0.75,
+  /** In a one-district race every action lands on the same voters, so each counts for less. */
+  single: 0.25,
+  /** A rally in one region is news in the others: the share of its effect felt everywhere else. */
+  spill: { local: 0, state: 0.1, nation: 0.06 },
+  /** How far the quality of the field swings from race to race (0 = always the same opponents). */
+  field: 1,
+};
 export const openingDay = (state: GameState) => dayOf(state.career.mayorYear, 0, 12);
 export const filingDeadline = (state: GameState) => dayOf(state.career.mayorYear, 5, 1);
 
@@ -46,27 +67,43 @@ function recFav(state: GameState, c: Candidate, id: string): [number, number] {
   const o = state.opinion[id]!;
   const fav = 0.5 * o.fav + 0.5 * clamp((districtApproval(state, id) - 50) / 30, -1, 1) + (state.stats.integrity - 60) / 200;
   const home = ownerOf(state, id).id === state.placeId;
-  const rec = !home ? o.rec : state.seat === 'mayor' ? Math.max(o.rec, 0.8) : id === state.player.districtId ? Math.max(o.rec, 0.6) : o.rec;
+  const known = !home ? o.rec : state.seat === 'mayor' ? Math.max(o.rec, 0.8) : id === state.player.districtId ? Math.max(o.rec, 0.6) : o.rec;
+  const rec = Math.max(known, state.race?.ec ? CAMPAIGN.nominee : CAMPAIGN.ballot);
   return [rec, clamp(fav, -1, 1)];
 }
 
-function utility(state: GameState, c: Candidate, id: string): number {
+function utility(state: GameState, c: Candidate, id: string, ec?: boolean): number {
   const [rec, fav] = recFav(state, c, id);
   const fit = 1 - Math.abs(c.lean - districtLean(state, id)) / 1.2;
-  let u = 1.6 * fav * rec + 0.6 * rec + 0.4 * fit;
-  if (c.incumbent) u += c.player ? 3 * (districtApproval(state, id) / 100 - 0.5) : 0.3;
+  let u = 1.6 * fav * rec + 0.6 * rec + (ec ? 0.4 : CAMPAIGN.localFit) * fit;
+  if (c.incumbent) u += c.player ? (ec ? 3 : CAMPAIGN.incumbent) * (districtApproval(state, id) / 100 - 0.5) : 0.3;
   return u;
 }
 
+/** Where a campaign stop lands: the place you went, and an echo elsewhere that grows with the size of the map. */
+function reach(race: Race, target: string, fn: (id: string, k: number) => void) {
+  const spill = CAMPAIGN.spill[tierOf(placeDef(race.placeId))];
+  const one = race.districts.length === 1 ? CAMPAIGN.single : 1;
+  for (const id of race.districts) {
+    const k = id === target ? one : spill;
+    if (k > 0) fn(id, k);
+  }
+}
+
+/** How good this year's field is, -1 (nobodies) to +1 (a star). */
+const fieldQuality = (rng: Rng) => (rng.next() * 2 - 1) * CAMPAIGN.field;
+const fieldNote = (q: number) => (q > 0.45 ? ' A strong candidate this year.' : q < -0.45 ? ' Not well known.' : '');
+
 export function districtIntention(state: GameState, race: Race, id: string) {
-  let us = race.candidates.map((c) => utility(state, c, id));
+  let us = race.candidates.map((c) => utility(state, c, id, race.ec));
   if (race.ec) {
     // A presidential race is half decided before it starts: the state's party first, the candidates second.
     const lean = districtLean(state, id);
     const fits = race.candidates.map((c) => 1 - Math.abs(c.lean - lean) / 1.2);
     const mu = us.reduce((a, b) => a + b, 0) / us.length;
     const mf = fits.reduce((a, b) => a + b, 0) / fits.length;
-    us = us.map((u, k) => mu + CAMPAIGN.ecPersonal * (u - mu) + CAMPAIGN.ecParty * (fits[k]! - mf) - (race.candidates[k]!.incumbent ? CAMPAIGN.ecFatigue : 0));
+    const open = !race.candidates[0]!.incumbent;
+    us = us.map((u, k) => mu + CAMPAIGN.ecPersonal * (u - mu) + CAMPAIGN.ecParty * (fits[k]! - mf) - (race.candidates[k]!.incumbent ? CAMPAIGN.ecFatigue : 0) + (open && !race.candidates[k]!.player ? CAMPAIGN.ecOpen : 0));
   }
   const all = [...us, CAMPAIGN.undecided];
   const max = Math.max(...all);
@@ -148,8 +185,12 @@ export function canDeclare(state: GameState): boolean {
 }
 
 function startRace(state: GameState, rng: Rng, race: Omit<Race, 'polls' | 'tokens' | 'log'>, title: string, line: string, body?: string) {
+  // A race for a bigger office is counted in bigger money; say so, so the war chest does not jump unexplained.
+  const from = moneyScale(placeOf(state));
+  const to = moneyScale(placeDef(race.placeId));
   state.race = { ...race, polls: [], tokens: 2, log: [] };
-  message(state, { title, line, body, kind: 'info' });
+  const note = to !== from ? `A race this size runs on bigger money. Donors across ${placeDef(race.placeId).name} now give to your committee: your war chest reads ${dollars(state.stats.funds * to)}, and everything on the trail is priced to match.` : '';
+  message(state, { title, line, body: [body, note].filter(Boolean).join('\n\n') || undefined, kind: 'info' });
   pollNow(state, rng);
 }
 
@@ -163,23 +204,25 @@ export function startMayorRace(state: GameState, rng: Rng) {
   const office = p.title.toLowerCase();
   if (up) {
     // You are known at home and almost nowhere else. A governor is better known than a mayor.
-    for (const d of p.districts) state.opinion[d.id] = d.town === own.id ? { rec: own.level ? 0.75 : 0.3, fav: 0.1 } : { rec: 0.04, fav: 0 };
+    for (const d of p.districts) state.opinion[d.id] = d.town === own.id ? { rec: own.level ? 0.75 : 0.3, fav: 0.1 } : { rec: own.level ? 0.25 : 0.1, fav: 0 };
   }
   const candidates = [playerCandidate(state, false)];
+  const q = fieldQuality(rng);
+  const q2 = fieldQuality(rng);
   if (!(state.career.mayorRetires ?? true)) {
-    candidates.push(opponent(p, 'mayor', p.mayor.name, p.mayor.party, 'The incumbent. Everyone knows them; not everyone likes them.', national ? 80000 : 24000, 0.85, -0.04, undefined, true));
+    candidates.push(opponent(p, 'mayor', p.mayor.name, p.mayor.party, 'The incumbent. Everyone knows them; not everyone likes them.', national ? 80000 : 24000, 0.85, -0.04 + (national ? 0.06 : 0.12) * q, undefined, true));
   } else if (national) {
     const party: Party = state.player.party === 'R' ? 'D' : 'R';
-    candidates.push(opponent(p, 'nominee', pick(rng, NOMINEES), party, `The ${party === 'D' ? 'Democratic' : 'Republican'} nominee.`, 60000, 0.45, 0.08));
+    candidates.push(opponent(p, 'nominee', pick(rng, NOMINEES), party, `The ${party === 'D' ? 'Democratic' : 'Republican'} nominee.${fieldNote(q)}`, 60000, CAMPAIGN.nominee, 0.28 + 0.25 * q));
   } else if (up) {
     const d = pick(rng, p.districts);
-    candidates.push(opponent(p, `leg-${d.id}`, d.member.replace(/^Sen\. /, ''), p.lean > 0 ? 'R' : 'D', `A state senator from ${d.name}.`, 20000, 0.25, 0.1, d.id));
+    candidates.push(opponent(p, `leg-${d.id}`, d.member.replace(/^Sen\. /, ''), p.lean > 0 ? 'R' : 'D', `A state senator from ${d.name}.${fieldNote(q)}`, Math.round(20000 * (1 + 0.4 * q)), 0.65 + 0.3 * q, 0.3 + 0.3 * q, d.id));
   } else {
     const m = pick(rng, state.members);
-    candidates.push(opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `Your colleague from ${districtName(state, m.districtId)}.`, 15000, 0.22, 0.1, m.districtId));
+    candidates.push(opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `Your colleague from ${districtName(state, m.districtId)}.${fieldNote(q)}`, Math.round(15000 * (1 + 0.4 * q)), 0.28 + 0.25 * q, -0.14 + 0.25 * q, m.districtId));
   }
   // A presidential election is a two-way race for electoral votes.
-  if (!national) candidates.push(opponent(p, 'outsider', pick(rng, OUTSIDERS), 'I', 'A business owner spending their own money.', 25000, 0.15, 0.02));
+  if (!national) candidates.push(opponent(p, 'outsider', pick(rng, OUTSIDERS), 'I', 'A business owner spending their own money.', 25000, 0.2 + 0.15 * q2, 0.15 * q2));
   startRace(state, rng, { office: 'mayor', placeId: p.id, districts: p.districts.map((d) => d.id), electionDay: electionDay(year), debateDay: debateDayOf(year), candidates, ec: national },
     `You are running for ${office}${up ? ` of ${p.name}` : ''}`, `Election Day is ${formatDay(electionDay(year))}. ${candidates.length - 1} opponent${candidates.length > 2 ? 's' : ''}.`,
     national
@@ -190,7 +233,8 @@ export function startMayorRace(state: GameState, rng: Rng) {
 export function startCouncilRace(state: GameState, rng: Rng) {
   const p = placeOf(state);
   const party: Party = state.player.party === 'R' ? 'D' : 'R';
-  const c = opponent(p, 'challenger', pick(rng, CHALLENGERS), party, `Challenging you in ${districtName(state, state.player.districtId)}.`, 6000, 0.35, 0.12);
+  const q = fieldQuality(rng);
+  const c = opponent(p, 'challenger', pick(rng, CHALLENGERS), party, `Challenging you in ${districtName(state, state.player.districtId)}.${fieldNote(q)}`, 6000, 0.62 + 0.12 * q, 0.12 + 0.12 * q);
   startRace(state, rng, { office: 'council', placeId: p.id, districts: [state.player.districtId], electionDay: state.term.electionDay, candidates: [playerCandidate(state, true), c] },
     `${c.name} is running against you`, `Your seat is up on ${formatDay(state.term.electionDay, false)}.`);
 }
@@ -200,9 +244,10 @@ export function startMayorReelection(state: GameState, rng: Rng) {
   const year = ymd(state.term.electionDay).y;
   const rivals = state.members.filter((m) => m.rel < 10);
   const m = rivals.length ? pick(rng, rivals) : pick(rng, state.members);
+  const q = fieldQuality(rng);
   const c = p.level === 'nation'
-    ? opponent(p, 'nominee', pick(rng, NOMINEES), state.player.party === 'R' ? 'D' : 'R', 'The other party’s nominee. Says the country is on the wrong track.', 60000, 0.5, 0.08)
-    : opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `From ${districtName(state, m.districtId)}. Says ${p.name} has lost its way.`, 18000, 0.35, 0.08, m.districtId);
+    ? opponent(p, 'nominee', pick(rng, NOMINEES), state.player.party === 'R' ? 'D' : 'R', `The other party’s nominee. Says the country is on the wrong track.${fieldNote(q)}`, 60000, 0.5, 0.08 + 0.08 * q)
+    : opponent(p, m.id, m.name.replace(/^Sen\. /, ''), m.party, `From ${districtName(state, m.districtId)}. Says ${p.name} has lost its way.${fieldNote(q)}`, 18000, 0.65 + 0.12 * q, 0.2 + 0.12 * q, m.districtId);
   startRace(state, rng, { office: 'mayor', placeId: p.id, districts: p.districts.map((d) => d.id), electionDay: state.term.electionDay, debateDay: debateDayOf(year), candidates: [playerCandidate(state, true), c], ec: p.level === 'nation' },
     `${c.name} is running against you`, `Your record is on the ballot on ${formatDay(state.term.electionDay, false)}.`,
     'Voters judge an incumbent place by place on how things are going. Campaigning helps; neglecting the job while you campaign does not.');
@@ -233,8 +278,10 @@ export function opponentsAct(state: GameState, rng: Rng) {
       options.push({
         score: Math.sqrt((1 - (c.rec[w] ?? 0)) * (weightOf(state, w) / maxW)) * 0.8,
         run: () => {
-          c.rec[w] = clamp((c.rec[w] ?? 0) + 0.08 * (1 - (c.rec[w] ?? 0)), 0, 1);
-          c.fav[w] = clamp((c.fav[w] ?? 0) + 0.02, -1, 1);
+          reach(race, w, (x, k) => {
+            c.rec[x] = clamp((c.rec[x] ?? 0) + 0.08 * k * (1 - (c.rec[x] ?? 0)), 0, 1);
+            c.fav[x] = clamp((c.fav[x] ?? 0) + 0.02 * k, -1, 1);
+          });
           return `${c.name} held a rally in ${districtName(state, w)}.`;
         },
       });
@@ -289,29 +336,39 @@ export function finishCampaignAction(state: GameState, defId: string, districtId
   const race = state.race;
   if (!race) return 'The campaign is over.';
   const w = districtId ?? race.districts[0]!;
+  const A = CAMPAIGN.actions;
+  const one = race.districts.length === 1 ? CAMPAIGN.single : 1;
   switch (defId) {
     case 'rally':
-      nudgeRec(state, w, 0.12);
-      nudgeFav(state, w, 0.05);
+      reach(race, w, (x, k) => {
+        nudgeRec(state, x, 0.12 * A * k);
+        nudgeFav(state, x, 0.05 * A * k);
+      });
       syncRecognition(state);
       return `A good crowd in ${districtName(state, w)}.`;
     case 'doors':
-      nudgeRec(state, w, 0.08);
-      nudgeFav(state, w, 0.09);
+      reach(race, w, (x, k) => {
+        nudgeRec(state, x, 0.08 * A * k);
+        nudgeFav(state, x, 0.09 * A * k);
+      });
       race.tokens = Math.min(6, race.tokens + 1);
       syncRecognition(state);
       return `Three days of doors in ${districtName(state, w)}. Volunteers signed up for Election Day.`;
     case 'tv-ad':
-      for (const x of race.districts) {
-        nudgeRec(state, x, 0.07);
-        nudgeFav(state, x, 0.025);
+      {
+        const worn = 1 / (1 + CAMPAIGN.adFatigue * (race.ads ?? 0));
+        race.ads = (race.ads ?? 0) + 1;
+        for (const x of race.districts) {
+          nudgeRec(state, x, 0.07 * A * one * worn);
+          nudgeFav(state, x, 0.025 * A * one * worn);
+        }
       }
       syncRecognition(state);
       return 'Your ad ran on every local channel.';
     case 'attack-ad': {
       const c = race.candidates[strongest(state, race)]!;
       for (const x of race.districts) {
-        c.fav[x] = clamp((c.fav[x] ?? 0) - 0.08, -1, 1);
+        c.fav[x] = clamp((c.fav[x] ?? 0) - 0.08 * A * one, -1, 1);
         nudgeFav(state, x, -0.015);
       }
       gain(state, { integrity: -2 });
@@ -489,7 +546,8 @@ function finishNight(state: GameState) {
       message(state, { title: `You won! ${where.title}-elect of ${where.name}`, line: `You won with ${pct}.`, kind: 'result' });
     } else {
       gain(state, { pc: -10 });
-      message(state, { title: 'You lost the race', line: `${pct} wasn’t enough. You keep the job you have.`, kind: 'result' });
+      const back = moneyScale(placeOf(state)) !== moneyScale(where) ? ` The campaign committee closes its books; your war chest is back to ${dollars(state.stats.funds * moneyScale(placeOf(state)))} for the job you hold.` : '';
+      message(state, { title: 'You lost the race', line: `${pct} wasn’t enough. You keep the job you have.${back}`, kind: 'result' });
     }
   } else if (office === 'mayor') {
     if (won) {

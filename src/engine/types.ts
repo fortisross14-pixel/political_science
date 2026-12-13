@@ -106,7 +106,7 @@ export interface Fx {
   /** One-off cost to the treasury, $ per resident. */
   cost?: number;
   anger?: number;
-  special?: 'emTax' | 'emCut' | 'borrow';
+  special?: 'emTax' | 'emCut' | 'borrow' | 'trim';
   /** About one of your appointees: let them go, or change how loyal they are. */
   fire?: boolean;
   loyalty?: number;
@@ -168,6 +168,12 @@ export interface Politics {
   nextRequest: number;
   /** Nation: how many debt milestones have been passed. */
   debtStep?: number;
+  /** The days of your decrees: lawmakers count the recent ones. */
+  decreeDays?: number[];
+  /** Fiscal emergencies (or, for the nation, debt-ceiling fights) on your watch. */
+  emergencies?: number;
+  /** Emergency loans taken. Lenders stop answering after the second. */
+  loans?: number;
   /** Decrees a court may strike down. */
   suits: { day: number; leverId: string; back: number }[];
 }
@@ -187,6 +193,8 @@ export interface Candidate {
 
 export interface Race {
   office: Seat;
+  /** TV buys you have made in this race; each new one is worth a little less. */
+  ads?: number;
   /** The place this race is for (your own, or the state when you run for governor). */
   placeId: string;
   districts: string[];
@@ -285,6 +293,8 @@ export interface GameState {
   history: { day: number; approval: number }[];
   term: { start: number; electionDay: number; number: number };
   lastDone: Record<string, number>;
+  /** The day each event last came up, so the same one does not come round again for most of a year. */
+  eventLast?: Record<string, number>;
   race?: Race;
   night?: Night;
   career: Career;

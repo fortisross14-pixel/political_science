@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { actionDef } from '../data/actions';
 import { formatDay, ymd } from '../engine/calendar';
 import { districtName } from '../engine/campaign';
-import { placeOf } from '../engine/core';
+import { fundsLabel, placeOf } from '../engine/core';
 import { reelectionChance, takeOffice, TUNING, upcoming } from '../engine/sim';
 import type { GameState } from '../engine/types';
 import { debtRatio, drivers, finances } from '../world/model';
@@ -122,7 +122,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         )}
         <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} step={2} />
         <AnimatedStat label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} step={3} />
-        <AnimatedStat label="War chest" value={s.funds} format={(v) => `$${Math.round(v).toLocaleString()}`} quiet={running} step={200} popFormat={(d) => `${d > 0 ? '+' : '−'}$${Math.round(Math.abs(d)).toLocaleString()}`} />
+        <AnimatedStat label="War chest" value={s.funds} format={(v) => fundsLabel(state, v)} quiet={running} step={200} popFormat={(d) => `${d > 0 ? '+' : '−'}${fundsLabel(state, Math.abs(d))}`} />
         <AnimatedStat label="Integrity" value={s.integrity} format={(v) => v.toFixed(0)} meter quiet={running} step={1} />
       </div>
 

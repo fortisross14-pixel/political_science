@@ -20,6 +20,11 @@ export function loadGame(): GameState | undefined {
     s.career.record ??= [];
     s.career.target ??= '';
     for (const m of s.members) m.seats ??= 1;
+    // Saved before the balance pass.
+    s.eventLast ??= {};
+    s.politics.decreeDays ??= [];
+    s.politics.loans ??= 0;
+    s.politics.emergencies ??= 0;
     return s;
   } catch {
     return undefined;

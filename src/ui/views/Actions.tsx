@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ACTIONS, actionDef } from '../../data/actions';
 import { formatDay } from '../../engine/calendar';
 import { canDeclare, districtName } from '../../engine/campaign';
-import { districtApproval, placeOf } from '../../engine/core';
+import { districtApproval, fundsLabel, placeOf } from '../../engine/core';
 import { actionError, cancelAction, pendingProposals, proposalTitle, scheduleAction } from '../../engine/sim';
 import type { ActionDef, GameState } from '../../engine/types';
 import type { Update } from '../Game';
@@ -41,7 +41,7 @@ export function ActionsView({ state, update }: { state: GameState; update: Updat
           {a.energy > 0 && <span className="chip down">Energy −{a.energy}</span>}
           {a.energy < 0 && <span className="chip up">Energy +{-a.energy}</span>}
           {a.pc > 0 && <span className="chip down">Capital −{a.pc}</span>}
-          {a.funds > 0 && <span className="chip down">−${a.funds.toLocaleString()}</span>}
+          {a.funds > 0 && <span className="chip down">−{fundsLabel(state, a.funds)}</span>}
         </div>
         {a.target === 'district' && (
           <select value={districtId} onChange={(e) => setDistrictId(e.target.value)} aria-label="District">
