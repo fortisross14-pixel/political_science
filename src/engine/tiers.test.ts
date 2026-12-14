@@ -62,7 +62,7 @@ describe('each level of government has its own things to do', () => {
     expect(STATE_ALL.length).toBeGreaterThan(80);
     expect(NATION_ALL.length).toBeGreaterThan(80);
     for (const l of [...STATE_ALL, ...NATION_ALL]) for (const o of l.options) for (const k of Object.keys(o.m ?? {})) {
-      const tier = l.id.startsWith('s-') ? 's.' : 'n.';
+      const tier = STATE_ALL.includes(l) ? 's.' : 'n.';
       expect(k.startsWith(tier) || k.startsWith('x.'), `${l.id}: ${k}`).toBe(true);
     }
   });
