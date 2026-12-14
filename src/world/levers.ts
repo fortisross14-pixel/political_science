@@ -3,6 +3,7 @@
 import { NATION_EXTRA, NATION_MEASURES } from './nationDepth';
 import { STATE_EXTRA, STATE_MEASURES } from './stateDepth';
 import { GROUP_IDS } from './groups';
+import { changeLever, isChange, parseChange } from './designs';
 import { MEASURES } from './measures';
 import { NATION } from './nation';
 import { PLACES } from './places';
@@ -686,6 +687,15 @@ export function leverDef(id: string): Lever {
     byId.set(id, l);
     return l;
   }
+  if (isChange(id)) {
+    const c = parseChange(id);
+    const base = byId.get(c.base);
+    const place = anyPlace(c.placeId);
+    if (!base?.design || !place) throw new Error(`Unknown design change ${id}`);
+    l = changeLever(base, place, c.from, c.to);
+    byId.set(id, l);
+    return l;
+  }
   const z = parseZone(id);
   const base = z && byId.get(z.base);
   const place = z ? [...PLACES, ...STATE_PLACES].find((p) => p.id === z.placeId) : undefined;
@@ -736,7 +746,7 @@ export function parsePlan(id: string): PlanSpec {
 
 /** The setting a step of a plan moves. */
 export const stepKey = (spec: PlanSpec, place: PlaceDef, d: string) => (d === '*' ? spec.base : zoneId(spec.base, place, d));
-const anyPlace = (id: string) => (id === NATION.id ? NATION : [...PLACES, ...STATE_PLACES].find((p) => p.id === id));
+export const anyPlace = (id: string) => (id === NATION.id ? NATION : [...PLACES, ...STATE_PLACES].find((p) => p.id === id));
 
 function addInto(into: Option, o: Option, e: number, c: number) {
   const num = <K extends string>(a: Partial<Record<K, number>> | undefined, b: Partial<Record<K, number>> | undefined, k: number) => {

@@ -3,6 +3,7 @@ import type { GameState, Member } from '../engine/types';
 import { GROUP_IDS, GROUPS } from './groups';
 import { billBonus } from '../engine/skills';
 import { leverDef, leversOf, parseZone, unavailable } from './levers';
+import { changeId, defaultDesign, designNow, designTweaks, encodeDesign, isChange, OFF, parseChange } from './designs';
 import { clamp, debtRatio, districtShares, driversOf, finances, groupIdeal, lockOf, outlook, shares, type Outlook } from './model';
 import { placeDef } from './places';
 import type { City, GroupId, IndicatorId, Option, PlaceDef } from './types';
@@ -134,6 +135,8 @@ export function memberChance(state: GameState, m: Member, c: Change, sup?: Suppo
   for (const g of GROUP_IDS) district += ds[g] * s.views[g];
   const from = state.city.settings[c.leverId] ?? l.def;
   const own = 4 * stanceGain(l.options[from]!, l.options[c.to]!, m.econ, m.soc);
+  // A design aimed at some districts: their members feel what lands on their doorstep.
+  if (l.localBy) district += 1.2 * (l.localBy[m.districtId] ?? 0);
   let score = (0.55 * district + 0.45 * own) / 2.5;
   // Lawmakers read the budget office too; the ones who lean toward saving read it twice.
   score += (s.money * (0.3 + 0.6 * Math.max(0, m.econ))) / 2.5;
@@ -167,11 +170,19 @@ export function chamber(state: GameState) {
  */
 export function possibleMoves(state: GameState, zone?: string | null): { leverId: string; to: number }[] {
   const place = placeDef(state.placeId);
-  const busy = new Set(state.proposals.filter((p) => p.status === 'pending' || p.status === 'desk').map((p) => p.leverId));
+  const baseOf = (id: string) => (isChange(id) ? parseChange(id).base : id);
+  const busy = new Set(state.proposals.filter((p) => p.status === 'pending' || p.status === 'desk').map((p) => baseOf(p.leverId)));
   const out: { leverId: string; to: number }[] = [];
-  for (const w of state.city.works ?? []) busy.add(w.leverId);
+  for (const w of state.city.works ?? []) busy.add(baseOf(w.leverId));
   for (const l of leversOf(place)) {
     if (busy.has(l.id) || unavailable(place, l)) continue;
+    // A design in force: someone may want a little more of it, a little less, or narrower.
+    if (l.design) {
+      const now = designNow(l, state.city.settings, state.city.designs);
+      const next = now === OFF ? [encodeDesign(l, defaultDesign(l))] : [OFF, ...designTweaks(l, now, place)];
+      for (const t of next) out.push({ leverId: changeId(l.id, place.id, now, t), to: 1 });
+      continue;
+    }
     if (zone !== undefined && l.base && parseZone(l.id)?.districtId !== zone) continue;
     const cur = state.city.settings[l.id] ?? l.def;
     for (const to of [cur - 1, cur + 1]) {
@@ -200,6 +211,7 @@ export function askLabel(leverId: string, from: number, to: number): string {
   const bname = base.name.charAt(0).toLowerCase() + base.name.slice(1);
   const where = l.districtId ? ` in ${placeDef(parseZone(l.id)!.placeId).districts.find((d) => d.id === l.districtId)?.name ?? 'one district'}` : '';
   if (l.plan) return name;
+  if (l.change) return l.change.to === OFF ? `an end to ${name}` : l.change.from === OFF ? `${name} (${l.options[1]!.label.toLowerCase()})` : `${name} changed to ${l.options[1]!.label.toLowerCase()}`;
   if (base.kind === 'initiative') return to > from ? `${to - from > 0 && from > 0 ? 'more ' : ''}${bname}${where}` : to === 0 ? `an end to ${bname}${where}` : `less ${bname}${where}`;
   if (base.kind === 'facility') return `${to > from ? 'more' : 'fewer'} ${bname}${where}`;
   if (base.kind === 'project') return to > from ? `the ${bname} project` : `the ${bname} closed`;

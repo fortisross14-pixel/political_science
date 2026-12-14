@@ -6,7 +6,7 @@
 // For a facility both are per resident SERVED by one site. `ind` moves the indicators, `m` the
 // area's finer scores, `stake` is what organized interests make of it, `local` is how the
 // district that gets it feels about having it nearby.
-import type { AreaId, Lever, Option } from './types';
+import type { AreaId, DesignDim, DesignItem, Lever, Option } from './types';
 
 type Pos = { econ?: number; soc?: number };
 /** An option's effects; the label is filled in. */
@@ -40,6 +40,38 @@ export const facility = (id: string, area: AreaId, name: string, line: string, s
 export const choice = (id: string, area: AreaId, name: string, line: string, options: Option[], def: number, x: Partial<Lever> = {}): Lever =>
   ({ id, area, name, line, kind: 'choice', options, def, ...x });
 
+/**
+ * A measure you design: `on` is what it does as first described (everywhere, at `ref`, with every
+ * default). The dimensions say how a design differs; see designs.ts.
+ */
+export const designed = (id: string, area: AreaId, name: string, line: string, on: Fx, dims: DesignDim[], x: Extra = {}): Lever => ({ ...prog(id, area, name, line, on, x), design: { dims } });
+
+// ---------- the parts designs are made of ----------
+export const WHERE = (by?: 'people' | 'business', line?: string): DesignDim => ({ id: 'where', name: 'Where', kind: 'where', by, line: line ?? 'Every district, or only the ones you pick.' });
+export const pick = (id: string, name: string, items: DesignItem[], def = 0, line?: string): DesignDim => ({ id, name, kind: 'pick', items, def, line });
+export const multi = (id: string, name: string, items: DesignItem[], def?: number[], line?: string): DesignDim => ({ id, name, kind: 'multi', items, def, line });
+export const level = (id: string, name: string, min: number, max: number, step: number, ref: number, unit: string, line?: string, def?: number): DesignDim => ({ id, name, kind: 'level', min, max, step, ref, unit, line, def });
+/** Who does the work. */
+export const RUN_BY = (extra: DesignItem[] = []): DesignDim => pick('runBy', 'Who runs it', [
+  { label: 'City staff', note: 'Our own people: steady, on the payroll, the union is pleased.', add: { stake: { cityWorkers: 1 } } },
+  { label: 'A contractor', note: 'Cheaper and quicker to start. It does a little less, and the union notices.', c: 0.8, e: 0.88, k: 0.7, econ: 0.25, add: { stake: { cityWorkers: -1.5 } } },
+  { label: 'Local nonprofits', note: 'Trusted on the street, uneven in the paperwork.', c: 0.85, e: 0.95, econ: -0.15, add: { ind: { cohesion: 0.5 }, stake: { charities: 2 } } },
+  ...extra,
+]);
+/** How well it is resourced. */
+export const RIGOR = (name = 'How thorough'): DesignDim => pick('rigor', name, [
+  { label: 'Light', note: 'The minimum that counts. Cheap, and few complaints.', e: 0.6, h: 0.5, c: 0.65 },
+  { label: 'Standard', note: 'What most places do.' },
+  { label: 'Thorough', note: 'It works better, costs more and bites harder.', e: 1.3, h: 1.6, c: 1.45 },
+], 1);
+/** What happens to whoever breaks the rule. */
+export const PENALTY: DesignDim = pick('penalty', 'Penalties', [
+  { label: 'None: a report only', note: 'Results are published. Nobody is fined.', e: 0.45, h: 0.3, soc: -0.1 },
+  { label: 'Low fines', e: 0.8, h: 0.75 },
+  { label: 'Moderate fines', note: 'Enough to change behaviour.' },
+  { label: 'Steep fines', note: 'Fast compliance, loud complaints, some go to court.', e: 1.15, h: 1.6, r: 1.4, add: { rev: 1 } },
+], 2);
+
 /** A labor contract: hold the line, the going rate, or a generous deal. */
 export const contract = (id: string, area: AreaId, name: string, line: string, lobby: string, low: Fx, high: Fx, hint: string): Lever =>
   choice(id, area, name, line, [
@@ -52,8 +84,17 @@ export const MEASURES: Lever[] = [
   // ---------- taxes & fees ----------
   prog('seniorFreeze', 'taxes', 'Property tax freeze for seniors', 'Homeowners over 65 never see their bill rise.',
     { cost: 14, appeal: { seniors: 3.5, young: -0.6 }, stake: { seniorsCouncil: 5 } }, { pos: { econ: 0.3 }, purse: true }),
-  prog('hotelTax', 'taxes', 'Hotel and visitor tax', 'A tax on rooms, paid by people who do not vote here.',
-    { rev: 12, ind: { economy: -0.6 }, m: { downtown: -2 }, appeal: { business: -1 }, stake: { hospitality: -4 } }, { pos: { econ: -0.3 }, purse: true }),
+  designed('hotelTax', 'taxes', 'Hotel and visitor tax', 'A tax on rooms, paid by people who do not vote here.',
+    { rev: 12, ind: { economy: -0.6 }, m: { downtown: -2 }, appeal: { business: -1 }, stake: { hospitality: -4 }, local: -0.4 }, [
+      WHERE('business', 'Only districts with hotels and rentals raise much. Those taxed feel it most.'),
+      level('rate', 'Rate', 0.5, 8, 0.5, 3, '%', 'On the price of each night.'),
+      multi('stays', 'What is taxed', [
+        { label: 'Hotels', w: 3 },
+        { label: 'Short-term rentals', w: 1.5, note: 'Also cools the conversion of homes into holiday lets.', add: { set: { demand: -0.05 }, appeal: { renters: 0.4 }, stake: { landlords: -1.5, tenants: 1 } } },
+        { label: 'Bed and breakfasts', w: 0.6, h: 1.4, note: 'Small family places, and loud about it.' },
+        { label: 'Campgrounds and RV parks', w: 0.4 },
+      ]),
+    ], { pos: { econ: -0.3 }, purse: true }),
   prog('impactFees', 'taxes', 'Developer impact fees', 'Builders pay for the roads and schools their projects need.',
     { rev: 16, set: { build: -0.3 }, appeal: { business: -1.2, owners: 0.6 }, stake: { builders: -5, neighbors: 2 } },
     { pos: { econ: -0.5 }, purse: true, hint: 'Money now, and a little less building later.' }),
@@ -68,8 +109,22 @@ export const MEASURES: Lever[] = [
     { cost: 4, ind: { safety: 1, roads: 0.5 }, m: { street: 3 }, appeal: { seniors: 0.6 }, stake: { neighbors: 1 }, local: 1 }),
   zoned('violenceInt', 'safety', 'Violence interrupters', 'Trusted locals who talk feuds down before someone shoots.',
     { cost: 9, ind: { safety: 1.5, cohesion: 1.5 }, m: { street: 3, policeTrust: 1 }, stake: { charities: 2, police: -1 }, local: 0.5 }, { pos: { soc: -0.6 } }),
-  prog('bodyCams', 'safety', 'Body cameras', 'Every officer records every stop.',
-    { cost: 5, ind: { trust: 1.5 }, m: { policeTrust: 6 }, appeal: { young: 0.8 }, stake: { police: -2 } }, { pos: { soc: -0.4 } }),
+  designed('bodyCams', 'safety', 'Body cameras', 'Officers record their stops.',
+    { cost: 5, ind: { trust: 1.5 }, m: { policeTrust: 6 }, appeal: { young: 0.8 }, stake: { police: -2 } }, [
+      level('share', 'Who wears one', 25, 100, 25, 100, '% of officers', 'Patrol first; detectives and desk officers last.'),
+      WHERE(),
+      pick('kit', 'Equipment', [
+        { label: 'Basic cameras', note: 'Officers switch them on. Some forget.', e: 0.7, c: 0.6, k: 0.6 },
+        { label: 'Standard', note: 'Start recording when the siren or the holster does.' },
+        { label: 'Always-on, auto-upload', note: 'Nothing goes missing. Storage is not cheap.', e: 1.25, c: 1.6, k: 1.4, add: { stake: { police: -1 } } },
+      ], 1),
+      pick('footage', 'Who sees the footage', [
+        { label: 'Kept internal', note: 'Used for complaints and training. The public takes it on trust.', e: 0.55, add: { stake: { police: 1.5 } }, soc: 0.2 },
+        { label: 'Released on request', note: 'Families and reporters can ask for a clip.' },
+        { label: 'Published on social media', note: 'Every use of force posted within a week. Trust rises; so do arguments.', e: 1.3, add: { ind: { trust: 0.6, cohesion: -0.3 }, stake: { police: -2 }, appeal: { young: 0.5, seniors: -0.4 } }, soc: -0.2 },
+        { label: 'A weekly TV and stream slot', note: 'An hour with the chief and the tape: good work and bad.', e: 1.2, c: 1.15, add: { cost: 1, ind: { cohesion: 0.5 }, stake: { police: -1 }, appeal: { seniors: 0.4 } } },
+      ], 1),
+    ], { pos: { soc: -0.4 }, capital: 6, months: 2 }),
   prog('crisisTeams', 'safety', 'Mental health crisis teams', 'Clinicians answer some 911 calls instead of police.',
     { cost: 11, ind: { safety: 0.8, health: 1.5 }, m: { response: 3, policeTrust: 3, mental: 4 }, stake: { hospital: 1, police: -1 } }, { pos: { soc: -0.5 } }),
   prog('speedCameras', 'safety', 'Speed cameras', 'Automatic tickets near schools and on fast roads.',
@@ -118,8 +173,22 @@ export const MEASURES: Lever[] = [
     { cost: 3, ind: { cohesion: 1.5, safetyNet: 0.5 }, m: { fairness: 3 }, appeal: { seniors: -0.5, young: 0.6 }, stake: { charities: 2 } }, { pos: { soc: -0.7 } }),
 
   // ---------- housing ----------
-  prog('rentalInspection', 'housing', 'Rental inspections', 'Every rented home checked for heat, mold and wiring.',
-    { cost: 4, ind: { health: 0.8, safetyNet: 0.8 }, m: { homeQuality: 8 }, appeal: { renters: 1.5, business: -0.8 }, stake: { tenants: 3, landlords: -3 } }, { pos: { econ: -0.4 } }),
+  designed('rentalInspection', 'housing', 'Rental inspections', 'Rented homes checked for heat, mold and wiring.',
+    { cost: 4, ind: { health: 0.8, safetyNet: 0.8 }, m: { homeQuality: 8 }, appeal: { renters: 1.5, business: -0.8 }, stake: { tenants: 3, landlords: -3 } }, [
+      pick('runBy', 'Who inspects', [
+        { label: 'Our own inspectors', note: 'A team on the payroll. Consistent, and slow to hire.', k: 1, add: { stake: { cityWorkers: 1 } } },
+        { label: 'An outside firm', note: 'Up and running in weeks. Landlords say it is a money machine.', c: 0.85, e: 0.85, k: 0.4, econ: 0.2 },
+        { label: 'Landlords certify themselves', note: 'A form and a spot check. Cheap, and toothless.', c: 0.3, e: 0.35, h: 0.3, econ: 0.4 },
+      ]),
+      RIGOR('Scrutiny'),
+      PENALTY,
+      multi('homes', 'Which homes', [
+        { label: 'Apartment buildings', w: 2 },
+        { label: 'Rented houses', w: 1.2, h: 1.3, note: 'Small landlords: a retired couple renting out a house.' },
+        { label: 'Short-term rentals', w: 0.4 },
+      ], [0, 1]),
+      WHERE(),
+    ], { pos: { econ: -0.4 }, capital: 3, months: 3 }),
   prog('downPayment', 'housing', 'First-home help', 'A loan toward the down payment for local first-time buyers.',
     { cost: 14, set: { demand: 0.25 }, ind: { cohesion: 1 }, appeal: { young: 1.5, workers: 1, middle: 0.5 }, stake: { builders: 1 } },
     { pos: { econ: -0.3 }, hint: 'More buyers chase the same homes unless more get built.' }),

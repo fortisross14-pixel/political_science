@@ -4,7 +4,8 @@ import { actionDef } from '../data/actions';
 import { EVENT_COST, EVENTS, eventDef } from '../data/events';
 import { GROUP_IDS, GROUPS } from '../world/groups';
 import { isPlan, leverDef, leversOf, parsePlan, stepKey, unavailable } from '../world/levers';
-import { applyPlan, bondRate, capitalOf, carry, clamp, debtRatio, districtShares, driversOf, finances, groupIdeal, lockOf, newCity, shares, tickCity, touch } from '../world/model';
+import { designNow, isChange, OFF, parseChange } from '../world/designs';
+import { applyDesign, applyPlan, bondRate, capitalOf, carry, clamp, debtRatio, districtShares, driversOf, finances, groupIdeal, lockOf, newCity, shares, tickCity, touch } from '../world/model';
 import { percentiles } from '../world/rivals';
 import { bodyName, cap, hallName, isNation, isState, memberTitle, nationPlace, placeDef, statePlace, theBody, tierOf } from '../world/places';
 import { askLabel, chamber, changeLabel, councilForecast, memberChance, possibleMoves, support, type Support } from '../world/politics';
@@ -263,7 +264,7 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
   const s = sup ?? support(place, city, leverId, to);
   const wants = wantsOf(state, leverId, to, s);
   // How well it is carried out depends on who wrote it. A plan's care goes to the things it changes.
-  const keys = l.plan ? l.plan.steps.map((x) => stepKey(l.plan!, place, x.d)) : [leverId];
+  const keys = l.plan ? l.plan.steps.map((x) => stepKey(l.plan!, place, x.d)) : l.change ? [l.change.base] : [leverId];
   for (const k of keys) {
     if (mine) (city.craft ??= {})[k] = craftOf(state, l.area);
     else if (city.craft) delete city.craft[k];
@@ -278,6 +279,14 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
       city.works.push({ id: state.nextUid++, leverId, to, start: state.day, done, rate: capital / (l.months / 12), e: 1 });
       message(state, { title: `Approved: ${l.name}`, line: `Work begins. ${dollars((1000 * capital) / l.months)} a month from the budget until about ${formatDay(done, false)}.`, kind: 'result' });
     } else applyPlan(place, city, l.plan);
+  } else if (l.change) {
+    // A new design: anything to set up is paid for while it is set up; otherwise it holds from today.
+    if (l.months && l.capital) {
+      const capital = (l.capital * city.pop) / 1000;
+      const done = state.day + l.months * 30;
+      city.works.push({ id: state.nextUid++, leverId, to, start: state.day, done, rate: capital / (l.months / 12), e: 1 });
+      message(state, { title: `Approved: ${l.name}`, line: `Setting it up: ${dollars((1000 * capital) / l.months)} a month until about ${formatDay(done, false)}.`, kind: 'result' });
+    } else applyDesign(city, l.change);
   } else if (l.months && to > from) {
     // Something to build: the money is borrowed now, and it opens when it is finished.
     const capital = (capitalOf(place, l) * (to - from) * city.pop) / 1000;
@@ -294,6 +303,7 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
   if (mine && !l.months) chronicle(state, 'law', changeLabel(leverId, from, to));
   // Requests this answers: for a plan, whatever any of its steps answers.
   if (l.plan) for (const x of l.plan.steps) answerRequests(state, stepKey(l.plan, place, x.d), x.to, credit);
+  else if (l.change) answerRequests(state, l.change.base, l.change.to === OFF ? 0 : 1, credit);
   else answerRequests(state, leverId, to, credit);
 }
 
@@ -317,6 +327,7 @@ function answerRequests(state: GameState, leverId: string, to: number, credit: n
 export function changeError(state: GameState, leverId: string, to: number): string | undefined {
   const l = leverDef(leverId);
   if (l.plan) return planError(state, l);
+  if (l.change) return designError(state, l);
   const lock = lockOf(placeOf(state), leverId, to);
   if (lock) return lock;
   if (state.city.settings[leverId] === to) return 'Already in force';
@@ -325,7 +336,23 @@ export function changeError(state: GameState, leverId: string, to: number): stri
   const work = state.city.works?.find((w) => w.leverId === leverId || (isPlan(w.leverId) && l.base !== undefined && parsePlan(w.leverId).base === l.base && parsePlan(w.leverId).steps.some((x) => x.d === l.districtId)));
   if (work) return `Under construction until ${formatDay(work.done, false)}`;
   if (to < 0 || to >= l.options.length) return 'No such option';
-  if (state.proposals.some((p) => p.leverId === leverId && (p.status === 'pending' || p.status === 'desk'))) return 'A change to this is already before the council';
+  if (state.proposals.some((p) => (p.leverId === leverId || (isChange(p.leverId) && parseChange(p.leverId).base === leverId)) && (p.status === 'pending' || p.status === 'desk'))) return 'A change to this is already before the council';
+  if (l.design && state.city.works.some((w) => isChange(w.leverId) && parseChange(w.leverId).base === leverId)) return 'Being set up';
+  if (state.pending || state.gameOver) return 'Not now';
+  return undefined;
+}
+
+/** Why a change of design cannot go ahead, if it cannot. */
+function designError(state: GameState, l: Lever): string | undefined {
+  const c = l.change!;
+  const base = leverDef(c.base);
+  const why = unavailable(placeOf(state), base);
+  if (why) return why;
+  if (c.from === c.to) return 'Nothing in this design changes anything';
+  if (designNow(base, state.city.settings, state.city.designs) !== c.from) return 'Things have changed since this was drawn up';
+  const same = (id: string) => id === c.base || (isChange(id) && parseChange(id).base === c.base);
+  if (state.city.works.some((w) => same(w.leverId))) return 'It is still being set up';
+  if (state.proposals.some((p) => (p.status === 'pending' || p.status === 'desk') && same(p.leverId))) return 'A change to this is already before the council';
   if (state.pending || state.gameOver) return 'Not now';
   return undefined;
 }
@@ -451,7 +478,9 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
   for (const uid of uids) {
     const p = state.proposals.find((x) => x.uid === uid)!;
     const pl = leverDef(p.leverId);
-    const stale = pl.plan ? pl.plan.steps.some((x) => (state.city.settings[stepKey(pl.plan!, placeOf(state), x.d)] ?? 0) !== x.from) : (state.city.settings[p.leverId] ?? pl.def) !== p.from;
+    const stale = pl.plan ? pl.plan.steps.some((x) => (state.city.settings[stepKey(pl.plan!, placeOf(state), x.d)] ?? 0) !== x.from)
+      : pl.change ? designNow(leverDef(pl.change.base), state.city.settings, state.city.designs) !== pl.change.from
+      : (state.city.settings[p.leverId] ?? pl.def) !== p.from;
     if (stale) {
       p.status = 'failed';
       lines.push(`${proposalTitle(p)}: withdrawn (the policy already changed).`);
@@ -544,7 +573,7 @@ function aiPropose(state: GameState, rng: Rng, sponsor: string, voteDay: number,
   const fin = finances(place, state.city, driversOf(state.city));
   const scored = moves.map((mv) => {
     const l = leverDef(mv.leverId);
-    const a = l.options[state.city.settings[mv.leverId]!]!;
+    const a = l.options[state.city.settings[mv.leverId] ?? l.def]!;
     const b = l.options[mv.to]!;
     const sup = support(place, state.city, mv.leverId, mv.to);
     let own = 0;
@@ -1326,6 +1355,11 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     if (l.plan) {
       applyPlan(place, city, l.plan, w.e ?? 1);
       finishPlan(state, l, w);
+      continue;
+    }
+    if (l.change) {
+      applyDesign(city, l.change);
+      message(state, { title: `Under way: ${l.name}`, line: `${l.options[1]!.label}. It is set up and running.`, kind: 'result', go: { tab: 'hall', area: l.area } });
       continue;
     }
     city.settings[w.leverId] = w.to;

@@ -138,6 +138,68 @@ export interface Lever {
   feeds?: boolean;
   /** A plan put together by the player, as one decision. */
   plan?: PlanSpec;
+  /** A measure you design rather than switch: where it applies, how much, for whom, how it is run. */
+  design?: DesignDef;
+  /** A proposed change from one design to another, as one decision. */
+  change?: DesignChange;
+  /** A change of design: how each district takes it on its own doorstep, by district id. */
+  localBy?: Record<string, number>;
+}
+
+/** One choice in a design dimension. Multipliers are next to the measure as first described. */
+export interface DesignItem {
+  label: string;
+  note?: string;
+  /** What it achieves, the harm it does, what it costs to run, what it raises, what it costs to set up. */
+  e?: number;
+  h?: number;
+  c?: number;
+  r?: number;
+  k?: number;
+  /** In a several-choice dimension: its share of the whole measure. */
+  w?: number;
+  /** Effects of its own, at full reach. */
+  add?: Partial<Omit<Option, 'label'>>;
+  /** Which way it leans. */
+  econ?: number;
+  soc?: number;
+}
+
+/**
+ * One way a design can vary. `where`: which districts. `level`: a number on a slider (the measure
+ * as described is at `ref`). `pick`: one of several. `multi`: any of several.
+ */
+export interface DesignDim {
+  id: string;
+  name: string;
+  line?: string;
+  kind: 'where' | 'level' | 'pick' | 'multi';
+  items?: DesignItem[];
+  /** Pick: the index; multi: the indices; level: the value. */
+  def?: number | number[];
+  min?: number;
+  max?: number;
+  step?: number;
+  ref?: number;
+  /** How a level is written: "1.5%", "50% of officers". */
+  unit?: string;
+  /** Where: districts count by their people, or by their businesses (a tax on rooms or shops). */
+  by?: 'people' | 'business';
+}
+
+export interface DesignDef {
+  dims: DesignDim[];
+}
+
+/** A design: one value per dimension. Where: district indices (empty is everywhere). */
+export type DesignValue = number | number[];
+
+export interface DesignChange {
+  base: string;
+  placeId: string;
+  /** Encoded designs; '-' is not in force. */
+  from: string;
+  to: string;
 }
 
 export interface Drivers {
@@ -265,6 +327,8 @@ export interface City {
   years: number;
   /** Things being built: the setting they switch on, and the day they open. */
   works: { leverId: string; to: number; done: number; id?: number; start?: number; /** Paid from the budget while it is built, $ thousands a year. */ rate?: number; /** How well it will work when it opens, after any corners cut. */ e?: number }[];
+  /** Designed measures in force: their design, encoded (see designs.ts). */
+  designs?: Record<string, string>;
   /** How each district's version of a measure was delivered: multipliers on what it does and what it costs to run. */
   terms?: Record<string, { e: number; c: number }>;
   /** How well each measure you wrote is being carried out: its good effects grow, its harm shrinks, by this share. */

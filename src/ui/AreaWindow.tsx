@@ -22,6 +22,8 @@ import { play } from './audio';
 import { Bar, money, pct, signed, WhipBar } from './bits';
 import type { Update } from './Game';
 import { TrendChart } from './TrendChart';
+import { Designer, DesignRow } from './Designer';
+import { isChange, parseChange } from '../world/designs';
 
 type Sel = { leverId: string; to: number };
 
@@ -64,9 +66,9 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
     setPlanFor(undefined);
     if (!first) return setSub(undefined);
     const fl = leverDef(first.leverId);
-    const base = fl.plan ? leverDef(fl.plan.base) : fl.base ? leverDef(fl.base) : fl;
+    const base = fl.plan ? leverDef(fl.plan.base) : fl.change ? leverDef(fl.change.base) : fl.base ? leverDef(fl.base) : fl;
     setSub(subOf(base, metricsOf(area, place.level ?? 'local')));
-    if (plannable(base) && place.level !== 'nation' || base.kind === 'project') {
+    if (plannable(base) && place.level !== 'nation' || base.kind === 'project' || base.design) {
       setSel(undefined);
       setPlanFor(base.id);
     }
@@ -266,7 +268,9 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
                   return (
                     <div key={cat} className="measure-group">
                       <h3>{cat} <span className="muted small">{CAT_LINE[cat]}</span></h3>
-                      {list.map((l) => (plannable(l) && place.level !== 'nation') || l.kind === 'project' ? (
+                      {list.map((l) => l.design ? (
+                        <DesignRow key={l.id} state={state} lever={l} active={planFor === l.id} onOpen={() => plan(l.id)} />
+                      ) : (plannable(l) && place.level !== 'nation') || l.kind === 'project' ? (
                         <PlanRow key={l.id} state={state} lever={l} active={planFor === l.id} onPlan={() => plan(l.id)} />
                       ) : (
                         <Measure key={l.id} state={state} lever={l} sel={sel} onPick={pick} cost={l.fund ? fin.depts[l.fund] : undefined}
@@ -280,9 +284,10 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
           </section>
 
           <aside className="area-detail">
-            {planFor ? <Planner key={planFor} state={state} update={update} base={leverDef(planFor)} done={() => setPlanFor(undefined)} />
+            {planFor && leverDef(planFor).design ? <Designer key={planFor} state={state} update={update} base={leverDef(planFor)} detail={(id) => <Detail key={id} state={state} update={update} lever={leverDef(id)} to={1} done={() => setPlanFor(undefined)} />} />
+              : planFor ? <Planner key={planFor} state={state} update={update} base={leverDef(planFor)} done={() => setPlanFor(undefined)} />
               : valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} />
-              : <Hint state={state} area={area} jump={(leverId, to) => { const l = leverDef(leverId); const b = l.base ? leverDef(l.base) : l; setSub(subOf(b, metrics)); if ((plannable(b) && place.level !== 'nation') || b.kind === 'project') plan(b.id); else setSel({ leverId, to }); }} />}
+              : <Hint state={state} area={area} jump={(leverId, to) => { const l = leverDef(leverId); const b = l.change ? leverDef(l.change.base) : l.base ? leverDef(l.base) : l; setSub(subOf(b, metrics)); if ((plannable(b) && place.level !== 'nation') || b.kind === 'project' || b.design) plan(b.id); else setSel({ leverId, to }); }} />}
           </aside>
         </div>
       </div>
@@ -531,7 +536,7 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
 
 /** Measures that are planned (where, how much, how well, how fast) and not switched. */
 const plannable = (l: Lever) => l.kind === 'initiative' || l.kind === 'facility';
-const baseOf = (id: string) => (isPlan(id) ? parsePlan(id).base : (leverDef(id).base ?? id));
+const baseOf = (id: string) => (isPlan(id) ? parsePlan(id).base : isChange(id) ? parseChange(id).base : (leverDef(id).base ?? id));
 
 /** Which part of its area a measure mostly belongs to: the finer score it moves most. */
 function subOf(l: Lever, metrics: MetricDef[]): string {

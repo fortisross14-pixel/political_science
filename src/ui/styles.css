@@ -894,3 +894,22 @@ button.district-pick:hover { background: var(--wash); }
 .small-seg button { font-size: 12px; padding: 4px 8px; }
 .on-link { font-weight: 700; text-decoration: none; }
 .small-seg button { white-space: nowrap; }
+
+/* ---------- designed measures ---------- */
+.design-now { margin: 2px 0 4px; color: var(--ink); }
+.design-from { margin: 6px 0 8px; }
+.design-dim h3 { margin-top: 12px; }
+.design-dim h3 .muted { font-weight: 400; margin-left: 4px; }
+.design-level { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; gap: 8px; align-items: center; }
+.design-num { width: 72px; padding: 3px 6px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.design-multi { display: flex; flex-wrap: wrap; gap: 6px; }
+.design-check { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; cursor: pointer; }
+.design-check.on { background: var(--wash); border-color: var(--ink); }
+.design-check input { margin: 0; }
+.where-tiles { display: flex; flex-wrap: wrap; gap: 4px; }
+.where-tile { flex-basis: 88px; min-height: 52px; display: grid; align-content: center; text-align: left; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; cursor: pointer; font-size: 12px; }
+.where-tile.on { border-style: solid; border-color: var(--ink); background: var(--wash); }
+.where-presets { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; align-items: center; }
+.design-change { margin: 14px 0 6px; padding: 8px 10px; background: var(--wash); border-radius: 6px; font-size: 13px; line-height: 1.5; }
+.choice .tag { margin-left: 6px; }
+.designer .plan-seg { grid-template-columns: repeat(2, 1fr); }
