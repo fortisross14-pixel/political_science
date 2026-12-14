@@ -60,7 +60,7 @@ export function forecastChange(state: GameState, leverId: string, to: number, cr
   return forecastGroups(state, groups, l.localBy ? Object.fromEntries(Object.entries(l.localBy).map(([k, v]) => [k, 0.5 * v * credit])) : {}, lean);
 }
 
-/** How each of the 14 segments of a district takes it, in points. */
+/** How each of the 18 segments of a district takes it, in points. */
 export function segmentForecast(state: GameState, f: Forecast, districtId: string): { people: People; views: Record<string, number> } {
   const people = peopleOf(placeOf(state), state.city, districtId);
   return { people, views: segmentViews(people, Object.fromEntries(Object.entries(f.groups).map(([g, v]) => [g, 0.5 * (v ?? 0)])), f.lean) };

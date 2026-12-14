@@ -2,10 +2,13 @@
 // where it sits politically and who it pleases directly.
 import { NATION_EXTRA, NATION_MEASURES } from './nationDepth';
 import { STATE_EXTRA, STATE_MEASURES } from './stateDepth';
+import { STATE_MORE } from './stateDepth2';
+import { NATION_MORE } from './nationDepth2';
 import { GROUP_IDS } from './groups';
 import { changeLever, isChange, parseChange } from './designs';
 import { MEASURES } from './measures';
 import { MORE_MEASURES } from './measures2';
+import { MORE_MEASURES_3 } from './measures3';
 import { NATION } from './nation';
 import { PLACES } from './places';
 import { STATE_PLACES } from './statehouses';
@@ -646,10 +649,10 @@ function extend(levers: Lever[], extra: Record<string, (Record<string, number> |
   });
 }
 
-const LOCAL: Lever[] = [...LEVERS, ...MEASURES, ...MORE_MEASURES];
+const LOCAL: Lever[] = [...LEVERS, ...MEASURES, ...MORE_MEASURES, ...MORE_MEASURES_3];
 /** Everything a state can do, and everything Washington can. */
-export const STATE_ALL: Lever[] = [...extend(STATE_LEVERS, STATE_EXTRA), ...STATE_MEASURES];
-export const NATION_ALL: Lever[] = [...extend(NATION_LEVERS, NATION_EXTRA), ...NATION_MEASURES];
+export const STATE_ALL: Lever[] = [...extend(STATE_LEVERS, STATE_EXTRA), ...STATE_MEASURES, ...STATE_MORE];
+export const NATION_ALL: Lever[] = [...extend(NATION_LEVERS, NATION_EXTRA), ...NATION_MEASURES, ...NATION_MORE];
 const tierLevers = (place: PlaceDef): Lever[] => (place.level === 'nation' ? NATION_ALL : place.level === 'state' ? STATE_ALL : LOCAL);
 const byId = new Map<string, Lever>();
 for (const l of [...LOCAL, ...STATE_ALL, ...NATION_ALL]) byId.set(l.id, l);

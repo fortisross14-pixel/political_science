@@ -15,7 +15,7 @@ const mayor = (seed = 3): GameState => {
 };
 
 describe('the people of a district', () => {
-  it('splits every district into the four breakdowns, each adding up to everyone', () => {
+  it('splits every district into every breakdown, each adding up to everyone', () => {
     const s = mayor();
     let total = 0;
     for (const d of city.districts) {
@@ -27,7 +27,7 @@ describe('the people of a district', () => {
       }
     }
     expect(Math.abs(total - s.city.pop)).toBeLessThanOrEqual(city.districts.length);
-    expect(SEGMENTS.length).toBe(14);
+    expect(SEGMENTS.length).toBe(18);
   });
 
   it('drifts only a little in a year, and further over a decade when pushed', () => {

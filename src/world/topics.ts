@@ -3,6 +3,8 @@
 // part, so nothing is left in a catch-all.
 import type { MetricDef } from './areas';
 import type { AreaId, Lever } from './types';
+import { STATE_TOPIC } from './stateDepth2';
+import { NATION_TOPIC } from './nationDepth2';
 
 export interface Topic {
   id: string;
@@ -15,15 +17,33 @@ export const EXTRA_TOPICS: Partial<Record<AreaId, Topic[]>> = {
   taxes: [
     { id: 't.targeted', name: 'Targeted taxes and fees', line: 'On visitors, commuters, builders, sugar and fines' },
     { id: 't.relief', name: 'Tax breaks and credits', line: 'Who pays less, and what the place gets for it' },
+    { id: 't.budget', name: 'Borrowing and budget rules', line: 'Bonds, reserves, special districts and fees that follow a cost' },
+  ],
+  environment: [
+    { id: 'e.waste', name: 'Trash and recycling', line: 'Pickup, bins, dumping and what goes to the landfill' },
+  ],
+  civic: [
+    { id: 'c.running', name: 'Running city hall', line: 'Contracts, hiring, pensions, shared services and security' },
   ],
   social: [
     { id: 's.work', name: 'Work and income', line: 'Wages, training, and help between jobs' },
     { id: 's.belonging', name: 'Newcomers and belonging', line: 'Immigration, languages and fitting in' },
+    { id: 's.disability', name: 'Disability and caregivers', line: 'Living independently, and help for the families who care' },
   ],
 };
 
 /** Measures whose part is not simply the finer score they move most. */
 export const TOPIC: Record<string, string> = {
+  recycling: 'e.waste', plastic: 'e.waste', trashPickup: 'e.waste', bulkPickup: 'e.waste', payPerBag: 'e.waste', illegalDumping: 'e.waste',
+  compostSites: 'e.waste', eWaste: 'e.waste', litterCrews: 'e.waste',
+  bondVote: 't.budget', reserveRule: 't.budget', stormwaterFee: 't.budget', tif: 't.budget', clawbacks: 't.budget', incomeFines: 't.budget',
+  specialAssessment: 't.budget',
+  procurement: 'c.running', hiringFreeze: 'c.running', pensionReform: 'c.running', consolidation: 'c.running', ombudsman: 'c.running',
+  grantsOffice: 'c.running', cyber: 'c.running', audit: 'c.running', cityWorkers: 'c.running',
+  respite: 's.disability', independentLiving: 's.disability', homeMods: 's.disability', companions: 's.disability', elderAbuse: 's.disability',
+  disabilityJobs: 's.disability', caregiverPay: 's.disability',
+  pool: 'green', splashPads: 'green', playgrounds: 'green', sportsFields: 'green', dogParks: 'green', communityCenter: 'arts', museum: 'arts',
+  heritage: 'arts', parkConcessions: 'green',
   wageTheft: 's.work', summerJobs: 's.work',
   localIncomeTax: 'lowTaxes', landValueTax: 'lowTaxes', parcelTax: 'lowTaxes',
   renterCredit: 't.relief', smallBizTaxBreak: 't.relief', greenCredit: 't.relief',
@@ -72,7 +92,7 @@ export const TOPIC: Record<string, string> = {
 
 /** Which part of its area a measure sits in: its own part if it has one, else the score it moves most. */
 export function subOf(l: Lever, metrics: MetricDef[]): string {
-  const t = TOPIC[l.id];
+  const t = TOPIC[l.id] ?? STATE_TOPIC[l.id] ?? NATION_TOPIC[l.id];
   if (t && (metrics.some((x) => x.id === t) || t.includes('.'))) return t;
   let best = 'general';
   let size = 0;

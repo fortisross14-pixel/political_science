@@ -1,13 +1,13 @@
-// Who lives in each district, four ways: what they believe, how far they went in school, their
-// household, and their income. 3 × 4 × 4 × 3 = 144 kinds of resident, shown as four breakdowns
-// of 14 segments. The breakdowns follow from the six groups the model runs on (workers, middle
+// Who lives in each district, six ways: what they believe, how far they went in school, their
+// household, their income, whether they own or rent, and whether they live with a disability.
+// 3 × 4 × 4 × 3 × 2 × 2 = 576 kinds of resident, shown as six breakdowns of 18 segments. The breakdowns follow from the six groups the model runs on (workers, middle
 // class, affluent, retirees, young adults, business owners), so moving one moves the other; each
 // district also drifts a little each year in belief and schooling.
 import { GROUP_IDS, GROUPS } from './groups';
 import { districtShares } from './model';
 import type { City, GroupId, PlaceDef } from './types';
 
-export type DimId = 'belief' | 'edu' | 'family' | 'income';
+export type DimId = 'belief' | 'edu' | 'family' | 'income' | 'home' | 'ability';
 export interface Segment {
   dim: DimId;
   id: string;
@@ -19,11 +19,13 @@ export const DIMS: { id: DimId; name: string; segs: { id: string; name: string }
   { id: 'edu', name: 'Schooling', segs: [{ id: 'basic', name: 'High school or less' }, { id: 'tech', name: 'Trade or technical' }, { id: 'hum', name: 'University: arts, law, social' }, { id: 'sci', name: 'University: science, engineering' }] },
   { id: 'family', name: 'Household', segs: [{ id: 'kids', name: 'Families with children' }, { id: 'adults', name: 'Couples and singles, no children' }, { id: 'retired', name: 'Retired' }, { id: 'students', name: 'Students' }] },
   { id: 'income', name: 'Income', segs: [{ id: 'low', name: 'Low income' }, { id: 'midInc', name: 'Middle income' }, { id: 'high', name: 'High income' }] },
+  { id: 'home', name: 'Home', segs: [{ id: 'own', name: 'Homeowners' }, { id: 'rent', name: 'Renters' }] },
+  { id: 'ability', name: 'Disability', segs: [{ id: 'noDis', name: 'No disability' }, { id: 'dis', name: 'Living with a disability' }] },
 ];
 export const SEGMENTS: Segment[] = DIMS.flatMap((d) => d.segs.map((s) => ({ dim: d.id, ...s })));
 
 /** How each of the six groups splits across the segments of each breakdown (rows sum to 1). */
-const SPLIT: Record<GroupId, Record<Exclude<DimId, 'belief'>, number[]>> = {
+const SPLIT0: Record<GroupId, Record<'edu' | 'family' | 'income', number[]>> = {
   workers: { edu: [0.55, 0.35, 0.05, 0.05], family: [0.45, 0.4, 0.05, 0.1], income: [0.75, 0.25, 0] },
   middle: { edu: [0.2, 0.4, 0.2, 0.2], family: [0.55, 0.35, 0.05, 0.05], income: [0.15, 0.7, 0.15] },
   affluent: { edu: [0.05, 0.15, 0.4, 0.4], family: [0.45, 0.45, 0.1, 0], income: [0, 0.2, 0.8] },
@@ -31,6 +33,13 @@ const SPLIT: Record<GroupId, Record<Exclude<DimId, 'belief'>, number[]>> = {
   young: { edu: [0.2, 0.25, 0.3, 0.25], family: [0.1, 0.45, 0, 0.45], income: [0.5, 0.4, 0.1] },
   business: { edu: [0.1, 0.3, 0.25, 0.35], family: [0.4, 0.5, 0.1, 0], income: [0.05, 0.35, 0.6] },
 };
+/** Share of each group living with a disability: far more among retirees and people on low pay. */
+const DISABLED: Record<GroupId, number> = { workers: 0.14, middle: 0.09, affluent: 0.06, seniors: 0.33, young: 0.06, business: 0.06 };
+const SPLIT = Object.fromEntries(GROUP_IDS.map((g) => [g, {
+  ...SPLIT0[g],
+  home: [GROUPS[g].owner, 1 - GROUPS[g].owner],
+  ability: [1 - DISABLED[g], DISABLED[g]],
+}])) as Record<GroupId, Record<Exclude<DimId, 'belief'>, number[]>>;
 
 /** Conservative, in between, liberal, for a group in a district that leans `tilt` (-1 left .. +1 right). */
 function beliefOf(g: GroupId, tilt: number, drift: number): number[] {
@@ -79,7 +88,7 @@ const districtPop = (place: PlaceDef, city: City, districtId: string) => {
 export function peopleOf(place: PlaceDef, city: City, districtId: string): People {
   const sh = districtShares(place, city, districtId);
   const gr = groupRows(place, city, districtId);
-  const share = { belief: [0, 0, 0], edu: [0, 0, 0, 0], family: [0, 0, 0, 0], income: [0, 0, 0] } as Record<DimId, number[]>;
+  const share = Object.fromEntries(DIMS.map((d) => [d.id, d.segs.map(() => 0)])) as Record<DimId, number[]>;
   const mixRaw: Record<string, Record<GroupId, number>> = {};
   for (const s of SEGMENTS) mixRaw[s.id] = Object.fromEntries(GROUP_IDS.map((g) => [g, 0])) as Record<GroupId, number>;
   for (const g of GROUP_IDS) {
@@ -113,7 +122,7 @@ export interface Cell {
 }
 
 /**
- * A district split by one or two breakdowns at once (any of the 144 kinds of resident, added up).
+ * A district split by one or two breakdowns at once (any of the 576 kinds of resident, added up).
  * Within a group, the breakdowns are independent; across groups, they are not, which is what makes
  * "liberal and high income" differ from district to district.
  */

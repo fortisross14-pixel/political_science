@@ -70,11 +70,12 @@ export function slices(state: GameState, dims: DimId[], districtId?: string): Sl
 
 // ---------- target groups: whom a bill is for ----------
 
-const ALL_DIMS: DimId[] = ['belief', 'edu', 'family', 'income'];
+/** The breakdowns a target narrows on: only those need splitting. */
+const dimsOf = (t: Target): DimId[] => DIMS.map((d) => d.id).filter((id) => t[id]?.length);
 
-/** Does a resident (segment index in each of the four breakdowns) fall in the target? */
-function inTarget(t: Target, at: number[]): boolean {
-  return ALL_DIMS.every((dim, i) => {
+/** Does a resident (segment index in each breakdown the target narrows on) fall in the target? */
+function inTarget(t: Target, dims: DimId[], at: number[]): boolean {
+  return dims.every((dim, i) => {
     const want = t[dim];
     return !want?.length || want.includes(DIMS.find((d) => d.id === dim)!.segs[at[i]!]!.id);
   });
@@ -103,7 +104,7 @@ export interface TargetView {
 }
 
 /**
- * A target group now, and what a set of changes would do to them. Built from all 144 kinds of
+ * A target group now, and what a set of changes would do to them. Built from the kinds of
  * resident in each district, so any mix of breakdowns and districts adds up honestly.
  */
 export function targetView(state: GameState, t: Target, forecasts: Forecast[]): TargetView {
@@ -119,16 +120,17 @@ export function targetView(state: GameState, t: Target, forecasts: Forecast[]): 
   let total = 0;
   let appr = 0;
   let eff = 0;
+  const dims = dimsOf(t);
   for (const d of place.districts) {
-    const cells = cellsOf(place, state.city, d.id, ALL_DIMS);
-    total += cells.reduce((a, c) => a + c.pop, 0);
-    if (t.districts?.length && !t.districts.includes(d.id)) continue;
     const all = cellsOf(place, state.city, d.id, [])[0]!;
+    total += all.pop;
+    if (t.districts?.length && !t.districts.includes(d.id)) continue;
+    const cells = cellsOf(place, state.city, d.id, dims);
     const bonus = districtBonus(place, state.city, d.id);
     // What lands on the district as a whole (a design aimed at it), shared by everyone in it.
     const local = forecasts.reduce((a, f) => a + (f.byDistrict[d.id] ?? 0), 0) - GROUP_IDS.reduce((a, g) => a + all.mix[g] * 0.5 * (groups[g] ?? 0), 0);
     for (const c of cells) {
-      if (!c.pop || !inTarget(t, c.at)) continue;
+      if (!c.pop || !inTarget(t, dims, c.at)) continue;
       pop += c.pop;
       appr += c.pop * clamp(approvalOf(state, c.mix) + bonus + beliefPull(c.belief, lean) - beliefPull(all.belief, lean));
       let e = 0;

@@ -1,5 +1,5 @@
 // What a decision is likely to do, district by district: arrows, never numbers. Open a district
-// to see who lives there (four breakdowns) and how each of its 14 segments is likely to take it.
+// to see who lives there (six breakdowns) and how each of its 18 segments is likely to take it.
 import { useState } from 'react';
 import { placeOf } from '../engine/core';
 import { arrowsOf, segmentForecast, type Forecast } from '../engine/impact';

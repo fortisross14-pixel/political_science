@@ -72,6 +72,8 @@ export interface Target {
   edu?: string[];
   family?: string[];
   income?: string[];
+  home?: string[];
+  ability?: string[];
   districts?: string[];
 }
 
