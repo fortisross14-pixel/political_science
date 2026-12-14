@@ -235,3 +235,31 @@ have starting numbers that look right next to their neighbors, but nobody has pl
 - One diverging color scale everywhere (green ↔ gray ↔ red, five steps a side, checked for color
   blindness at the floor level, so every colored cell also has arrows or a number).
 - Not changed: the computer players and the balance tests still use the old quick proposal.
+
+### 1.4 "Statehouse" — the state and federal levels catch up
+- State: 179 new measures, every part of every state area has at least six (it was one to four,
+  and violent crime, affordability and jobs had none of their own). Local aid formula, preemption and home rule,
+  receivership of struggling towns, debt and reserve rules, ethics, lobbying and campaign finance,
+  redistricting, voter ID and mail voting, sentencing and parole, Medicaid design, scope of practice,
+  minimum wage and paid leave, a state housing law over towns, school funding formula and savings
+  accounts, farmland preservation, intercity rail, energy policy, water rights and more.
+  `docs/CATALOGUE-STATE.md` lists them.
+- Federal: 166 new measures, every part has at least seven (energy prices had none of its own). Brackets, capital gains, wealth and estate taxes, tariffs by sector, force structure,
+  asylum courts, veterans' private care, drug prices, Social Security solvency, student loans, drilling on
+  federal land, permitting reform, antitrust, emissions rules, flood insurance, aid to states,
+  inspectors general, court and statehood questions. `docs/CATALOGUE-NATION.md` lists them.
+  Choices that cut or raise (estate tax, debt ceiling) are a short list of positions, not a slider.
+- City: four new parts. Trash and recycling (pickup, bulky items, pay as you throw, illegal
+  dumping, compost, hazardous waste, litter crews); Borrowing and budget rules (bond votes, reserve
+  rule, stormwater fee, tax increment districts, clawbacks, income-based fines, business improvement
+  districts); Running city hall (purchasing, hiring freeze, pensions, shared services, ombudsman,
+  grants office, cybersecurity); Disability and caregivers (respite, independent living, home
+  accessibility grants, visitors, elder abuse, jobs, caregiver pay). Parks gain a pool, splash pads,
+  playgrounds, sports fields, dog parks, a community center, a museum, historic preservation and park
+  cafés; clean water gains septic upgrades and lawn chemical limits. 291 city measures in all.
+- Residents: two more breakdowns, homeowners or renters and with or without a disability (576 kinds
+  of resident). They show in every slice, target group and Info panel.
+- Tests: the state and federal catalogues are checked like the city's (`tiers-catalogue.test.ts`).
+  The flip-flop test now reads the idle mayor on the same day the flipping one was removed. The
+  small-town staffing floor is −10% (it measured −4.6% and −7.3% before and after this release;
+  luck alone moves it about four points).
