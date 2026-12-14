@@ -14,6 +14,8 @@ import { ageOn, minAgeFor } from './skills';
 import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 import { closePledges } from './pledges';
+import { beginProgram } from './program';
+import { MISSION_DAYS, MISSIONS } from '../data/missions';
 import { attackTarget, castRivals, noteAttack, rememberRivals, STYLES, styleMoves } from './rivalry';
 
 export const CAMPAIGN = {
@@ -49,6 +51,11 @@ export const CAMPAIGN = {
   spill: { local: 0, state: 0.1, nation: 0.06 },
   /** How far the quality of the field swings from race to race (0 = always the same opponents). */
   field: 1,
+  /** Campaigning full time, with no office to run: every campaign action and fundraiser goes further. */
+  fullTime: 1.6,
+  fullTimeFunds: 2,
+  /** And you rest better: energy comes back this much faster. */
+  fullTimeEnergy: 1.4,
 };
 export const openingDay = (state: GameState) => dayOf(state.career.mayorYear, 0, 12);
 export const filingDeadline = (state: GameState) => dayOf(state.career.mayorYear, 5, 1);
@@ -310,6 +317,18 @@ export function startCouncilRace(state: GameState, rng: Rng) {
     `${c.name} is running against you`, `Your seat is up on ${formatDay(state.term.electionDay, false)}.`);
 }
 
+/** A career that starts on the trail: an open seat in your own district, and no record to run on. */
+export function startFirstRace(state: GameState, rng: Rng) {
+  const p = placeOf(state);
+  const party: Party = state.player.party === 'R' ? 'D' : 'R';
+  const q = fieldQuality(rng);
+  const c = opponent(p, 'challenger', pick(rng, CHALLENGERS), party, `Running for the open seat in ${districtName(state, state.player.districtId)}.${fieldNote(q)}`, 5500, 0.47 + 0.12 * q, 0.17 + CAMPAIGN.seatSwing[tierOf(p)] * 0.6 * q);
+  startRace(state, rng, { office: 'council', placeId: p.id, districts: [state.player.districtId], electionDay: state.term.electionDay, candidates: [playerCandidate(state, false), c] } as never,
+    `You are running for ${memberTitle(p).toLowerCase()} in ${districtName(state, state.player.districtId)}`,
+    `The seat is open. Election Day is ${formatDay(state.term.electionDay, false)}.`,
+    'You hold no office yet: your days are yours to campaign. Rallies and doors in your district, ads, fundraisers, meetings with the groups who could back you. Set your platform on the Campaign tab: the areas you will be judged on if you win.');
+}
+
 export function startMayorReelection(state: GameState, rng: Rng) {
   const p = placeOf(state);
   const year = ymd(state.term.electionDay).y;
@@ -420,7 +439,7 @@ export function finishCampaignAction(state: GameState, defId: string, districtId
   const race = state.race;
   if (!race) return 'The campaign is over.';
   const w = districtId ?? race.districts[0]!;
-  const A = CAMPAIGN.actions;
+  const A = CAMPAIGN.actions * (state.candidate ? CAMPAIGN.fullTime : 1);
   const one = race.districts.length === 1 ? CAMPAIGN.single : 1;
   switch (defId) {
     case 'rally':
@@ -627,6 +646,26 @@ function finishNight(state: GameState) {
   state.race = undefined;
   const pct = race.ec ? `${ev[0]} electoral votes (${(totals[0]! * 100).toFixed(1)}% of the vote)` : `${(totals[0]! * 100).toFixed(1)}%`;
   const where = placeDef(race.placeId);
+  if (state.candidate && !state.candidate.resigned) {
+    // Your first race: win and you are sworn in; lose and the career never started.
+    if (won) takeFirstSeat(state, pct);
+    else {
+      state.platform = undefined;
+      state.gameOver = `You lost the race for ${districtName(state, state.player.districtId)} with ${pct}.`;
+      state.lostBy = 'election';
+      message(state, { title: 'Defeated', line: state.gameOver, kind: 'result' });
+    }
+    finish(state);
+    return;
+  }
+  if (state.candidate?.resigned && !won) {
+    state.platform = undefined;
+    state.gameOver = `You gave up your office to run, and lost with ${pct}.`;
+    state.lostBy = 'election';
+    message(state, { title: 'You lost the race', line: state.gameOver, kind: 'result' });
+    finish(state);
+    return;
+  }
   const up = race.placeId !== state.placeId || (office === 'mayor' && state.seat === 'council');
   if (up) {
     if (won) {
@@ -638,6 +677,7 @@ function finishNight(state: GameState) {
         if (opened) message(state, { title: 'New starts unlocked', line: opened.line, kind: 'info' });
       }
     } else {
+      state.platform = undefined;
       gain(state, { pc: -10 });
       const back = moneyScale(placeOf(state)) !== moneyScale(where) ? ` The campaign committee closes its books; your war chest is back to ${dollars(state.stats.funds * moneyScale(placeOf(state)))} for the job you hold.` : '';
       message(state, { title: 'You lost the race', line: `${pct} wasn’t enough. You keep the job you have.${back}`, kind: 'result' });
@@ -646,6 +686,7 @@ function finishNight(state: GameState) {
     if (won) {
       state.term = { start: state.day, electionDay: electionDay(year + 4), number: state.term.number + 1 };
       closePledges(state);
+      beginProgram(state);
       addRecord(state, { all: 2 });
       message(state, { title: 'Four more years!', line: `${cap(p.name)} re-elects you with ${pct}.`, kind: 'result' });
     } else {
@@ -655,6 +696,7 @@ function finishNight(state: GameState) {
     }
   } else if (won) {
     state.term = { start: state.day, electionDay: electionDay(year + 4), number: state.term.number + 1 };
+    beginProgram(state);
     addRecord(state, { all: 2 });
     message(state, { title: 'Re-elected!', line: `${districtName(state, state.player.districtId)} sends you back with ${pct}.`, kind: 'result' });
   } else {
@@ -663,6 +705,33 @@ function finishNight(state: GameState) {
     message(state, { title: 'Defeated', line: state.gameOver, kind: 'result' });
   }
   finish(state);
+}
+
+/** Won your first race: you take the seat now, and the person who held it goes. */
+function takeFirstSeat(state: GameState, pct: string) {
+  const p = placeOf(state);
+  const home = state.player.districtId;
+  const d = p.districts.find((x) => x.id === home)!;
+  const i = state.members.findIndex((m) => m.districtId === home);
+  if (i >= 0) {
+    if ((d.seats ?? 1) > 1) state.members[i]!.seats -= 1;
+    else state.members.splice(i, 1);
+  }
+  state.candidate = undefined;
+  const year = ymd(state.day).y;
+  state.term = { start: state.day, electionDay: electionDay(year + 4), number: 1 };
+  state.opinion[home] = { rec: Math.max(state.opinion[home]?.rec ?? 0, 0.6), fav: state.opinion[home]?.fav ?? 0 };
+  recognizeAll(state, 3);
+  state.politics.nextRequest = state.day + 10;
+  beginProgram(state);
+  MISSIONS.council.forEach((e, k) => state.chains.push({ day: state.day + MISSION_DAYS[k]!, eventId: e.id }));
+  chronicle(state, 'office', `Elected to ${p.name}: ${districtName(state, home)}`, 'good');
+  message(state, {
+    title: `You won! ${memberTitle(p)} for ${districtName(state, home)}`,
+    line: `You won with ${pct}. You take your seat now.`,
+    body: `You vote on every change that comes before ${p.name}'s ${p.level ? 'legislature' : 'council'}, and you can sponsor your own. The people of ${districtName(state, home)} judge every vote.`,
+    kind: 'result',
+  });
 }
 
 // ---------- the opening ----------

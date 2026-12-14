@@ -7,6 +7,8 @@ import type { GameState } from '../../engine/types';
 import { cap } from '../../world/places';
 import { ImpactRows } from './Inbox';
 import { Promises } from './Promises';
+import { ProgramPanel } from './Program';
+import { WorkRow } from '../WorkRow';
 import type { Update } from '../Game';
 
 export function BriefingView({ state, go, update }: { state: GameState; go: (g: Go) => void; update: Update }) {
@@ -32,6 +34,7 @@ export function BriefingView({ state, go, update }: { state: GameState; go: (g: 
         {b.priorities.map((it, i) => <Priority key={it.id} n={i + 1} it={it} when={when} go={go} />)}
       </ol>
 
+      <ProgramPanel state={state} update={update} />
       <Promises state={state} update={update} />
 
       <div className="two">
@@ -47,7 +50,7 @@ export function BriefingView({ state, go, update }: { state: GameState; go: (g: 
           {b.works.length > 0 && (
             <>
               <h3>Being built</h3>
-              {b.works.map((w) => <div key={w.name + w.done} className="past"><span className="tag gold">Opens {when(w.done)}</span><strong className="small">{w.name}</strong></div>)}
+              {state.city.works.filter((w) => w.done > state.day).sort((x, y) => x.done - y.done).slice(0, 5).map((w, i) => <WorkRow key={`${w.leverId}-${i}`} state={state} w={w} />)}
             </>
           )}
         </section>

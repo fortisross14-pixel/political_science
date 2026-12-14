@@ -286,3 +286,30 @@ have starting numbers that look right next to their neighbors, but nobody has pl
   Kept on the device. "Open every start" makes a sandbox. `src/engine/unlocks.ts`.
 - Not yet: starting as a candidate for your first council seat (every start is in office), and
   unlocks for races won before this version.
+
+### 1.6 "On the trail" — candidates, the platform you run on, and projects that slip
+- A career can start with no office: "Candidate for council member" on the start screen puts you
+  on the trail on 1 July of the year your district's seat is open, four months before Election Day,
+  against one opponent. No votes, bills or requests: rallies, doors, ads, fundraisers, meetings.
+  Win and you take the seat; lose and the career never starts. Measured over 40 starts: a bot that
+  campaigns wins about two in three, one that does nothing about one in three.
+- Resign to run: in a year you can run for the next office, the Campaign tab offers to resign and
+  campaign full time. Campaign actions go 1.6× as far, fundraisers raise twice as much and energy
+  comes back 1.4× as fast; your bills, requests and deals end that day, and losing ends the career.
+  For the same bot it is worth about two points of the vote in a governor's race, before counting
+  the time office duties take from a real player.
+- The platform: while campaigning (or in the first 90 days of a term begun without one) pick up to
+  two core areas and three secondary. Measures of yours in them please their supporters 2× (core)
+  or 1.5× (secondary), and so does the credit when a project there opens. When the term is up (the
+  next campaign starts, or you leave the office) each item is judged on whether you acted and
+  whether its score moved two points: core acted and better +3, idle and better +0.8, acted and
+  worse −2, idle and no change −1.5, idle and worse −3.5; secondary at half. The briefing shows the
+  program with where each item would land if judged today. `src/engine/program.ts`.
+- Projects against their plan: every project and program being set up keeps the date it was due and
+  what it was to cost. Each month it can run into trouble (now told for its kind of work: a late
+  fleet, drivers who cost more, utilities in the way, classrooms not ready) or, less often, a nice
+  surprise (ahead of schedule, under budget, a grant). Running-cost overruns found while it is
+  built count too. The credit when it opens shrinks with how late, how far over budget and how much
+  smaller it is (down to about a quarter at worst, never below), and early or cheap adds up to 15%.
+  Every list of projects shows progress, schedule, budget and the credit it would earn.
+- Tests: `program.test.ts` (10).

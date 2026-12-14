@@ -73,7 +73,7 @@ export function pledgeProgress(state: GameState, p: Pledge): number {
 /** The promises on offer: the areas people care about most, the budget, taxes, and a state's or the nation's headline numbers. */
 export function pledgeOptions(state: GameState): Pledge[] {
   const place = placeOf(state);
-  if (state.seat !== 'mayor') return [];
+  if (state.seat !== 'mayor' || state.candidate) return [];
   const due = state.term.electionDay;
   const mk = (p: Omit<Pledge, 'made' | 'due'>): Pledge => ({ ...p, made: state.day, due });
   const out: Pledge[] = [];
@@ -97,7 +97,7 @@ export function pledgeOptions(state: GameState): Pledge[] {
 
 /** Why you cannot make this promise now, if you cannot. */
 export function pledgeError(state: GameState, id: string): string | undefined {
-  if (state.seat !== 'mayor') return 'Only the person in charge makes promises for the term';
+  if (state.seat !== 'mayor' || state.candidate) return 'Only the person in charge makes promises for the term';
   if ((state.pledges ?? []).filter((p) => !p.status).length >= PLEDGE.max) return `${PLEDGE.max} promises is the most anyone believes`;
   if (state.day - state.term.start > PLEDGE.window) return 'Too late in the term: promises are made early';
   if (state.term.electionDay - state.day < 120) return 'Too close to the election to be believed';

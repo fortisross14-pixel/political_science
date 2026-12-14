@@ -42,12 +42,13 @@ try {
     // The narrow screen plays a council member, the wide one the executive (who can make promises).
     const exec = w >= 1440;
     // A new player starts on a small town's council: the top job is locked until it is won.
-    if (!(await page.locator('.choice-row .choice').nth(1).isDisabled())) fail(`${w}: the mayor's start is open to a new player`);
+    if (!(await page.locator('.choice-row .choice').last().isDisabled())) fail(`${w}: the mayor's start is open to a new player`);
+    if (await page.locator('.choice-row .choice').first().isDisabled()) fail(`${w}: a new player cannot start as a candidate`);
     if (!(await page.locator('.state-btn.locked').count())) fail(`${w}: no state is locked for a new player`);
     if (exec) {
       await page.getByRole('button', { name: 'Open every start' }).click();
-      await page.locator('.choice-row .choice').nth(1).click();
-    }
+      await page.locator('.choice-row .choice').last().click();
+    } else await page.locator('.choice-row .choice').nth(1).click();
     await page.getByRole('button', { name: /Next: who you are/ }).click();
     await page.getByPlaceholder('Your name').fill('Smoke Test');
     // Difficulty is chosen here and its numbers are shown.
@@ -160,6 +161,32 @@ try {
     await page.waitForSelector('.topbar');
     const after = await page.locator('.clock-date').textContent();
     if (after !== day) fail(`${w}: reload went from ${day} to ${after}`);
+    await ctx.close();
+  }
+  // A career that starts on the trail: no office, a race, and a platform to set.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+    const page = await ctx.newPage();
+    page.on('console', (m) => m.type() === 'error' && errors.push(`candidate ${w}: ${m.text()}`));
+    page.on('pageerror', (e) => errors.push(`candidate ${w}: ${e.message}`));
+    await page.goto(url);
+    await page.getByRole('button', { name: 'New career' }).first().click();
+    await page.locator('.choice-row .choice').first().click();
+    await page.getByRole('button', { name: /Next: who you are/ }).click();
+    await page.getByPlaceholder('Your name').fill('Trail Test');
+    await page.getByRole('button', { name: /Take the oath|Start|Begin/ }).first().click();
+    await page.waitForSelector('.topbar');
+    if (await page.getByRole('button', { name: /Skip the guide/ }).count()) await page.getByRole('button', { name: /Skip the guide/ }).click();
+    if (!(await page.getByText(/Candidate/).count())) fail(`candidate ${w}: the top bar does not say you are a candidate`);
+    await page.keyboard.press('8');
+    if (!(await page.getByRole('heading', { name: 'Your platform' }).count())) fail(`candidate ${w}: no platform to set while campaigning`);
+    await page.locator('.platform-row').first().getByRole('radio', { name: 'Core' }).click();
+    await page.locator('.platform-row').nth(1).getByRole('radio', { name: 'Secondary' }).click();
+    await page.getByRole('button', { name: 'Set your platform' }).click();
+    if (!(await page.getByText(/You can still change it/).count())) fail(`candidate ${w}: the platform was not set`);
+    await page.screenshot({ path: `${OUT}/candidate-${w}.png`, fullPage: true });
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (over > 1) fail(`candidate ${w}: the campaign page scrolls sideways by ${over}px`);
     await ctx.close();
   }
   if (errors.length) fail(`console errors:\n${errors.join('\n')}`);

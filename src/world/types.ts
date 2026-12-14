@@ -326,7 +326,10 @@ export interface City {
   churn: number;
   years: number;
   /** Things being built: the setting they switch on, and the day they open. */
-  works: { leverId: string; to: number; done: number; id?: number; start?: number; /** Paid from the budget while it is built, $ thousands a year. */ rate?: number; /** How well it will work when it opens, after any corners cut. */ e?: number }[];
+  works: { leverId: string; to: number; done: number; id?: number; start?: number; /** Paid from the budget while it is built, $ thousands a year. */ rate?: number; /** How well it will work when it opens, after any corners cut. */ e?: number;
+    /** The plan as approved: the day it was due to open and what it was to cost in all, $ thousands. */ due0?: number; cost0?: number;
+    /** Spent beyond the plan (negative: saved), $ thousands; and running-cost overruns found while it was built, as a share. */ extra?: number; over?: number;
+    /** Opened late at some point. */ late?: boolean }[];
   /** How each district has drifted in belief (-left .. +right) and schooling since the start. */
   drift?: Record<string, { belief: number; edu: number }>;
   /** Designed measures in force: their design, encoded (see designs.ts). */

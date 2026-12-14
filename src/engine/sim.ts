@@ -15,13 +15,13 @@ import { askLabel, chamber, changeLabel, councilForecast, memberChance, possible
 import type { GroupId, IndicatorId, Lever, Party, PlaceDef } from '../world/types';
 import { dayOf, electionDay, formatDay, isMeetingDay, nextMeeting, slotDay, slotOf, weekday, ymd } from './calendar';
 import {
-  canDeclare, tooYoung, declareForMayor, decided, districtName, filingDeadline, finishCampaignAction, openingDay, opponentsAct, pollNow,
-  raceIntention, startCouncilRace, startMayorReelection, startNight, winChance,
+  CAMPAIGN, canDeclare, tooYoung, declareForMayor, decided, districtName, filingDeadline, finishCampaignAction, openingDay, opponentsAct, pollNow,
+  raceIntention, startCouncilRace, startFirstRace, startMayorRace, startMayorReelection, startNight, winChance,
 } from './campaign';
 import {
   addRecord, decayOpinion, districtApproval, electorate, finish, gain, message, notice, nudgeFav, nudgeRec, placeOf, push, recognizeAll,
   syncApproval, syncRecognition, fundsLabel, fundsScale, dollars } from './core';
-import { closeOffice, setBaseline } from './legacy';
+import { closeOffice, officeTitle, setBaseline } from './legacy';
 import { monthlyInsight, trailPoint } from './insight';
 import { approach, hearProposal, lobbiesOnChange, lobbyDay, wantsOf } from './lobby';
 import { appealMult, courseGain, courtShield, craftOf, fundraiseMult, learnedImpact, lobbyMult, marked, ownSkill, practiceFrom, practicePolicy, profileOf, raiseSkill, rankFor, SKILL_MAX, skillLabel, skillName, stageMult, startSkills, trainingDef, type Gender, type Skills } from './skills';
@@ -31,7 +31,8 @@ import { applyTeamFx, newTeam, postTitle, teamExtra, tickTeam } from './team';
 import { rememberColleagues, tickStaff } from './staffing';
 import { tickWorld } from './wars';
 import { noteEnacted, noteFailed, noteProposed, noteSigned, noteVote, refreshCard } from './card';
-import { finishPlan, tickWorks } from './works';
+import { finishPlan, finishSetup, tickWorks } from './works';
+import { beginProgram, boostOf, judgeProgram, noteActed } from './program';
 import { watchNumbers } from './numbers';
 import { closePledges, judgePledges, noteTaxChange } from './pledges';
 import { modeOf, type Mode } from './modes';
@@ -142,15 +143,19 @@ export interface NewGame {
   mode?: Mode;
   /** The first day, if not 1 January 2027 (a comeback). Must be a 1 January. */
   startDay?: number;
+  /** Start with no office, running for a seat on the council in your district. */
+  candidate?: boolean;
 }
 
 export function newGame(o: NewGame): GameState {
   const place = placeDef(o.placeId);
   const city = newCity(place);
   const seed = o.seed ?? Date.now() % 2 ** 31;
+  const cand = !!o.candidate && o.seat === 'council';
   const mayor = o.seat === 'mayor';
   // A career starts on 1 January 2027; a comeback starts later (startDay, always a 1 January).
-  const d0 = o.startDay ?? 0;
+  // A first run for the council starts on 1 July of the year the seat is on the ballot.
+  const d0 = cand ? dayOf(ownElection(place, 'council', ymd(o.startDay ?? 0).y), 6, 1) : (o.startDay ?? 0);
   const y0 = ymd(d0).y;
   const next = nextOffice(place, o.seat, y0);
   const prof = profileOf(o.profile);
@@ -167,7 +172,7 @@ export function newGame(o: NewGame): GameState {
       anger: 0, warned: false, censured: false, lowDays: 0, lastProtest: -999, lastFiscal: -999, decrees: 0, vetoes: 0,
       requests: [], nextRequest: d0 + 6, suits: [], decreeDays: [], loans: 0,
     },
-    opinion: Object.fromEntries(place.districts.map((d) => [d.id, mayor ? { rec: 0.75, fav: 0.1 } : d.id === o.districtId ? { rec: 0.6, fav: 0.15 } : { rec: 0.06, fav: 0 }])),
+    opinion: Object.fromEntries(place.districts.map((d) => [d.id, mayor ? { rec: 0.75, fav: 0.1 } : d.id === o.districtId ? (cand ? { rec: 0.22, fav: 0.05 } : { rec: 0.6, fav: 0.15 }) : { rec: cand ? 0.03 : 0.06, fav: 0 }])),
     deals: {}, inbox: [], schedule: [], chains: [], waiting: [], history: [], lastDone: {}, eventLast: {},
     // Legislators' and executives' elections alternate, so a run for the next office never costs you your seat.
     term: { start: d0, electionDay: electionDay(ownElection(place, o.seat, y0)), number: 1 },
@@ -177,7 +182,8 @@ export function newGame(o: NewGame): GameState {
   if (prof?.recognition) for (const d of place.districts) state.opinion[d.id]!.rec = clamp(state.opinion[d.id]!.rec + prof.recognition, 0, 1);
   city.rank0 = percentiles(place, city, d0);
   const rng = makeRng(seed);
-  state.members = makeMembers(place, state, rng, mayor ? undefined : o.districtId);
+  if (cand) state.candidate = {};
+  state.members = makeMembers(place, state, rng, mayor || cand ? undefined : o.districtId);
   if (mayor) state.team = newTeam(place, rng, d0);
   setBaseline(state);
   syncApproval(state);
@@ -185,6 +191,12 @@ export function newGame(o: NewGame): GameState {
   state.history.push({ day: d0, approval: state.stats.approval });
   state.trail!.push(trailPoint(state));
   const first = nextMeeting(d0 - 1);
+  if (cand) {
+    startFirstRace(state, rng);
+    chronicle(state, 'office', `Ran for ${theBody(place)} of ${place.name}`, 'good');
+    state.seed = rng.seed();
+    return state;
+  }
   if (mayor) {
     message(state, {
       title: `Sworn in as ${place.title.toLowerCase()} of ${place.name}`,
@@ -255,6 +267,7 @@ export function reelectionChance(state: GameState): number {
   return sigmoid((state.stats.approval - 50) / 4.5);
 }
 
+const boostViews = (v: Record<string, number>, k: number) => (k === 1 ? v : Object.fromEntries(Object.entries(v).map(([g, x]) => [g, x > 0 ? x * k : x])));
 const scaleViews = (sup: Support, k: number) => Object.fromEntries(GROUP_IDS.map((g) => [g, clamp(sup.views[g], -8, 8) * k]));
 
 // ---------- changing policy ----------
@@ -376,6 +389,7 @@ export function dropBill(prev: GameState, billUid: number): GameState {
 /** Why a bill cannot go to drafting, if it cannot. */
 export function draftError(state: GameState, b: Bill | undefined): string | undefined {
   if (!b) return 'No such bill';
+  if (state.candidate) return 'You hold no office';
   if (b.ready !== undefined) return 'Already drafted';
   if (!b.clauses.length) return 'Add at least one piece first';
   for (const k of b.clauses) {
@@ -533,7 +547,7 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
     if (l.months && l.capital) {
       const capital = (l.capital * city.pop) / 1000;
       const done = state.day + l.months * 30;
-      city.works.push({ id: state.nextUid++, leverId, to, start: state.day, done, rate: capital / (l.months / 12), e: 1 });
+      city.works.push({ id: state.nextUid++, leverId, to, start: state.day, done, rate: capital / (l.months / 12), e: 1, due0: done, cost0: capital });
       message(state, { title: `Approved: ${l.name}`, line: `Work begins. ${dollars((1000 * capital) / l.months)} a month from the budget until about ${formatDay(done, false)}.`, kind: 'result' });
     } else applyPlan(place, city, l.plan);
   } else if (l.change) {
@@ -541,7 +555,7 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
     if (l.months && l.capital) {
       const capital = (l.capital * city.pop) / 1000;
       const done = state.day + l.months * 30;
-      city.works.push({ id: state.nextUid++, leverId, to, start: state.day, done, rate: capital / (l.months / 12), e: 1 });
+      city.works.push({ id: state.nextUid++, leverId, to, start: state.day, done, rate: capital / (l.months / 12), e: 1, due0: done, cost0: capital });
       message(state, { title: `Approved: ${l.name}`, line: `Setting it up: ${dollars((1000 * capital) / l.months)} a month until about ${formatDay(done, false)}.`, kind: 'result' });
     } else applyDesign(city, l.change);
   } else if (l.months && to > from) {
@@ -554,7 +568,9 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
   touch(city);
   if (state.seat === 'mayor') noteTaxChange(state, leverId, from, to);
   city.churn += TUNING.churnPerStep * Math.abs(to - from);
-  if (credit) addRecord(state, scaleViews(s, credit));
+  // What you ran on counts for more: the people it pleases are pleased more.
+  if (credit) addRecord(state, boostViews(scaleViews(s, credit), mine ? boostOf(state, l.area) : 1));
+  if (mine) noteActed(state, l.area);
   lobbiesOnChange(state, leverId, from, to, wants, mine);
   noteEnacted(state, leverId, from, to, mine);
   if (mine && !l.months) chronicle(state, 'law', changeLabel(leverId, from, to));
@@ -582,6 +598,7 @@ function answerRequests(state: GameState, leverId: string, to: number, credit: n
 }
 
 export function changeError(state: GameState, leverId: string, to: number): string | undefined {
+  if (state.candidate) return 'You hold no office';
   const l = leverDef(leverId);
   if (l.plan) return planError(state, l);
   if (l.change) return designError(state, l);
@@ -738,7 +755,8 @@ export function districtView(state: GameState, leverId: string, to: number): num
 }
 
 function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<number, Vote>) {
-  const council = state.seat === 'council';
+  const council = state.seat === 'council' && !state.candidate;
+  const exec = state.seat === 'mayor' && !state.candidate;
   const lines: string[] = [];
   const before = districtSnap(state);
   const expect: Record<string, number> = {};
@@ -800,7 +818,9 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
     }
     if (council) {
       // Your district judges your vote.
-      if (pv === 'yes') addRecord(state, scaleViews(sup, 0.5));
+      const boost = Math.max(...piecesOf(p).map((k) => boostOf(state, leverDef(k.leverId).area)));
+      if (pv === 'yes') addRecord(state, boostViews(scaleViews(sup, 0.5), boost));
+      if (pv === 'yes' && passed) for (const k of piecesOf(p)) noteActed(state, leverDef(k.leverId).area);
       if (pv === 'no') addRecord(state, scaleViews(sup, -0.35));
       if (pv === 'abstain') addRecord(state, { all: -TUNING.abstain });
       if (p.sponsor === 'player' && passed) {
@@ -811,7 +831,7 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
     if (!passed) {
       p.status = 'failed';
       if (p.sponsor === 'player') gain(state, { pc: -3 });
-    } else if (!council && p.sponsor !== 'player') {
+    } else if (exec && p.sponsor !== 'player') {
       p.status = 'desk';
       push(state, { kind: 'sign', uid });
     } else if (p.clauses) {
@@ -1001,8 +1021,12 @@ function expireRequests(state: GameState) {
 // ---------- actions ----------
 
 /** Why you cannot book this activity (in that slot, or at all), if you cannot. */
+/** What a candidate with no office can still do, besides campaigning. */
+const CANDIDATE_ACTIONS = ['meet', 'press', 'fundraiser', 'rest', 'coffee'];
+
 export function actionError(state: GameState, defId: string, slot?: number): string | undefined {
   const def = actionDef(defId);
+  if (state.candidate && !def.campaign && !CANDIDATE_ACTIONS.includes(defId)) return 'You hold no office';
   if (def.seat !== 'any' && def.seat !== state.seat) return def.seat === 'mayor' ? 'Mayor only' : 'Council members only';
   if (def.campaign && !state.race) return 'Only during a campaign';
   if (def.special === 'declare' && !canDeclare(state)) return state.race ? 'Already running' : 'Only in the election year, before June';
@@ -1221,7 +1245,7 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
     }
     case 'fundraiser': {
       // Donors who gave last week are slower to give again.
-      const raised = Math.round((1000 + state.stats.recognition * 80) * fundraiseMult(state) * fresh(3));
+      const raised = Math.round((1000 + state.stats.recognition * 80) * fundraiseMult(state) * fresh(3) * (state.candidate ? CAMPAIGN.fullTimeFunds : 1));
       gain(state, { funds: raised });
       return `You raised ${fundsLabel(state, raised)}.`;
     }
@@ -1388,6 +1412,49 @@ export function dismissNotice(prev: GameState): GameState {
   return state;
 }
 
+// ---------- resigning to run full time ----------
+
+/** Why you cannot resign to run right now, if you cannot. */
+export function resignError(state: GameState): string | undefined {
+  if (state.candidate) return 'You already hold no office';
+  if (!state.career.target) return 'There is no office above this one';
+  const running = !!state.race && (state.race.placeId !== state.placeId || (state.race.office === 'mayor' && state.seat === 'council'));
+  if (!running && !canDeclare(state)) return 'Only in an election year, before the filing deadline';
+  if (state.pending) return 'Deal with what is in front of you first';
+  return undefined;
+}
+
+/** Leave the office you hold to run for the next one full time: all your days, energy and money go to the race. Lose, and you have nothing to go back to. */
+export function resignToRun(prev: GameState): GameState {
+  if (resignError(prev)) return prev;
+  const state = structuredClone(prev);
+  const rng = makeRng(state.seed);
+  const place = placeOf(state);
+  const title = officeTitle(state);
+  if (!state.race) startMayorRace(state, rng);
+  judgeProgram(state);
+  closeOffice(state);
+  closePledges(state);
+  state.candidate = { resigned: title };
+  // What you were doing in office stops: your bills, your requests, your deals and anything booked for the job.
+  for (const p of state.proposals) if (p.status === 'pending' && p.sponsor === 'player') p.status = 'failed';
+  state.bills = [];
+  state.politics.requests = [];
+  state.deals = {};
+  state.chains = [];
+  state.schedule = state.schedule.filter((a) => !!actionDef(a.defId).campaign || CANDIDATE_ACTIONS.includes(a.defId));
+  gain(state, { energy: 15 });
+  chronicle(state, 'office', `Resigned as ${title.toLowerCase()} to run full time`, 'bad');
+  message(state, {
+    title: 'You resigned to run full time',
+    line: `${place.name} has an acting ${place.title.toLowerCase()} until the election. Every day is a campaign day now: rallies, doors and fundraisers go further. Lose, and there is no office to go back to.`,
+    kind: 'info',
+    go: { tab: 'campaign' },
+  });
+  state.seed = rng.seed();
+  return state;
+}
+
 // ---------- taking the mayor's office after winning it ----------
 
 export function takeOffice(prev: GameState): GameState {
@@ -1399,9 +1466,13 @@ export function takeOffice(prev: GameState): GameState {
   const from = placeOf(state);
   const place = placeDef(state.career.elect!);
   const moving = place.id !== from.id;
-  closeOffice(state);
-  // Promises are judged where they were made, before the move.
-  closePledges(state);
+  // Promises are judged where they were made, before the move. If you resigned to run, that was done then.
+  if (!state.candidate) {
+    judgeProgram(state);
+    closeOffice(state);
+    closePledges(state);
+  }
+  state.candidate = undefined;
   if (moving) leavePlace(state);
   // The weeks until 1 January pass under the outgoing administration.
   while (state.day < target) {
@@ -1474,6 +1545,7 @@ export function takeOffice(prev: GameState): GameState {
     kind: 'info',
   });
   queueMissions(state);
+  beginProgram(state);
   chronicle(state, 'office', `Sworn in as ${place.title.toLowerCase()} of ${place.name}`, 'good');
   const carried = moving ? carriedRecord(state, from.id) : [];
   if (carried.length) message(state, { title: `Your record follows you to ${place.name}`, line: carried[0]!, body: carried.join('\n\n'), kind: 'info' });
@@ -1639,7 +1711,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   pol.anger = Math.max(0, pol.anger - 0.04);
   s.pc = clamp(s.pc + TUNING.pcPerDay * modeOf(state).capital, 0, 100);
   // You recover in the parts of the day you keep free.
-  s.energy = clamp(s.energy + (TUNING.energyPerDay * modeOf(state).energy * (3 - slotsUsedOn(state, state.day))) / 3, 0, 100);
+  s.energy = clamp(s.energy + (TUNING.energyPerDay * modeOf(state).energy * (state.candidate ? CAMPAIGN.fullTimeEnergy : 1) * (3 - slotsUsedOn(state, state.day))) / 3, 0, 100);
   decayOpinion(state);
   syncApproval(state);
 
@@ -1663,7 +1735,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     state.history.push({ day: state.day, approval: s.approval });
     const d = s.approval - last.approval;
     message(state, { title: 'Week in review', line: `Approval ${s.approval.toFixed(0)}% (${d >= 0 ? '+' : ''}${d.toFixed(1)}).`, kind: 'summary' });
-    const acted = actOnMandate(state);
+    const acted = state.candidate ? { state, note: undefined } : actOnMandate(state);
     if (acted.state !== state) {
       state.schedule = acted.state.schedule;
       state.stats = acted.state.stats;
@@ -1680,7 +1752,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     if (reasons.length) soft(reasons.length > 1 ? `${reasons.length} things on your calendar are done` : reasons[0]!);
   }
 
-  if (state.seat === 'mayor') mayorChecks(state, rng, stop);
+  if (state.seat === 'mayor' && !state.candidate) mayorChecks(state, rng, stop);
   // Works under way: now and then something goes wrong.
   const worksStop = tickWorks(state, rng);
   if (worksStop) stop(worksStop);
@@ -1691,7 +1763,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   const staffStop = tickStaff(state, rng);
   if (staffStop) (staffStop === 'Job applications arrived' ? soft : stop)(staffStop);
   // A legislator's town or state runs dry: the sitting executive handles it (an executive's own emergency is in mayorChecks).
-  if (state.seat === 'council' && city.reserve < 0 && !isNation(place) && state.day - pol.lastFiscal > 180) {
+  if (state.seat === 'council' && !state.candidate && city.reserve < 0 && !isNation(place) && state.day - pol.lastFiscal > 180) {
     pol.lastFiscal = state.day;
     const raise = mainTax(state).canRaise;
     applyFx(state, { special: raise ? 'emTax' : 'emCut' }, {});
@@ -1709,7 +1781,8 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     }
     if (l.change) {
       applyDesign(city, l.change);
-      message(state, { title: `Under way: ${l.name}`, line: `${l.options[1]!.label}. It is set up and running.`, kind: 'result', go: { tab: 'hall', area: l.area } });
+      const credit = finishSetup(state, l, w);
+      message(state, { title: `Under way: ${l.name}`, line: `${l.options[1]!.label}. It is set up and running.`, body: credit || undefined, kind: 'result', go: { tab: 'hall', area: l.area } });
       continue;
     }
     city.settings[w.leverId] = w.to;
@@ -1747,7 +1820,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     // A new year: each district's beliefs and schooling drift a little; good schools pull schooling up.
     if (ymd(state.day).m === 1 && !isNation(place)) driftPeople(place, city, () => rng.next() * 2 - 1, { edu: (city.ind.schools - 55) / 40 });
     refreshCard(state);
-    for (const eventId of watchNumbers(state)) {
+    for (const eventId of state.candidate ? [] : watchNumbers(state)) {
       push(state, { kind: 'event', eventId });
       stop(eventDef(eventId).title);
     }
@@ -1755,7 +1828,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
 
   // Requests.
   expireRequests(state);
-  if (state.day >= pol.nextRequest) {
+  if (state.day >= pol.nextRequest && !state.candidate) {
     pol.nextRequest = state.day + 30 + Math.floor(rng.next() * 30);
     if (pol.requests.length < 4 && makeRequest(state, rng)) soft('A request');
   }
@@ -1779,6 +1852,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     stop('Your last election day in office');
   }
   if (!state.race && !termLimited && state.day === dayOf(ymd(state.term.electionDay).y, 8, 1)) {
+    judgeProgram(state);
     if (state.seat === 'mayor') {
       judgePledges(state);
       startMayorReelection(state, rng);
@@ -1808,7 +1882,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   // Council meeting.
   if (isMeetingDay(state.day)) {
     const due = state.proposals.filter((p) => p.status === 'pending' && p.voteDay <= state.day);
-    const watch = state.seat === 'council' || due.some((p) => p.sponsor === 'player');
+    const watch = !state.candidate && (state.seat === 'council' || due.some((p) => p.sponsor === 'player'));
     if (due.length && watch) {
       push(state, { kind: 'meeting', uids: due.map((p) => p.uid) });
       stop(`${isState(place) ? `${cap(theBody(place))} meets` : 'Council meeting'}: ${due.length} vote${due.length > 1 ? 's' : ''}`);
@@ -1829,7 +1903,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     const eventId = state.arcs![activeArc(state)!]!.stage;
     push(state, { kind: 'event', eventId });
     stop(eventText(state, eventDef(eventId).title, {}));
-  } else if (!state.pending && rng.next() < TUNING.eventChance * modeOf(state).events) {
+  } else if (!state.pending && !state.candidate && rng.next() < TUNING.eventChance * modeOf(state).events) {
     const tier = tierOf(place);
     const fits = (lv: string) => lv === 'any' || lv === tier || (lv === 'upper' && tier !== 'local');
     const last = (state.eventLast ??= {});

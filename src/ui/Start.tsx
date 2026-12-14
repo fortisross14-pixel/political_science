@@ -18,6 +18,7 @@ const seatsOf = (p: PlaceDef) => (p.caucuses ?? p.districts).reduce((a, d) => a 
 export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; onBack?: () => void }) {
   const [step, setStep] = useState<'where' | 'who'>('where');
   const [seat, setSeat] = useState<Seat>('council');
+  const [cand, setCand] = useState(false);
   const [stateId, setStateId] = useState('NY');
   const [placeId, setPlaceId] = useState('maple-hollow');
   const usa = nationPlace();
@@ -58,7 +59,7 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
       : 'Straight to governing. Every dial is yours; the governor’s race is in 2030.';
 
   if (step === 'who')
-    return <Character place={place} seat={seat} seatName={seat === 'mayor' ? place.title : legSeat} onBack={() => setStep('where')} onDone={(w) => onStart(newGame({ ...w, placeId: place.id, districtId, seat }))} />;
+    return <Character place={place} seat={seat} seatName={seat === 'mayor' ? place.title : cand ? `Candidate for ${legSeat.toLowerCase()}` : legSeat} onBack={() => setStep('where')} onDone={(w) => onStart(newGame({ ...w, placeId: place.id, districtId, seat, candidate: cand && seat === 'council' }))} />;
 
   return (
     <div className="start">
@@ -152,11 +153,17 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
           <div className="field">
             <span>Start as</span>
             <div className="choice-row">
-              <button className={`choice ${seat === 'council' ? 'on' : ''} ${lockOf(place, 'council') ? 'locked' : ''}`} disabled={!!lockOf(place, 'council')} onClick={() => setSeat('council')}>
+              {!nation && (
+                <button className={`choice ${seat === 'council' && cand ? 'on' : ''} ${lockOf(place, 'council') ? 'locked' : ''}`} disabled={!!lockOf(place, 'council')} onClick={() => { setSeat('council'); setCand(true); }}>
+                  <strong>{lockOf(place, 'council') ? '🔒 ' : ''}Candidate for {legSeat.toLowerCase()}</strong>
+                  <small>{lockOf(place, 'council') ?? `Start with no office: four months on the trail for an open seat in your ${big ? 'region' : 'district'}. Win it and the career begins; lose it and it never does.`}</small>
+                </button>
+              )}
+              <button className={`choice ${seat === 'council' && !cand ? 'on' : ''} ${lockOf(place, 'council') ? 'locked' : ''}`} disabled={!!lockOf(place, 'council')} onClick={() => { setSeat('council'); setCand(false); }}>
                 <strong>{lockOf(place, 'council') ? '🔒 ' : ''}{legSeat}</strong>
                 <small>{lockOf(place, 'council') ?? legLine}</small>
               </button>
-              <button className={`choice ${seat === 'mayor' ? 'on' : ''} ${lockOf(place, 'mayor') ? 'locked' : ''}`} disabled={!!lockOf(place, 'mayor')} onClick={() => setSeat('mayor')}>
+              <button className={`choice ${seat === 'mayor' ? 'on' : ''} ${lockOf(place, 'mayor') ? 'locked' : ''}`} disabled={!!lockOf(place, 'mayor')} onClick={() => { setSeat('mayor'); setCand(false); }}>
                 <strong>{lockOf(place, 'mayor') ? '🔒 ' : ''}{place.title}</strong>
                 <small>{lockOf(place, 'mayor') ?? execLine}</small>
               </button>

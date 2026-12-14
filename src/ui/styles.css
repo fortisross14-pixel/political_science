@@ -1261,3 +1261,36 @@ button.chip.toggle.on { background: var(--ink); color: #fff; border-color: var(-
 .state-btn.locked:hover, .place-card.locked:hover, .choice.locked:hover { background: var(--bg2); }
 .lock-note { display: block; margin-top: 2px; }
 .sandbox { margin-top: 10px; }
+
+/* ---------- 1.6: projects against their plan, the program, the full-time candidate ---------- */
+.work-row { padding: 8px 0; border-top: 1px solid var(--line); display: grid; gap: 5px; }
+.work-row:first-of-type { border-top: 0; }
+.work-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.work-top .muted { margin-left: auto; }
+.work-bar { height: 5px; background: var(--bg2); border: 1px solid var(--line); }
+.work-bar span { display: block; height: 100%; background: var(--gold); }
+.work-tags { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.work-tag { padding: 1px 6px; border: 1px solid var(--line); background: var(--panel); }
+.work-tag.bad { color: var(--bad); border-color: currentColor; }
+.work-tag.good { color: var(--good); border-color: currentColor; }
+
+.program-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.program-rows { display: grid; gap: 2px; }
+.program-row { display: grid; grid-template-columns: 56px 1fr auto auto 52px; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+.program-row > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.platform { display: grid; gap: 10px; }
+.platform-grid { display: grid; gap: 0; }
+.platform-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px; border-top: 1px solid var(--line); }
+.platform-row.core { background: color-mix(in srgb, var(--gold) 14%, var(--panel)); }
+.platform-row.second { background: color-mix(in srgb, var(--pen) 7%, var(--panel)); }
+.platform-row .seg-toggle button { padding: 4px 10px; font-size: 13px; }
+.candidate-note { border-left: 4px solid var(--gold); }
+
+@media (max-width: 860px) {
+  .program-row { grid-template-columns: 48px 1fr auto 44px; }
+  .program-row > :nth-child(4) { display: none; }
+  .platform-row > div:first-child { min-width: 0; flex: 1; }
+  .platform-row .seg-toggle { flex: none; }
+  .race-head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .race-head h2 { font-size: 26px; }
+}

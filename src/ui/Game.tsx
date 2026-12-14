@@ -128,7 +128,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       <header className="topbar">
         <div className="brand">
           <div className="brand-name">{nation ? 'The United States' : st ? `State of ${place.name}` : `${place.name}, ${stateDef(place.state).id}`}</div>
-          <div className="brand-role">{state.player.name} · {mayor ? place.title : `${memberTitle(place)}, ${districtName(state, state.player.districtId)}`}</div>
+          <div className="brand-role">{state.player.name} · {state.candidate ? `Candidate${state.candidate.resigned ? `, formerly ${state.candidate.resigned.toLowerCase()}` : `, ${districtName(state, state.player.districtId)}`}` : mayor ? place.title : `${memberTitle(place)}, ${districtName(state, state.player.districtId)}`}</div>
         </div>
         <div className="clock">
           <div className="clock-date" key={state.day}>{formatDay(state.day)}</div>
@@ -206,7 +206,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         {shown === 'you' && <YouView state={state} update={update} />}
         {shown === 'bills' && <BillsView state={state} update={update} openArea={() => setTab('hall')} />}
         {shown === 'people' && <PeopleView state={state} />}
-        {shown === 'campaign' && <CampaignView state={state} />}
+        {shown === 'campaign' && <CampaignView state={state} update={update} />}
         {shown === 'calendar' && <CalendarView state={state} update={update} />}
         {shown === 'team' && <TeamView state={state} update={update} />}
         {shown === 'legacy' && (

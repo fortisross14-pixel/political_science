@@ -462,6 +462,11 @@ export interface GameState {
   foes?: import('./rivalry').Foe[];
   /** Promises for this term. */
   pledges?: import('./pledges').Pledge[];
+  /** The platform you ran on: the program you are judged on this term, and the one you are campaigning on for the next. */
+  program?: import('./program').Program;
+  platform?: import('./program').Platform;
+  /** Holding no office: campaigning for one, from the start of a career or after resigning to run full time. */
+  candidate?: { resigned?: string };
 }
 
 export interface ArcState {

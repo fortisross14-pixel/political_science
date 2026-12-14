@@ -1,6 +1,7 @@
 // City Hall: the place and the body that governs it, in one room.
 // "The city" shows every area with its score and rank; click one to open it.
 // "Legislation" is the agenda, the members and what is being built. "Interest groups" is who wants what.
+import { WorkRow } from '../WorkRow';
 import { skillName } from '../../engine/skills';
 import { talentOf } from '../../engine/staff';
 import { Fragment, useMemo } from 'react';
@@ -254,7 +255,7 @@ function LawTab({ state, update, jump }: { state: GameState; update: Update; jum
         {works.length > 0 && (
           <>
             <h3>Being built</h3>
-            {works.map((w) => <div key={w.leverId} className="past"><span className="tag gold">Opens {formatDay(w.done, false)}</span><strong className="small">{leverDef(w.leverId).name}</strong></div>)}
+            {works.map((w, i) => <WorkRow key={`${w.leverId}-${i}`} state={state} w={w} />)}
           </>
         )}
         {pol.requests.length > 0 && (

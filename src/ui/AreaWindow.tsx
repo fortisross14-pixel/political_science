@@ -1,6 +1,7 @@
 // One area of government in full: how it has moved, who is content with it, where it ranks,
 // district by district, and every measure you can take in it.
 import { useEffect, useMemo, useState } from 'react';
+import { WorkRow } from './WorkRow';
 import { formatDay } from '../engine/calendar';
 import { gradeOf } from '../engine/card';
 import { electorate, placeOf } from '../engine/core';
@@ -380,7 +381,7 @@ function Hint({ state, area, jump }: { state: GameState; area: AreaId; jump: (le
         <div key={p.uid} className="small hint-row"><strong>{leverDef(p.leverId).name}</strong>{isPlan(p.leverId) ? '' : `: “${leverDef(p.leverId).options[p.to]!.label}”`}, from {sponsorName(state, p.sponsor)}. Vote {formatDay(p.voteDay, false)}.</div>
       ))}
       {works.length > 0 && <h3>Being built</h3>}
-      {works.map((w) => <div key={w.leverId} className="small hint-row"><strong>{leverDef(w.leverId).name}</strong> opens {formatDay(w.done, false)}.</div>)}
+      {works.map((w, i) => <WorkRow key={`${w.leverId}-${i}`} state={state} w={w} />)}
       {offers.length > 0 && <h3>Deals you took</h3>}
       {offers.map((o) => (
         <button key={o.id} className="req" disabled={!!o.block} onClick={() => jump(o.leverId, o.to)}>

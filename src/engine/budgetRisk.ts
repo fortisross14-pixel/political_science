@@ -110,6 +110,8 @@ export function budgetTick(state: GameState, rng: Rng) {
     t.c = Math.max(0.5, Math.min(2.5, t.c * (1 + o.x)));
     // Running costs are read from the settings' drivers; a new terms value needs them worked out again.
     touch(state.city);
+    // Found while it is still being built: it counts against how the build went.
+    for (const w of state.city.works) if (w.leverId === o.key || leverDef(w.leverId).change?.base === o.key) w.over = (w.over ?? 0) + o.x;
     message(state, {
       title: o.x > 0 ? `Over budget: ${o.name}` : `Under budget: ${o.name}`,
       line: o.x > 0

@@ -4,6 +4,8 @@ import { decided, districtIntention, districtName, electoral, evOf, openingDay, 
 import { districtApproval, placeOf } from '../../engine/core';
 import type { GameState, Race } from '../../engine/types';
 import { isNation, placeDef, unitName } from '../../world/places';
+import type { Update } from '../Game';
+import { RaceExtras } from './Program';
 
 // You write in pen blue; your main opponent is stamp red.
 export const CAND_COLORS = ['#1d3fb8', '#c2281f', '#8a5a00', '#6b3fa0'];
@@ -42,8 +44,13 @@ export function EvBar({ ev, need, total = 538, names }: { ev: number[]; need: nu
   );
 }
 
-export function CampaignView({ state }: { state: GameState }) {
-  return state.race ? <RaceView state={state} race={state.race} /> : <Standing state={state} />;
+export function CampaignView({ state, update }: { state: GameState; update: Update }) {
+  return (
+    <>
+      {state.race ? <RaceView state={state} race={state.race} /> : <Standing state={state} />}
+      <RaceExtras state={state} update={update} />
+    </>
+  );
 }
 
 function Standing({ state }: { state: GameState }) {
