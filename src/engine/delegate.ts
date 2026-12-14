@@ -133,3 +133,47 @@ export function clearWeek(prev: GameState): PlanResult {
 export const plansFor = (s: GameState): WeekPlan[] => WEEK_PLANS.map((p) => p.id).filter((id) => id !== 'campaign' || !!s.race);
 
 
+
+// ---------- F02: standing mandates ----------
+
+export type MandateLevel = 'off' | 'recommend' | 'act';
+export interface Mandate {
+  level: MandateLevel;
+  /** At most this much from the war chest in one week, in the units the war chest is kept in. */
+  cap: number;
+}
+export const MANDATE_CAPS = [0, 1000, 3000] as const;
+
+/** What your staff would do with next week: rest when you are worn out, campaign in a race, mend fences when lawmakers are angry, else the voters. */
+export function recommendPlan(s: GameState): { plan: WeekPlan; why: string } {
+  if (s.stats.energy < 35) return { plan: 'rest', why: `your energy is ${s.stats.energy.toFixed(0)}` };
+  if (s.race) return { plan: 'campaign', why: 'you are in a race' };
+  const cold = s.members.filter((m) => m.rel < 0).length > s.members.length / 2;
+  if (s.politics.anger >= 20 || cold) return { plan: 'relations', why: s.politics.anger >= 20 ? 'lawmakers are angry' : 'most lawmakers are cool toward you' };
+  return { plan: 'district', why: 'nothing more pressing' };
+}
+
+/** Why your staff cannot act on their own, if they cannot. */
+export function mandateError(s: GameState): string | undefined {
+  if (!hasChief(s)) return 'Only a chief of staff books your week for you';
+  return undefined;
+}
+
+/**
+ * On Monday, with a mandate to act and an empty week ahead: the chief of staff books the recommended
+ * week, unless it would cost more than the cap. Never votes, signs, decrees, hires or goes to war:
+ * only the same bookings you could make on the Calendar. Returns the new state and what was done.
+ */
+export function actOnMandate(s: GameState): { state: GameState; note?: string } {
+  const m = s.mandate;
+  if (!m || m.level !== 'act' || mandateError(s) || s.pending || s.gameOver) return { state: s };
+  const ahead = s.schedule.some((a) => !a.background && slotDay(a.slot) > s.day && slotDay(a.slot) <= s.day + 7);
+  if (ahead) return { state: s };
+  const { plan, why } = recommendPlan(s);
+  const r = planWeek(s, plan);
+  const spent = s.stats.funds - r.state.stats.funds;
+  const name = WEEK_PLANS.find((p) => p.id === plan)!.name.toLowerCase();
+  if (spent > m.cap) return { state: s, note: `Your chief of staff did not book ${name}: it would cost more than you allowed.` };
+  if (!r.booked.length) return { state: s };
+  return { state: r.state, note: `Your chief of staff booked ${name} (${why}): ${r.booked.join(', ')}. Change it on the Calendar.` };
+}

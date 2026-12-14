@@ -7,6 +7,8 @@ import { reelectionChance, takeOffice, TUNING, upcoming } from '../engine/sim';
 import { actionEndDay, booked } from '../engine/schedule';
 import type { GameState } from '../engine/types';
 import { modeOf, modeTerms } from '../engine/modes';
+import { comeback, comebackError, comebackOptions } from '../engine/comeback';
+import { Timeline } from './Timeline';
 import { debtRatio, driversOf, finances } from '../world/model';
 import { bodyName, cap, hallName, isNation, isState, memberTitle, placeDef, stateDef, unitName } from '../world/places';
 import { AnimatedStat, money } from './bits';
@@ -211,6 +213,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             <p className="muted">Judged on what changed while you held the job, not only on whether you kept it.</p>
             <LegacyCard state={state} />
             {state.seat === 'mayor' && <TermTable state={state} />}
+            <Timeline state={state} />
           </section>
         )}
       </main>
@@ -267,6 +270,19 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             <h2 className="headline">{state.gameOver}</h2>
             <p className="muted">{state.proposals.filter((p) => p.status === 'passed').length} policy changes took effect on your watch; {pol.decrees} by decree.</p>
             <LegacyCard state={state} compact />
+            {comebackOptions(state).length > 0 && (
+              <div className="comeback">
+                <h3>A next chapter</h3>
+                <p className="muted small">Two years out of office, then run again. Your record, your skills and the people who remember you come with you; this office, its staff and most of the war chest do not.</p>
+                {comebackOptions(state).map((o) => (
+                  <button key={o.placeId} className="choice" onClick={() => update(comeback(state, o))}>
+                    <strong>{o.title}</strong>
+                    <small>{o.line}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            {comebackError(state) && state.lostBy && <p className="muted small">{comebackError(state)}.</p>}
             <button autoFocus className="btn primary" onClick={onQuit}>Back to the home screen</button>
           </div>
         </div>

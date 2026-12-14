@@ -31,6 +31,9 @@ import { finishPlan, tickWorks } from './works';
 import { watchNumbers } from './numbers';
 import { closePledges, judgePledges, noteTaxChange } from './pledges';
 import { modeOf, type Mode } from './modes';
+import { carriedRecord, checkFormer, chronicle, leavePlace } from './chronicle';
+import { MISSION_DAYS, MISSIONS } from '../data/missions';
+import { actOnMandate } from './delegate';
 import { activeArc, afterArcChoice, arcNames, chainEvent, startArc } from './arcs';
 import type { Fx, GameState, Impact, Member, PostId, Proposal, Request, ScheduledAction, Seat, Vote } from './types';
 
@@ -133,6 +136,8 @@ export interface NewGame {
   profile?: string;
   skills?: Skills;
   mode?: Mode;
+  /** The first day, if not 1 January 2027 (a comeback). Must be a 1 January. */
+  startDay?: number;
 }
 
 export function newGame(o: NewGame): GameState {
@@ -140,10 +145,13 @@ export function newGame(o: NewGame): GameState {
   const city = newCity(place);
   const seed = o.seed ?? Date.now() % 2 ** 31;
   const mayor = o.seat === 'mayor';
-  const next = nextOffice(place, o.seat, 2027);
+  // A career starts on 1 January 2027; a comeback starts later (startDay, always a 1 January).
+  const d0 = o.startDay ?? 0;
+  const y0 = ymd(d0).y;
+  const next = nextOffice(place, o.seat, y0);
   const prof = profileOf(o.profile);
   const state: GameState = {
-    version: 2, seed, day: 0, placeId: o.placeId, seat: o.seat,
+    version: 2, seed, day: d0, placeId: o.placeId, seat: o.seat,
     ...(o.mode && o.mode !== 'standard' ? { mode: o.mode } : {}),
     // Without a character sheet you are ordinary for whatever office you hold, and stay so.
     player: marked({ name: o.name, party: o.party, districtId: o.districtId, age: o.age ?? 40, gender: o.gender, profile: o.profile, skills: o.skills ? startSkills(o.skills, rankFor(place.level, mayor)) : undefined }),
@@ -153,26 +161,26 @@ export function newGame(o: NewGame): GameState {
       record: Object.fromEntries(GROUP_IDS.map((g) => [g, 0])) as Record<GroupId, number>,
       approval: Object.fromEntries(GROUP_IDS.map((g) => [g, mayor ? city.mood[g] + 4 : 52])) as Record<GroupId, number>,
       anger: 0, warned: false, censured: false, lowDays: 0, lastProtest: -999, lastFiscal: -999, decrees: 0, vetoes: 0,
-      requests: [], nextRequest: 6, suits: [], decreeDays: [], loans: 0,
+      requests: [], nextRequest: d0 + 6, suits: [], decreeDays: [], loans: 0,
     },
     opinion: Object.fromEntries(place.districts.map((d) => [d.id, mayor ? { rec: 0.75, fav: 0.1 } : d.id === o.districtId ? { rec: 0.6, fav: 0.15 } : { rec: 0.06, fav: 0 }])),
     deals: {}, inbox: [], schedule: [], chains: [], waiting: [], history: [], lastDone: {}, eventLast: {},
     // Legislators' and executives' elections alternate, so a run for the next office never costs you your seat.
-    term: { start: 0, electionDay: electionDay(ownElection(place, o.seat, 2027)), number: 1 },
+    term: { start: d0, electionDay: electionDay(ownElection(place, o.seat, y0)), number: 1 },
     career: { history: [], record: [], mayorYear: next.year, target: next.target },
-    lobbies: {}, offers: [], trail: [], nextLobby: 20, staff: { hired: [], openings: [] },
+    lobbies: {}, offers: [], trail: [], nextLobby: d0 + 20, staff: { hired: [], openings: [] },
   };
   if (prof?.recognition) for (const d of place.districts) state.opinion[d.id]!.rec = clamp(state.opinion[d.id]!.rec + prof.recognition, 0, 1);
-  city.rank0 = percentiles(place, city, 0);
+  city.rank0 = percentiles(place, city, d0);
   const rng = makeRng(seed);
   state.members = makeMembers(place, state, rng, mayor ? undefined : o.districtId);
-  if (mayor) state.team = newTeam(place, rng, 0);
+  if (mayor) state.team = newTeam(place, rng, d0);
   setBaseline(state);
   syncApproval(state);
   syncRecognition(state);
-  state.history.push({ day: 0, approval: state.stats.approval });
+  state.history.push({ day: d0, approval: state.stats.approval });
   state.trail!.push(trailPoint(state));
-  const first = nextMeeting(-1);
+  const first = nextMeeting(d0 - 1);
   if (mayor) {
     message(state, {
       title: `Sworn in as ${place.title.toLowerCase()} of ${place.name}`,
@@ -194,6 +202,8 @@ export function newGame(o: NewGame): GameState {
       kind: 'info',
     });
   }
+  queueMissions(state);
+  chronicle(state, 'office', mayor ? `Took office as ${place.title.toLowerCase()} of ${place.name}` : `Took a seat in ${theBody(place)} of ${place.name}`, 'good');
   state.seed = rng.seed();
   return state;
 }
@@ -281,6 +291,7 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
   if (credit) addRecord(state, scaleViews(s, credit));
   lobbiesOnChange(state, leverId, from, to, wants, mine);
   noteEnacted(state, leverId, from, to, mine);
+  if (mine && !l.months) chronicle(state, 'law', changeLabel(leverId, from, to));
   // Requests this answers: for a plan, whatever any of its steps answers.
   if (l.plan) for (const x of l.plan.steps) answerRequests(state, stepKey(l.plan, place, x.d), x.to, credit);
   else answerRequests(state, leverId, to, credit);
@@ -1010,6 +1021,9 @@ export function takeOffice(prev: GameState): GameState {
   const place = placeDef(state.career.elect!);
   const moving = place.id !== from.id;
   closeOffice(state);
+  // Promises are judged where they were made, before the move.
+  closePledges(state);
+  if (moving) leavePlace(state);
   // The weeks until 1 January pass under the outgoing administration.
   while (state.day < target) {
     state.day++;
@@ -1046,7 +1060,6 @@ export function takeOffice(prev: GameState): GameState {
   state.career.target = next.target;
   state.team = newTeam(place, rng, state.day);
   state.term = { start: state.day, electionDay: electionDay(year + 3), number: 1 };
-  closePledges(state);
   state.schedule = [];
   state.pending = undefined;
   state.waiting = [];
@@ -1081,6 +1094,10 @@ export function takeOffice(prev: GameState): GameState {
     body: `Every measure is yours now: send changes to ${theBody(place)}, or decree them and take the consequences. ${cap(theBody(place))} passes its own changes too; they land on your desk to sign or veto.`,
     kind: 'info',
   });
+  queueMissions(state);
+  chronicle(state, 'office', `Sworn in as ${place.title.toLowerCase()} of ${place.name}`, 'good');
+  const carried = moving ? carriedRecord(state, from.id) : [];
+  if (carried.length) message(state, { title: `Your record follows you to ${place.name}`, line: carried[0]!, body: carried.join('\n\n'), kind: 'info' });
   state.seed = rng.seed();
   return state;
 }
@@ -1135,6 +1152,7 @@ function mayorChecks(state: GameState, rng: Rng, stop: (r: string) => void) {
   }
   if (!pol.censured && pol.anger >= TUNING.angerCensure) {
     pol.censured = true;
+    chronicle(state, 'scandal', `Censured by ${theBody(place)}`, 'bad');
     addRecord(state, { all: -2 });
     gain(state, { integrity: -3 });
     notice(state, cap(bodyName(place)), 'You have been censured', 'A formal rebuke, on the front page. Your proposals will get a harder hearing until tempers cool.', 'bad');
@@ -1151,6 +1169,8 @@ function mayorChecks(state: GameState, rng: Rng, stop: (r: string) => void) {
     pol.removalDay = undefined;
     if (votes >= need) {
       state.gameOver = `${cap(theBody(place))} removed you from office, ${votes} votes to ${total - votes}.`;
+      state.lostBy = 'removal';
+      chronicle(state, 'scandal', state.gameOver, 'bad');
       notice(state, 'Removal hearing', 'Removed from office', state.gameOver, 'bad');
     } else {
       pol.anger = Math.max(0, pol.anger - 25);
@@ -1170,7 +1190,8 @@ function mayorChecks(state: GameState, rng: Rng, stop: (r: string) => void) {
     pol.recallDay = undefined;
     pol.lowDays = 0;
     if (keep < 50) {
-      state.gameOver = `${place.name} recalled you: ${(100 - keep).toFixed(0)}% voted to remove you.`;
+      state.lostBy = 'removal';
+    state.gameOver = `${place.name} recalled you: ${(100 - keep).toFixed(0)}% voted to remove you.`;
       notice(state, 'Recall election', 'Recalled', state.gameOver, 'bad');
     } else notice(state, 'Recall election', 'You keep your job', `${keep.toFixed(0)}% voted to keep you. It was a warning.`, 'good');
     stop('Recall election');
@@ -1263,6 +1284,13 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     state.history.push({ day: state.day, approval: s.approval });
     const d = s.approval - last.approval;
     message(state, { title: 'Week in review', line: `Approval ${s.approval.toFixed(0)}% (${d >= 0 ? '+' : ''}${d.toFixed(1)}).`, kind: 'summary' });
+    const acted = actOnMandate(state);
+    if (acted.state !== state) {
+      state.schedule = acted.state.schedule;
+      state.stats = acted.state.stats;
+      state.lastDone = acted.state.lastDone;
+    }
+    if (acted.note) message(state, { title: 'Your week, booked', line: acted.note, kind: 'info', go: { tab: 'calendar' } });
   }
 
   // What you booked for today, morning first; and staff work that is due.
@@ -1303,6 +1331,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     city.settings[w.leverId] = w.to;
     touch(city);
     message(state, { title: `Opened: ${l.name}`, line: `${l.options[w.to]!.label}. The ribbon is cut; now it has to be run.`, kind: 'result', go: { tab: 'hall', area: l.area } });
+    if (state.seat === 'mayor') chronicle(state, 'works', `Opened: ${l.name}`, 'good');
   }
   if (city.works.some((x) => x.done <= state.day)) city.works = city.works.filter((x) => x.done > state.day);
 
@@ -1330,6 +1359,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   }
   if (ymd(state.day).d === 1) {
     monthlyInsight(state);
+    checkFormer(state);
     refreshCard(state);
     for (const eventId of watchNumbers(state)) {
       push(state, { kind: 'event', eventId });
@@ -1358,6 +1388,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   const termLimited = isNation(place) && state.seat === 'mayor' && state.term.number >= 2;
   if (termLimited && state.day === state.term.electionDay) {
     state.gameOver = 'Two terms served. The Constitution says that is enough.';
+    state.lostBy = 'limit';
     notice(state, 'Election Day', 'Your successor is elected', 'You have served two terms. In January you hand over the keys, and the historians start writing.', 'good');
     stop('Your last election day in office');
   }
@@ -1419,6 +1450,12 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     }
   }
   return reason;
+}
+
+/** D06: the first month's decisions for the office you now hold. */
+function queueMissions(state: GameState) {
+  const list = state.seat === 'council' ? MISSIONS.council : MISSIONS[tierOf(placeOf(state))];
+  list.forEach((e, i) => state.chains.push({ day: state.day + MISSION_DAYS[i]!, eventId: e.id }));
 }
 
 const blocked = (s: GameState) => !!s.pending || !!s.gameOver || !!s.career.elect;

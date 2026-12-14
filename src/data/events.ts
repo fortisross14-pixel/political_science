@@ -1,6 +1,7 @@
 // Events that stop the clock. Text may use {place}, {member}, {mayor}, {group}, {district}.
 import type { EventDef } from '../engine/types';
 import { ARC_EVENTS } from './arcs';
+import { MISSION_EVENTS } from './missions';
 
 /** Treasury costs of event choices are scaled by this (one place to tune how much emergencies drain the reserve). */
 export const EVENT_COST = 0.6;
@@ -550,6 +551,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   ...ARC_EVENTS,
+  ...MISSION_EVENTS,
 ];
 
 export const eventDef = (id: string): EventDef => {

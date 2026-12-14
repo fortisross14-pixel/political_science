@@ -13,7 +13,7 @@ import { leverDef } from '../../world/levers';
 import { bodyName, cap, placeWord, unitName } from '../../world/places';
 import { play } from '../audio';
 import type { Update } from '../Game';
-import { clearWeek, planWeek, plansFor, WEEK_PLANS, type PlanResult } from '../../engine/delegate';
+import { clearWeek, MANDATE_CAPS, mandateError, planWeek, plansFor, recommendPlan, WEEK_PLANS, type MandateLevel, type PlanResult } from '../../engine/delegate';
 
 const GROUP_ORDER = ['Campaign', 'Your district', 'The city', 'Council', 'People', 'Yourself'] as const;
 
@@ -96,6 +96,7 @@ export function CalendarView({ state, update }: { state: GameState; update: Upda
               {planned.r.skipped.length > 0 && <span className="muted"> Left out: {planned.r.skipped.join('; ')}.</span>}
             </p>
           )}
+          <Mandate state={state} update={update} />
         </div>
         <div className="cal-grid">
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="cal-dow">{d}</div>)}
@@ -324,5 +325,37 @@ function AddPanel({ state, update, slot, onClose }: { state: GameState; update: 
         );
       })}
     </>
+  );
+}
+
+/** F02: what your staff may do with your week without asking. */
+function Mandate({ state, update }: { state: GameState; update: Update }) {
+  const m = state.mandate ?? { level: 'off' as MandateLevel, cap: MANDATE_CAPS[1] };
+  const rec = recommendPlan(state);
+  const recName = WEEK_PLANS.find((p) => p.id === rec.plan)!.name;
+  const noAct = mandateError(state);
+  const set = (p: Partial<typeof m>) => update({ ...state, mandate: { ...m, ...p } });
+  return (
+    <div className="mandate">
+      <span className="small muted">Your staff:</span>
+      <div className="seg small-seg">
+        <button className={m.level === 'off' ? 'on' : ''} onClick={() => set({ level: 'off' })} title="Your staff do nothing with your week unless you ask">Off</button>
+        <button className={m.level === 'recommend' ? 'on' : ''} onClick={() => set({ level: 'recommend' })}>Recommend</button>
+        <button className={m.level === 'act' ? 'on' : ''} disabled={!!noAct} title={noAct ?? 'Each Monday, if the coming week is empty, your chief of staff books what they recommend'} onClick={() => set({ level: 'act' })}>Book my week</button>
+      </div>
+      {m.level === 'act' && (
+        <span className="small">
+          spending at most{' '}
+          {MANDATE_CAPS.map((c) => (
+            <button key={c} className={`link ${m.cap === c ? 'on-link' : ''}`} onClick={() => set({ cap: c })}>{c ? fundsLabel(state, c) : 'nothing'}</button>
+          )).reduce<React.ReactNode[]>((a, b, i) => (i ? [...a, ' · ', b] : [b]), [])}{' '}a week
+        </span>
+      )}
+      {m.level !== 'off' && (
+        <p className="small muted">
+          They recommend <button className="link" onClick={() => update(planWeek(state, rec.plan).state)}>{recName.toLowerCase()}</button>: {rec.why}. They never vote, sign, decree, hire or spend past the limit for you.
+        </p>
+      )}
+    </div>
   );
 }

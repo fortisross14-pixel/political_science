@@ -341,6 +341,15 @@ export interface GameState {
   chains: { day: number; eventId: string; /** An arc's next stage, picked when due: 'eventId#option'. */ from?: string }[];
   /** Story arcs, by id: where each stands, who is in it, how it ended. */
   arcs?: Record<string, ArcState>;
+  /** D01: what you did and where, and the places you used to govern. */
+  chronicle?: import('./chronicle').Chron[];
+  former?: import('./chronicle').Former[];
+  /** How the career ended, when it did: an election lost, or removal (no way back). */
+  lostBy?: 'election' | 'removal' | 'limit';
+  /** F02: what your staff may do with your week without asking. */
+  mandate?: import('./delegate').Mandate;
+  /** Comebacks made so far. */
+  comebacks?: number;
   /** Difficulty, chosen at the start (B01). Missing means Standard. */
   mode?: import('./modes').Mode;
   pending?: Pending;

@@ -71,6 +71,9 @@ try {
     await page.keyboard.press('3');
     await page.getByRole('button', { name: 'A week with the voters' }).click();
     await page.waitForSelector('.week-result');
+    // Standing orders for the staff: recommending works without a chief of staff.
+    await page.getByRole('button', { name: 'Recommend', exact: true }).click();
+    if (!(await page.getByText(/They recommend/).count())) fail(`${w}: no staff recommendation`);
     await page.screenshot({ path: `${OUT}/calendar-${w}.png` });
     await page.keyboard.press('1');
     await page.getByRole('button', { name: 'More ways to continue' }).click();

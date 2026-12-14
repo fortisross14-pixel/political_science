@@ -8,6 +8,7 @@ import { driversOf, finances, viewOf } from '../world/model';
 import { tierOf } from '../world/places';
 import type { AreaId } from '../world/types';
 import { formatDay } from './calendar';
+import { chronicle } from './chronicle';
 import { addRecord, message, placeOf, recognizeAll } from './core';
 import { prioritiesOf } from './insight';
 import type { GameState } from './types';
@@ -124,6 +125,7 @@ export function noteTaxChange(state: GameState, leverId: string, from: number, t
   if (!isTax) return;
   p.status = 'broken';
   addRecord(state, { all: PLEDGE.broken });
+  chronicle(state, 'promise', 'Broke a promise: no new taxes', 'bad');
   message(state, { title: 'A broken promise: no new taxes', line: `${l.name} went up. Read my lips, they are saying.`, kind: 'result' });
 }
 
@@ -133,6 +135,7 @@ export function judgePledges(state: GameState) {
     if (p.status) continue;
     p.status = pledgeOnTrack(state, p) ? 'kept' : 'broken';
     addRecord(state, { all: p.status === 'kept' ? PLEDGE.kept : PLEDGE.broken });
+    chronicle(state, 'promise', `${p.status === 'kept' ? 'Kept' : 'Broke'} a promise: ${p.title.toLowerCase()}`, p.status === 'kept' ? 'good' : 'bad');
     message(state, {
       title: p.status === 'kept' ? `Promise kept: ${p.title.toLowerCase()}` : `Promise broken: ${p.title.toLowerCase()}`,
       line: p.status === 'kept' ? 'Your campaign can say it did what it said it would.' : 'Your opponent will say it for you.',
@@ -143,6 +146,8 @@ export function judgePledges(state: GameState) {
 
 /** A new term or a new office: old promises go into the record and the slate is clean. */
 export function closePledges(state: GameState) {
+  // Leaving office before a campaign judged them: they are judged as they stand, and go on the record.
+  judgePledges(state);
   state.pledges = [];
 }
 

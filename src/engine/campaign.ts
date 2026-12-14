@@ -1,6 +1,7 @@
 // Campaigns: races, polls, opponents, the debate and election night, district by district.
 // Vote model after Political Chronicle; opponents pick moves by utility scoring.
 import { modeOf } from './modes';
+import { chronicle } from './chronicle';
 import { GROUP_IDS, GROUPS } from '../world/groups';
 import { clamp } from '../world/model';
 import { cap, memberTitle, placeDef, tierOf } from '../world/places';
@@ -620,6 +621,7 @@ function finishNight(state: GameState) {
   const rp = placeDef(race.placeId);
   state.career.history.push({ year, office, result: won ? 'won' : 'lost', share: totals[0]!, ev: race.ec ? ev[0] : undefined, title: office === 'mayor' ? `${rp.title}, ${rp.name}` : memberTitle(rp) });
   rememberRivals(state, race, won);
+  chronicle(state, 'race', `${won ? 'Won' : 'Lost'} the race for ${office === 'mayor' ? `${rp.title.toLowerCase()} of ${rp.name}` : memberTitle(rp).toLowerCase()}, ${(totals[0]! * 100).toFixed(1)}%`, won ? 'good' : 'bad');
   state.night = undefined;
   state.race = undefined;
   const pct = race.ec ? `${ev[0]} electoral votes (${(totals[0]! * 100).toFixed(1)}% of the vote)` : `${(totals[0]! * 100).toFixed(1)}%`;
@@ -643,6 +645,7 @@ function finishNight(state: GameState) {
       message(state, { title: 'Four more years!', line: `${cap(p.name)} re-elects you with ${pct}.`, kind: 'result' });
     } else {
       state.gameOver = `${cap(p.name)} voted you out with ${pct}.`;
+      state.lostBy = 'election';
       message(state, { title: 'Defeated', line: state.gameOver, kind: 'result' });
     }
   } else if (won) {
@@ -651,6 +654,7 @@ function finishNight(state: GameState) {
     message(state, { title: 'Re-elected!', line: `${districtName(state, state.player.districtId)} sends you back with ${pct}.`, kind: 'result' });
   } else {
     state.gameOver = `You lost your seat in ${districtName(state, state.player.districtId)} with ${pct}.`;
+    state.lostBy = 'election';
     message(state, { title: 'Defeated', line: state.gameOver, kind: 'result' });
   }
   finish(state);

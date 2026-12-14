@@ -4,6 +4,7 @@
 import { ARCS, arcDef } from '../data/arcs';
 import { eventDef } from '../data/events';
 import { ymd } from './calendar';
+import { chronicle } from './chronicle';
 import type { GameState } from './types';
 
 /** No two arcs at once, and the same arc not again within this many days. */
@@ -53,6 +54,7 @@ export function afterArcChoice(state: GameState, eventId: string, option: number
   if (fx.arcEnd || !fx.next) {
     a.ended = state.day;
     a.outcome = fx.arcEnd ?? 'over';
+    chronicle(state, 'story', `${arcDef(ev.arc)?.name ?? 'A story'}: ${a.outcome}`);
     return `${arcDef(ev.arc)?.name ?? 'The story'}: ${a.outcome}`;
   }
   return undefined;

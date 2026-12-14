@@ -143,3 +143,28 @@ content changed the dice. They now use more careers:
 
 Not yet: arcs are mayor/governor/president only; a legislator gets none. Promises are not yet part of
 the career record (R4, D01).
+
+### R4 · 1.0 "A career that remembers" — done except D02
+
+| ID | Built | Proof |
+|---|---|---|
+| D01 | **Career record** (`src/engine/chronicle.ts`): offices taken, races won and lost, policies you passed, works you opened, promises kept and broken, how each story arc ended, censures and removals, and, when you leave a place, up to three lawmakers who stood with you and three who fought you. When you move up, a message "Your record follows you" names what you built, your promises (kept and broken), your enemies and your allies there. Every place you used to govern is snapshotted when you leave; each quarter the inbox gets "News from …": what still stands, and how the numbers you moved are holding under your successor (they drift back about 20% a year toward where the place started). Promises still open when you leave are judged then, where they were made. Memory, not a bonus: approval in the new office starts from the new place | `chronicle.test.ts` (5 tests: a mayor who built, made an enemy and made a promise sees all three after becoming governor; the record survives save and load; the quarterly note arrives without stopping the clock; no head start in approval) |
+| F04 | **Timeline** on the Legacy tab: the career year by year (policy changes behind a checkbox) and the places you used to govern, then and now. **Comeback** (`src/engine/comeback.ts`): after losing an election, the career-over screen offers a next chapter: two years out of office, then a seat on your home town's council, or in your state's legislature if you have held office above the local level. Skills, integrity, record, chronicle, contacts, rivals' memories and 40% of the war chest carry over. Removal, recall and term limits end the career | `chronicle.test.ts`: a comeback starts on 1 January two years later, carries skills, record and memory, and plays; removal offers none |
+| D06 | **First-month missions** (`src/data/missions.ts`): three decisions on days 5, 14 and 24 that only that office faces. Council member: a resident's casework, committee assignments, a district fund. Mayor: the capital plan, a service failure, department budgets. Governor: grant formulas for cities and towns, a flood warning, the first state budget. President: the first hundred days, an ally asking for help, a market fall | `missions.test.ts` (5 tests: each office sees its three in its first 30 days; none shared; every number they move exists at that level) |
+| F02 | **Standing orders for staff** on the Calendar: Off, Recommend, or Book my week. Recommend says what your staff would do with the week and why (rest when worn out, campaign in a race, colleagues when lawmakers are angry or cool, else the voters), with a link to do it. Book my week needs a chief of staff: each Monday, if the coming week is empty, they book it, within a weekly spending limit you choose (nothing, or two amounts), and say so in the inbox. They only make bookings you could make on the Calendar; they never vote, sign, decree, hire or go to war | `delegate.test.ts` (3 more: books on Monday with a chief; nothing without one or when only recommending; a campaign week that costs money is refused at a limit of nothing and stays within a higher one) |
+
+**Moved: D02** (bills of up to four clauses, amendments, whip counts). It changes how every vote is
+counted, so it needs its own release and its own balance pass; one-dial bills are unchanged. Planned as
+the first item of the next release.
+
+**Balance after R4.** The first-month decisions change each career's early weeks, so several
+fixed-seed balance tests moved. Measured on larger samples:
+
+- A mayor who never campaigns, in the two easiest towns, 16 careers: re-elected in 8 (11 without the
+  first-month decisions). No one decision causes it (each alone gives about 10 of 16). About two standard
+  errors; the test now asks for at least 40% re-elected and says why. **Open** for R5's human calibration.
+- An incumbent at 60% approval, 16 careers per place: Maple Hollow 0.52+, New York above 0.50, Port
+  Sterling 0.51. The hard city is now held to the same "ahead, narrowly" bar as a whole state.
+- Exploit check: daily fundraisers earn at most 1.35× fundraisers every three days (per day they earn
+  the same; the steady bot loses days to rest). The difficulty test now measures one day's recovery
+  from the same tired start instead of a 4-month run.
