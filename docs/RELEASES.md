@@ -196,3 +196,20 @@ have starting numbers that look right next to their neighbors, but nobody has pl
   rather than from scratch. A big-city council career still runs about 40% slower than in 1.0, because
   the council's AI now weighs every designed measure. That's about 2 ms per game day, so players won't
   notice; the slowest balance test gets a longer time limit.
+
+### 1.2 "Pocket" — phones, and who approves of you by kind of resident
+
+- **Phones** (about 390 × 844 and up to 760 px wide): tabs move to a bar along the bottom, and the
+  figures become a row you swipe. Panels stack in one column, and dialogs fill the screen. The area
+  window shows one pane at a time: the list, then the measure, with "Back to the list". Laptop
+  layouts are unchanged. The browser check (`npm run e2e`) now also runs at 390 × 844 and fails if a
+  page scrolls sideways.
+- **Who approves of you** (People tab): pick everyone or one district, then split by beliefs,
+  schooling, household or income, and optionally by a second one or by district. Each square shows
+  how many people and what share approve of you. "Worth winning over" lists the biggest groups
+  between 35% and 55% approval.
+  - A slice's approval comes from the six groups it's made of, plus how its beliefs sit with your
+    record: your party at first, your record as it builds.
+  - Within a district, the slices average back to the district's own number.
+  - Source: `src/engine/segments.ts`, `cellsOf` in `src/world/people.ts`.
+  - Test: `impact.test.ts`.

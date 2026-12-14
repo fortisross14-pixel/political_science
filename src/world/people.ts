@@ -49,14 +49,11 @@ export interface People {
   mix: Record<string, Record<GroupId, number>>;
 }
 
-/** The people of one district as they are now. */
-export function peopleOf(place: PlaceDef, city: City, districtId: string): People {
+/** How each group in a district splits across every breakdown, with this district's drift. */
+function groupRows(place: PlaceDef, city: City, districtId: string): Record<GroupId, Record<DimId, number[]>> {
   const d = place.districts.find((x) => x.id === districtId)!;
-  const sh = districtShares(place, city, districtId);
   const drift = city.drift?.[districtId] ?? { belief: 0, edu: 0 };
-  const share = { belief: [0, 0, 0], edu: [0, 0, 0, 0], family: [0, 0, 0, 0], income: [0, 0, 0] } as Record<DimId, number[]>;
-  const mixRaw: Record<string, Record<GroupId, number>> = {};
-  for (const s of SEGMENTS) mixRaw[s.id] = Object.fromEntries(GROUP_IDS.map((g) => [g, 0])) as Record<GroupId, number>;
+  const out = {} as Record<GroupId, Record<DimId, number[]>>;
   for (const g of GROUP_IDS) {
     const rows: Record<DimId, number[]> = { belief: beliefOf(g, d.tilt ?? 0, drift.belief), ...SPLIT[g] };
     // More schooling as the district drifts that way: a share moves from the first column to the last two.
@@ -68,9 +65,27 @@ export function peopleOf(place: PlaceDef, city: City, districtId: string): Peopl
       e[3] = e[3]! + move / 2;
       rows.edu = e;
     }
+    out[g] = rows;
+  }
+  return out;
+}
+
+const districtPop = (place: PlaceDef, city: City, districtId: string) => {
+  const W = place.districts.reduce((a, x) => a + x.weight, 0);
+  return Math.round((city.pop * place.districts.find((x) => x.id === districtId)!.weight) / W);
+};
+
+/** The people of one district as they are now. */
+export function peopleOf(place: PlaceDef, city: City, districtId: string): People {
+  const sh = districtShares(place, city, districtId);
+  const gr = groupRows(place, city, districtId);
+  const share = { belief: [0, 0, 0], edu: [0, 0, 0, 0], family: [0, 0, 0, 0], income: [0, 0, 0] } as Record<DimId, number[]>;
+  const mixRaw: Record<string, Record<GroupId, number>> = {};
+  for (const s of SEGMENTS) mixRaw[s.id] = Object.fromEntries(GROUP_IDS.map((g) => [g, 0])) as Record<GroupId, number>;
+  for (const g of GROUP_IDS) {
     for (const dim of DIMS) {
       dim.segs.forEach((s, k) => {
-        const v = sh[g] * rows[dim.id][k]!;
+        const v = sh[g] * gr[g][dim.id][k]!;
         share[dim.id][k]! += v;
         mixRaw[s.id]![g] += v;
       });
@@ -81,8 +96,53 @@ export function peopleOf(place: PlaceDef, city: City, districtId: string): Peopl
     const tot = GROUP_IDS.reduce((a, g) => a + mixRaw[s.id]![g], 0) || 1;
     mix[s.id] = Object.fromEntries(GROUP_IDS.map((g) => [g, mixRaw[s.id]![g] / tot])) as Record<GroupId, number>;
   }
-  const W = place.districts.reduce((a, x) => a + x.weight, 0);
-  return { pop: Math.round((city.pop * d.weight) / W), share, mix };
+  return { pop: districtPop(place, city, districtId), share, mix };
+}
+
+/** One kind of resident in a cross-tab: which segment of each breakdown asked for, how many, and who they are. */
+export interface Cell {
+  /** Segment index in each breakdown asked for, in order. */
+  at: number[];
+  /** Share of the district. */
+  share: number;
+  pop: number;
+  /** Groups they are made of (sums to 1). */
+  mix: Record<GroupId, number>;
+  /** Share of them that are conservative, in between, liberal. */
+  belief: number[];
+}
+
+/**
+ * A district split by one or two breakdowns at once (any of the 144 kinds of resident, added up).
+ * Within a group, the breakdowns are independent; across groups, they are not, which is what makes
+ * "liberal and high income" differ from district to district.
+ */
+export function cellsOf(place: PlaceDef, city: City, districtId: string, dims: DimId[]): Cell[] {
+  const sh = districtShares(place, city, districtId);
+  const gr = groupRows(place, city, districtId);
+  const pop = districtPop(place, city, districtId);
+  const sizes = dims.map((d) => DIMS.find((x) => x.id === d)!.segs.length);
+  const combos: number[][] = [[]];
+  for (const n of sizes) combos.splice(0, combos.length, ...combos.flatMap((c) => Array.from({ length: n }, (_, k) => [...c, k])));
+  return combos.map((at) => {
+    const mixRaw = {} as Record<GroupId, number>;
+    const bel = [0, 0, 0];
+    let share = 0;
+    for (const g of GROUP_IDS) {
+      const w = at.reduce((a, k, i) => a * gr[g][dims[i]!][k]!, sh[g]);
+      mixRaw[g] = w;
+      share += w;
+      // Belief within the cell: fixed if belief is one of the breakdowns, else the group's own split.
+      const bi = dims.indexOf('belief');
+      gr[g].belief.forEach((b, k) => (bel[k]! += bi >= 0 ? (k === at[bi] ? w : 0) : w * b));
+    }
+    const tot = share || 1;
+    return {
+      at, share, pop: Math.round(pop * share),
+      mix: Object.fromEntries(GROUP_IDS.map((g) => [g, mixRaw[g] / tot])) as Record<GroupId, number>,
+      belief: bel.map((b) => b / tot),
+    };
+  });
 }
 
 /** Where each belief stands, for reading a change's lean. */

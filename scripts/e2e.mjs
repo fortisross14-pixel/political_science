@@ -1,7 +1,7 @@
 // Browser smoke test (Q04/Q05/T09): builds nothing; run `npm run build` first, or use `npm run e2e`.
 // Starts a career with the keyboard, runs the clock, checks dialogs keep focus, checks the page
 // behind a dialog cannot be reached, reloads to check the save, and takes screenshots at the
-// two supported laptop sizes. Fails on any console error.
+// two supported laptop sizes and a phone. Fails on any console error.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -29,7 +29,7 @@ let browser;
 try {
   await waitForServer();
   browser = await chromium.launch();
-  for (const [w, h] of [[1280, 720], [1440, 900]]) {
+  for (const [w, h] of [[1280, 720], [1440, 900], [390, 844]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h } });
     const page = await ctx.newPage();
     page.on('console', (m) => m.type() === 'error' && errors.push(`${w}: ${m.text()}`));

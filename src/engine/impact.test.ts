@@ -115,3 +115,25 @@ describe('deals name the bills', () => {
     expect(t.youBack).not.toContain('next proposal');
   });
 });
+
+describe('who approves of you, sliced', () => {
+  it('adds up to everyone, and averages back to the district', async () => {
+    const { slices } = await import('./segments');
+    const { cellsOf } = await import('../world/people');
+    const { districtApproval } = await import('./core');
+    const s = mayor();
+    s.politics.approval.workers = 30;
+    s.politics.approval.affluent = 80;
+    const d = city.districts[1]!.id;
+    const p = peopleOf(city, s.city, d);
+    const cells = cellsOf(city, s.city, d, ['income', 'belief']);
+    expect(cells.length).toBe(9);
+    expect(cells.reduce((a, c) => a + c.share, 0)).toBeCloseTo(1, 5);
+    const rows = slices(s, ['income'], d);
+    const avg = rows.reduce((a, r) => a + r.share * r.approval, 0);
+    expect(Math.abs(avg - districtApproval(s, d))).toBeLessThan(1);
+    // Low income is mostly workers, who like you less than the affluent who make up high income.
+    expect(rows[0]!.approval).toBeLessThan(rows[2]!.approval);
+    expect(Math.abs(rows.reduce((a, r) => a + r.pop, 0) - p.pop)).toBeLessThanOrEqual(3);
+  });
+});

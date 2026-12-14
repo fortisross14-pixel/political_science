@@ -11,6 +11,7 @@ import { askLabel } from '../../world/politics';
 import type { GroupId, IndicatorId } from '../../world/types';
 import { Bar, pct, signed, Sparkline } from '../bits';
 import { postal, tilePos } from './Campaign';
+import { Slices } from './Slices';
 
 export function PeopleView({ state }: { state: GameState }) {
   const place = placeOf(state);
@@ -82,6 +83,8 @@ export function PeopleView({ state }: { state: GameState }) {
           </div>
         )}
       </section>
+
+      <Slices state={state} sel={sel} onPick={setSel} />
 
       <section className="panel">
         <div className="eyebrow">

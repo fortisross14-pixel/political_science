@@ -129,7 +129,7 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
           <button className="btn ghost" onClick={onClose} title="Close (Esc)">Close</button>
         </header>
 
-        <div className={`area-body${planFor ? ' planning' : ''}`}>
+        <div className={`area-body${planFor ? ' planning' : ''}${planFor || valid ? ' has-detail' : ''}${curSub ? ' has-sub' : ''}`}>
           <aside className="area-insight">
             <div className="eyebrow">{a.name}</div>
             <div className="area-score">
@@ -289,6 +289,7 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
           </section>
 
           <aside className="area-detail">
+            {(planFor || valid) && <button className="link phone-only area-back-btn" onClick={() => { setPlanFor(undefined); setSel(undefined); }}>‹ Back to the list</button>}
             {planFor && leverDef(planFor).design ? <Designer key={planFor} state={state} update={update} base={leverDef(planFor)} detail={(id) => <Detail key={id} state={state} update={update} lever={leverDef(id)} to={1} done={() => setPlanFor(undefined)} />} />
               : planFor ? <Planner key={planFor} state={state} update={update} base={leverDef(planFor)} done={() => setPlanFor(undefined)} />
               : valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} />
