@@ -6,6 +6,8 @@ import { useMemo, useState } from 'react';
 import { formatDay } from '../../engine/calendar';
 import { placeOf } from '../../engine/core';
 import { forecastChange, sumForecasts, type Forecast } from '../../engine/impact';
+import { costRange, proposalRange, sumRanges } from '../../engine/budgetRisk';
+import { Backers, CostBox } from '../Verdict';
 import { targetLabel, targetView } from '../../engine/segments';
 import {
   billSchedule, billStage, BILL_MAX, draftDays, draftError, dropBill, editBill, newBill, pitchBill, pitchError, PITCH_ENERGY,
@@ -141,6 +143,14 @@ function BillEditor({ state, update, bill, openArea, onDrop }: { state: GameStat
 
       <TargetBuilder state={state} onAdd={(t) => setTargets([...bill.targets, t])} />
 
+      {bill.clauses.length > 0 && (
+        <>
+          <h3>What the whole bill costs</h3>
+          <CostBox r={sumRanges(bill.clauses.map((k) => costRange(state, k.leverId, k.to)))} />
+          <h3>Who it moves</h3>
+          <Backers state={state} forecasts={each} />
+        </>
+      )}
       {bill.clauses.length > 0 && <DistrictArrows state={state} f={all} title="The whole bill, by district" />}
 
       {council && loud && (
@@ -319,6 +329,7 @@ function BillTracker({ state, update, p }: { state: GameState; update: Update; p
       </div>
       {p.result && <p className={p.status === 'passed' ? 'good-text' : 'bad-text'}><b>{p.status === 'passed' ? 'Passed' : 'Failed'} {p.result.yes}–{p.result.no}</b>{p.effective && !p.done ? `, in force ${formatDay(p.effective, false)}` : ''}</p>}
       <Matrix state={state} pieces={pieces} each={each} all={all} targets={p.targets ?? []} />
+      {pieces.length > 0 && stage !== 'failed' && stage !== 'law' && <CostBox r={proposalRange(state, p)} revised={p.costX} />}
       {stage !== 'law' && stage !== 'failed' && pieces.length > 0 && <DistrictArrows state={state} f={all} title="The whole bill, by district" />}
       {(stage === 'study' || stage === 'agenda') && (
         <>

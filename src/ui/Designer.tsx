@@ -59,29 +59,36 @@ export function Designer({ state, base, detail }: { state: GameState; update: Up
   const empty = base.design!.dims.some((d, i) => d.kind === 'multi' && !(v[i] as number[]).length);
 
   return (
-    <div className="planner designer">
-      <div className="eyebrow">Design · {base.name}</div>
-      <p className="muted small">{base.line} {base.hint ?? ''}</p>
-      <div className="design-from small"><span className="muted">In force now:</span> <b>{designSummary(base, now, place)}</b></div>
-
-      <div className="plan-seg" role="group" aria-label="In force or not">
-        <button className={`opt mini ${!on ? 'cur' : ''}`} onClick={() => { play('click'); setOn(false); }}>{now === OFF ? 'Leave it out' : 'End it'}</button>
-        <button className={`opt mini ${on ? 'cur' : ''}`} onClick={() => { play('click'); setOn(true); }}>{now === OFF ? 'Bring it in' : 'Keep it, changed'}</button>
-      </div>
-
-      {on && base.design!.dims.map((d, i) => (
-        <div key={d.id} className="design-dim">
-          <h3>{d.name} {d.line && <span className="muted small">{d.line}</span>}</h3>
-          <DimControl state={state} dim={d} value={v[i]!} was={now === OFF ? undefined : decodeDesign(base, now)[i]} onChange={(x) => { play('click'); set(i, x); }} />
+    <div className="planner designer mw-grid">
+      <div className="mw-controls">
+        <div className="design-status">
+          <div className="design-from"><span className="muted small">In force now</span><b>{designSummary(base, now, place)}</b></div>
+          <div className="seg-toggle" role="group" aria-label="In force or not">
+            <button className={!on ? 'on' : ''} aria-pressed={!on} onClick={() => { play('click'); setOn(false); }}>{now === OFF ? 'Leave it out' : 'End it'}</button>
+            <button className={on ? 'on' : ''} aria-pressed={on} onClick={() => { play('click'); setOn(true); }}>{now === OFF ? 'Bring it in' : 'Keep it, changed'}</button>
+          </div>
         </div>
-      ))}
 
-      {!id && <div className="design-change">
-        <span className="muted small">From</span> <b>{designSummary(base, now, place)}</b>
-        <span className="muted small"> to </span> <b>{designSummary(base, to, place)}</b>
-      </div>}
-      {empty && <p className="small bad-text">Choose at least one in every list, or end it instead.</p>}
-      {id && !empty ? detail(id) : !empty && <p className="muted small plan-empty">Change something to see what it would cost, what it would do and who would back it.</p>}
+        {on && base.design!.dims.map((d, i) => (
+          <section key={d.id} className="design-dim">
+            <header>
+              <span className="dim-n">{i + 1}</span>
+              <h3>{d.name}</h3>
+              {d.line && <span className="muted small">{d.line}</span>}
+            </header>
+            <DimControl state={state} dim={d} value={v[i]!} was={now === OFF ? undefined : decodeDesign(base, now)[i]} onChange={(x) => { play('click'); set(i, x); }} />
+          </section>
+        ))}
+
+        <div className="design-change">
+          <span className="muted small">Your proposal</span>
+          <b>{designSummary(base, to, place)}</b>
+        </div>
+        {empty && <p className="small bad-text">Choose at least one in every list, or end it instead.</p>}
+      </div>
+      <div className="mw-verdict">
+        {id && !empty ? detail(id) : !empty && <p className="muted plan-empty">Change something to see what it would cost, who it would please and anger, and how the vote would go.</p>}
+      </div>
     </div>
   );
 }
@@ -96,15 +103,16 @@ function DimControl({ state, dim, value, was, onChange }: { state: GameState; di
         <input type="range" min={dim.min} max={dim.max} step={dim.step} value={x} aria-label={dim.name} onChange={(e) => onChange(fix(Number(e.target.value)))} />
         <input type="number" className="design-num" min={dim.min} max={dim.max} step={dim.step} value={x} aria-label={`${dim.name}, exact`}
           onChange={(e) => e.target.value !== '' && onChange(fix(Number(e.target.value)))} />
-        <span className="small">{levelText(dim, x)}{was !== undefined && was !== x && <span className="muted"> (now {levelText(dim, was as number)})</span>}</span>
+        <span className="level-val"><b>{levelText(dim, x)}</b>{was !== undefined && was !== x && <span className="muted small">now {levelText(dim, was as number)}</span>}</span>
+        <span className="level-ends muted small"><span>{levelText(dim, dim.min!)}</span><span>{levelText(dim, dim.max!)}</span></span>
       </div>
     );
   }
   if (dim.kind === 'pick') {
     return (
-      <div className="plan-opts">
+      <div className="plan-opts pick-grid" role="radiogroup" aria-label={dim.name}>
         {dim.items!.map((it, k) => (
-          <button key={it.label} className={`choice ${value === k ? 'on' : ''}`} onClick={() => onChange(k)}>
+          <button key={it.label} role="radio" aria-checked={value === k} className={`choice ${value === k ? 'on' : ''}`} onClick={() => onChange(k)}>
             <strong>{it.label}{was === k && <span className="tag">now</span>}</strong>
             {it.note && <span className="muted small">{it.note}</span>}
           </button>
@@ -117,9 +125,10 @@ function DimControl({ state, dim, value, was, onChange }: { state: GameState; di
     return (
       <div className="design-multi">
         {dim.items!.map((it, k) => (
-          <label key={it.label} className={`design-check ${ids.includes(k) ? 'on' : ''}`} title={it.note}>
+          <label key={it.label} className={`design-check ${ids.includes(k) ? 'on' : ''}`}>
             <input type="checkbox" checked={ids.includes(k)} onChange={() => onChange(ids.includes(k) ? ids.filter((x) => x !== k) : [...ids, k].sort((a, b) => a - b))} />
-            {it.label}
+            <span className="dc-box" aria-hidden="true" />
+            <span className="dc-text"><strong>{it.label}{was !== undefined && (was as number[]).includes(k) && <span className="tag">now</span>}</strong>{it.note && <span className="muted small">{it.note}</span>}</span>
           </label>
         ))}
       </div>

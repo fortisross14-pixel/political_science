@@ -1,5 +1,6 @@
 // Campaigns: races, polls, opponents, the debate and election night, district by district.
 // Vote model after Political Chronicle; opponents pick moves by utility scoring.
+import { earnUnlocks } from './unlocks';
 import { modeOf } from './modes';
 import { chronicle } from './chronicle';
 import { GROUP_IDS, GROUPS } from '../world/groups';
@@ -632,6 +633,10 @@ function finishNight(state: GameState) {
       state.career.elect = race.placeId;
       if (race.placeId === state.placeId) recognizeAll(state, 10);
       message(state, { title: `You won! ${where.title}-elect of ${where.name}`, line: `You won with ${pct}.`, kind: 'result' });
+      if (office === 'mayor') {
+        const opened = earnUnlocks(state, race.placeId);
+        if (opened) message(state, { title: 'New starts unlocked', line: opened.line, kind: 'info' });
+      }
     } else {
       gain(state, { pc: -10 });
       const back = moneyScale(placeOf(state)) !== moneyScale(where) ? ` The campaign committee closes its books; your war chest is back to ${dollars(state.stats.funds * moneyScale(placeOf(state)))} for the job you hold.` : '';

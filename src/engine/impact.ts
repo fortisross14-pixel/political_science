@@ -13,7 +13,7 @@ import type { Rng } from './rng';
 import type { GameState, Impact } from './types';
 
 /** Approval points for one arrow, and for two. Below the first, no arrow. */
-export const ARROWS = { one: 0.3, two: 1.5 };
+export const ARROWS = { one: 0.1, two: 0.5 };
 /** Below this, an effect nobody forecast is "unexpected"; above it, it would have been seen coming. */
 export const UNEXPECTED = 0.5;
 

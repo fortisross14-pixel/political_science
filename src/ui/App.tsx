@@ -1,3 +1,4 @@
+import { addUnlocks } from './unlocks';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { weekday } from '../engine/calendar';
 import { continueSim, stepDay, type RunOpts } from '../engine/sim';
@@ -59,6 +60,7 @@ export function App() {
     const s = next.rev === rev ? next : { ...next, rev };
     stateRef.current = s;
     setState(s);
+    if (s.unlocked?.length) addUnlocks(s.unlocked);
     if (save) persist(s);
     else dirtyRef.current = true;
     return s;

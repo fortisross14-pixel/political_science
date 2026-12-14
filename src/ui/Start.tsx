@@ -8,6 +8,8 @@ import { startSettings } from '../world/model';
 import { isNation, isState, nationPlace, PLACES, statePlace, STATES } from '../world/places';
 import type { PlaceDef } from '../world/types';
 import { Character } from './Character';
+import { startLock, stateOpen, STARTER_STATES } from '../engine/unlocks';
+import { addUnlocks, loadUnlocks } from './unlocks';
 
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 const people = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} million` : n.toLocaleString());
@@ -26,15 +28,21 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
   const big = isState(place);
   const nation = isNation(place);
   const [districtId, setDistrictId] = useState(place.districts[0]!.id);
+  const [unlocks, setUnlocks] = useState(loadUnlocks);
+  const lockOf = (p: PlaceDef, st: Seat) => startLock(unlocks, p, st);
+  const seatLock = lockOf(place, seat);
+  const anyOpen = (p: PlaceDef) => !lockOf(p, 'council') || !lockOf(p, 'mayor');
   const settings = startSettings(place);
   const top = GROUP_IDS.slice().sort((a, b) => place.shares[b] - place.shares[a]).slice(0, 3);
   const pickPlace = (p: PlaceDef) => {
     setPlaceId(p.id);
     setDistrictId(p.districts[0]!.id);
+    if (lockOf(p, seat) && !lockOf(p, seat === 'mayor' ? 'council' : 'mayor')) setSeat(seat === 'mayor' ? 'council' : 'mayor');
   };
   const pickState = (id: string) => {
     setStateId(id);
-    pickPlace(id === 'US' ? usa : PLACES.find((p) => p.state === id)!);
+    const towns = id === 'US' ? [usa] : [...PLACES.filter((p) => p.state === id), statePlace(id)];
+    pickPlace(towns.find(anyOpen) ?? towns[0]!);
   };
   const today = (ids: string[]) => ids.map((id) => `${leverDef(id).name.toLowerCase()} ${leverDef(id).options[settings[id]!]!.label.toLowerCase()}`).join(', ');
   const legSeat = nation ? 'U.S. Senator' : big ? 'State senator' : 'Council member';
@@ -57,7 +65,7 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
       <header className="start-head">
         <div className="eyebrow">{onBack && <><button className="link" onClick={onBack}>Home</button> · </>}New career · January 2027</div>
         <h1>Political Science</h1>
-        <p>Start in a town, a state, or the White House. Own the dials. Keep the people and the lawmakers with you, and climb.</p>
+        <p>Start on a small town’s council. Own the dials, keep the people and the lawmakers with you, and climb: every top job you win opens a new place to start.</p>
       </header>
 
       <div className="start-cols">
@@ -65,35 +73,39 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
           <h2>1 · Where</h2>
           <div className="state-row">
             {STATES.map((s) => (
-              <button key={s.id} className={`state-btn ${stateId === s.id ? 'on' : ''}`} onClick={() => pickState(s.id)}>
-                <strong>{s.name}</strong>
+              <button key={s.id} className={`state-btn ${stateId === s.id ? 'on' : ''} ${stateOpen(unlocks, s.id) ? '' : 'locked'}`} disabled={!stateOpen(unlocks, s.id)}
+                title={stateOpen(unlocks, s.id) ? undefined : 'Win the top job of any town to open every state'} onClick={() => pickState(s.id)}>
+                <strong>{stateOpen(unlocks, s.id) ? '' : '🔒 '}{s.name}</strong>
                 <small>{s.region}</small>
               </button>
             ))}
-            <button className={`state-btn ${national ? 'on' : ''}`} onClick={() => pickState('US')}>
-              <strong>The nation</strong>
+            <button className={`state-btn ${national ? 'on' : ''} ${stateOpen(unlocks, 'US') ? '' : 'locked'}`} disabled={!stateOpen(unlocks, 'US')}
+              title={stateOpen(unlocks, 'US') ? undefined : 'Win the presidency to start here'} onClick={() => pickState('US')}>
+              <strong>{stateOpen(unlocks, 'US') ? '' : '🔒 '}The nation</strong>
               <small>Washington, D.C.</small>
             </button>
           </div>
           <div className="place-list">
             {!national && PLACES.filter((p) => p.state === stateId).map((p) => (
-              <button key={p.id} className={`place-card ${placeId === p.id ? 'on' : ''}`} onClick={() => pickPlace(p)}>
+              <button key={p.id} className={`place-card ${placeId === p.id ? 'on' : ''} ${anyOpen(p) ? '' : 'locked'}`} disabled={!anyOpen(p)} onClick={() => pickPlace(p)}>
                 <div className="place-top">
                   <strong>{p.name}</strong>
                   <span className="stars" title={`Difficulty ${p.difficulty} of 3`}>{stars(p.difficulty)}</span>
                 </div>
                 <small>{p.archetype} · {people(p.pop)} people</small>
+                {!anyOpen(p) && <small className="lock-note">🔒 {lockOf(p, 'council')}</small>}
               </button>
             ))}
-            <button className={`place-card whole ${big ? 'on' : ''}`} onClick={() => pickPlace(whole)}>
+            <button className={`place-card whole ${big ? 'on' : ''} ${anyOpen(whole) ? '' : 'locked'}`} disabled={!anyOpen(whole)} onClick={() => pickPlace(whole)}>
               <div className="place-top">
                 <strong>{national ? 'The United States' : `The whole state of ${whole.name}`}</strong>
                 <span className="stars" title={`Difficulty ${whole.difficulty} of 3`}>{stars(whole.difficulty)}</span>
               </div>
               <small>{whole.archetype} · {people(whole.pop)} people · {national ? 'Congress' : 'a legislature'} of {seatsOf(whole)}</small>
+              {!anyOpen(whole) && <small className="lock-note">🔒 {lockOf(whole, 'council')}</small>}
             </button>
           </div>
-          <p className="muted small">Every start is the same career ladder: council member → mayor → governor → president.</p>
+          <p className="muted small">Every career climbs the same ladder: council member → mayor → governor → president. You begin on the council of a small town in {STARTER_STATES.map((id) => STATES.find((x) => x.id === id)!.name).join(', ').replace(/, ([^,]*)$/, ' or $1')}; win a race for the top job and you can start there, and in every legislature of that level, next time.</p>
         </section>
 
         <section className="panel">
@@ -140,19 +152,24 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
           <div className="field">
             <span>Start as</span>
             <div className="choice-row">
-              <button className={`choice ${seat === 'council' ? 'on' : ''}`} onClick={() => setSeat('council')}>
-                <strong>{legSeat}</strong>
-                <small>{legLine}</small>
+              <button className={`choice ${seat === 'council' ? 'on' : ''} ${lockOf(place, 'council') ? 'locked' : ''}`} disabled={!!lockOf(place, 'council')} onClick={() => setSeat('council')}>
+                <strong>{lockOf(place, 'council') ? '🔒 ' : ''}{legSeat}</strong>
+                <small>{lockOf(place, 'council') ?? legLine}</small>
               </button>
-              <button className={`choice ${seat === 'mayor' ? 'on' : ''}`} onClick={() => setSeat('mayor')}>
-                <strong>{place.title}</strong>
-                <small>{execLine}</small>
+              <button className={`choice ${seat === 'mayor' ? 'on' : ''} ${lockOf(place, 'mayor') ? 'locked' : ''}`} disabled={!!lockOf(place, 'mayor')} onClick={() => setSeat('mayor')}>
+                <strong>{lockOf(place, 'mayor') ? '🔒 ' : ''}{place.title}</strong>
+                <small>{lockOf(place, 'mayor') ?? execLine}</small>
               </button>
             </div>
           </div>
-          <button className="btn primary big" onClick={() => setStep('who')}>
+          <button className="btn primary big" disabled={!!seatLock} title={seatLock} onClick={() => setStep('who')}>
             Next: who you are
           </button>
+          {!unlocks.includes('*') && (
+            <p className="muted small sandbox">
+              Just exploring? <button className="link" onClick={() => setUnlocks(addUnlocks(['*']))}>Open every start</button> (a sandbox: nothing is earned).
+            </p>
+          )}
         </section>
       </div>
     </div>

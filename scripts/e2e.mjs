@@ -41,7 +41,13 @@ try {
     await page.getByRole('button', { name: 'New career' }).first().click();
     // The narrow screen plays a council member, the wide one the executive (who can make promises).
     const exec = w >= 1440;
-    if (exec) await page.locator('.choice-row .choice').nth(1).click();
+    // A new player starts on a small town's council: the top job is locked until it is won.
+    if (!(await page.locator('.choice-row .choice').nth(1).isDisabled())) fail(`${w}: the mayor's start is open to a new player`);
+    if (!(await page.locator('.state-btn.locked').count())) fail(`${w}: no state is locked for a new player`);
+    if (exec) {
+      await page.getByRole('button', { name: 'Open every start' }).click();
+      await page.locator('.choice-row .choice').nth(1).click();
+    }
     await page.getByRole('button', { name: /Next: who you are/ }).click();
     await page.getByPlaceholder('Your name').fill('Smoke Test');
     // Difficulty is chosen here and its numbers are shown.
@@ -80,6 +86,14 @@ try {
       await page.locator('.system-card', { hasText: 'Trust in the police' }).getByRole('button', { name: 'See details' }).click();
       await page.locator('.lever', { hasText: 'Body cameras' }).first().getByRole('button', { name: 'Design it' }).click();
       if (!(await page.getByText('who wears one', { exact: false }).count())) fail(`${w}: the designer has no choices`);
+      if (!(await page.locator('.measure-win').count())) fail(`${w}: the designer did not open in its own window`);
+      if (!(await page.locator('.cost-box').count())) fail(`${w}: no cost estimate on a proposal`);
+      if (!(await page.locator('.backers').count())) fail(`${w}: no "who it moves" on a proposal`);
+      {
+        const over = await page.locator('.measure-win').evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (over > 1) fail(`${w}: the measure window scrolls sideways by ${over}px`);
+      }
+      await page.screenshot({ path: `${OUT}/measure-${w}.png` });
       if (!(await page.locator('.da-row').count())) fail(`${w}: no district arrows on a proposal`);
       await page.locator('.da-row').first().click();
       if (!(await page.getByText('Conservative').count())) fail(`${w}: district Info does not show its people`);

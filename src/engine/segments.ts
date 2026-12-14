@@ -141,3 +141,69 @@ export function targetView(state: GameState, t: Target, forecasts: Forecast[]): 
   }
   return { pop, share: total ? pop / total : 0, approval: pop ? appr / pop : 0, effect: pop ? eff / pop : 0 };
 }
+
+// ---------- who backs it: the kinds of resident most for and most against ----------
+
+export interface Backer {
+  /** Segment ids, one per breakdown asked for. */
+  ids: string[];
+  /** "Liberal · Low income · Families with children". */
+  names: string[];
+  pop: number;
+  /** Share of everyone in the place. */
+  share: number;
+  /** Likely change in their approval of you, in points (before the dice). */
+  effect: number;
+}
+
+/** The breakdowns a "who backs it" list is built from: belief, money and household tell most of the story. */
+export const BACKER_DIMS: DimId[] = ['belief', 'income', 'family'];
+
+/**
+ * Every kind of resident (by belief, income and household, across all districts), with what a set
+ * of changes would likely do to them. Too-small groups (under 2% of the place) are left out: a
+ * list of a few hundred people is not a constituency.
+ */
+export function backers(state: GameState, forecasts: Forecast[], dims: DimId[] = BACKER_DIMS): Backer[] {
+  const place = placeOf(state);
+  const groups: Partial<Record<GroupId, number>> = {};
+  let fLean = 0;
+  for (const f of forecasts) {
+    for (const [g, v] of Object.entries(f.groups)) groups[g as GroupId] = (groups[g as GroupId] ?? 0) + (v ?? 0);
+    fLean += f.lean;
+  }
+  const acc = new Map<string, { at: number[]; pop: number; eff: number }>();
+  let total = 0;
+  for (const d of place.districts) {
+    const all = cellsOf(place, state.city, d.id, [])[0]!;
+    total += all.pop;
+    const local = forecasts.reduce((a, f) => a + (f.byDistrict[d.id] ?? 0), 0) - GROUP_IDS.reduce((a, g) => a + all.mix[g] * 0.5 * (groups[g] ?? 0), 0);
+    for (const c of cellsOf(place, state.city, d.id, dims)) {
+      if (!c.pop) continue;
+      let e = local + fLean * ((c.belief[0] ?? 0) - (c.belief[2] ?? 0));
+      for (const g of GROUP_IDS) e += c.mix[g] * 0.5 * (groups[g] ?? 0);
+      const key = c.at.join('.');
+      const r = acc.get(key) ?? { at: c.at, pop: 0, eff: 0 };
+      r.pop += c.pop;
+      r.eff += c.pop * e;
+      acc.set(key, r);
+    }
+  }
+  const segs = dims.map((id) => DIMS.find((x) => x.id === id)!.segs);
+  return [...acc.values()]
+    .filter((r) => total && r.pop / total >= 0.02)
+    .map((r) => ({
+      ids: r.at.map((k, i) => segs[i]![k]!.id),
+      names: r.at.map((k, i) => segs[i]![k]!.name),
+      pop: r.pop, share: r.pop / total, effect: r.eff / r.pop,
+    }));
+}
+
+/** The three most for and the three most against (only those it moves at all). */
+export function topBackers(state: GameState, forecasts: Forecast[], n = 3, floor = 0.1): { pro: Backer[]; con: Backer[] } {
+  const all = backers(state, forecasts);
+  return {
+    pro: all.filter((b) => b.effect >= floor).sort((a, b) => b.effect - a.effect).slice(0, n),
+    con: all.filter((b) => b.effect <= -floor).sort((a, b) => a.effect - b.effect).slice(0, n),
+  };
+}

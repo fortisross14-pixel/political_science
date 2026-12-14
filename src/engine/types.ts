@@ -55,6 +55,10 @@ export interface Proposal {
   targets?: Target[];
   /** Last day you made the case for it in the media. */
   pitched?: number;
+  /** What the latest estimates say it will really cost, against the first estimate (1 = as estimated). */
+  costX?: number;
+  /** How many times the estimate has been revised while it was studied. */
+  revisions?: number;
 }
 
 /** One piece of a bill being written. */
@@ -389,6 +393,8 @@ export interface GameState {
   proposals: Proposal[];
   /** Your bills still being put together or drafted. */
   bills?: Bill[];
+  /** Overruns still to come to light: a measure that turns out to cost more (or less) to run than planned. */
+  overruns?: { key: string; name: string; day: number; x: number }[];
   nextUid: number;
   politics: Politics;
   /** How well each district knows and likes you, for campaigns. */
@@ -409,6 +415,8 @@ export interface GameState {
   mandate?: import('./delegate').Mandate;
   /** Comebacks made so far. */
   comebacks?: number;
+  /** Careers this one has opened for the next (see unlocks.ts); copied to the device's list. */
+  unlocked?: string[];
   /** Difficulty, chosen at the start (B01). Missing means Standard. */
   mode?: import('./modes').Mode;
   pending?: Pending;

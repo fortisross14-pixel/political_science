@@ -127,6 +127,8 @@ export interface Change {
   clauses?: { leverId: string; to: number }[];
   /** Released to the press: members feel their district's view more. */
   public?: boolean;
+  /** The latest cost estimate against the first (bills that were revised while studied). */
+  costX?: number;
 }
 
 /** Extra drag on a bill per piece past the third: lawmakers distrust omnibus bills. */
@@ -158,6 +160,8 @@ export function memberChance(state: GameState, m: Member, c: Change, sup?: Suppo
   let score = 0;
   for (const k of pieces) score += changeScore(state, place, m, k.leverId, k.to, pieces.length === 1 ? sup : undefined, !!c.public);
   score -= OMNIBUS * Math.max(0, pieces.length - 3);
+  // A bill whose estimate went up loses members; one that came in cheaper wins a few.
+  if (c.costX && c.costX !== 1) score -= c.costX > 1 ? 2.5 * (c.costX - 1) : 1.2 * (c.costX - 1);
   const area = leverDef(pieces[0]!.leverId).area;
   if (c.sponsor === 'player') {
     score += m.rel / 50 + (state.seat === 'mayor' ? 0.2 : 0) - (state.politics.censured ? 0.6 : 0) + billBonus(state, area);

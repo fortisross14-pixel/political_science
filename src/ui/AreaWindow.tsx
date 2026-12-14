@@ -26,6 +26,8 @@ import { EXTRA_TOPICS, subOf } from '../world/topics';
 import { Designer, DesignRow } from './Designer';
 import { ActiveVotes, AddToBill, AreaHistory, AreaOpinion } from './AreaViews';
 import { DistrictArrows } from './DistrictArrows';
+import { Backers, CostBox } from './Verdict';
+import { costRange } from '../engine/budgetRisk';
 import { forecastChange } from '../engine/impact';
 import { isChange, parseChange } from '../world/designs';
 
@@ -89,10 +91,14 @@ export function AreaWindow({ state, update, area, first, onClose, onArea, onBill
     }
   }, [area, first?.leverId, first?.to]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !state.pending && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || state.pending) return;
+      if (planFor) setPlanFor(undefined);
+      else onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, state.pending]);
+  }, [onClose, state.pending, planFor]);
 
   const a = areasOf(place).find((x) => x.id === area)!;
   const st = useMemo(() => standing(place, city, state.day), [place, city, state.day]);
@@ -252,7 +258,7 @@ export function AreaWindow({ state, update, area, first, onClose, onArea, onBill
         {view === 'opinion' && <div className="area-page"><AreaOpinion state={state} area={area} update={update} /></div>}
 
         {view === 'new' && (
-        <div className={`area-body proposals${planFor ? ' planning' : ''}${planFor || valid ? ' has-detail' : ''}${curSub ? ' has-sub' : ''}`}>
+        <div className={`area-body proposals${valid ? ' has-detail' : ''}${curSub ? ' has-sub' : ''}`}>
 
           <section className="area-measures">
             {!curSub ? (
@@ -322,15 +328,38 @@ export function AreaWindow({ state, update, area, first, onClose, onArea, onBill
           </section>
 
           <aside className="area-detail">
-            {(planFor || valid) && <button className="link phone-only area-back-btn" onClick={() => { setPlanFor(undefined); setSel(undefined); }}>‹ Back to the list</button>}
-            {planFor && leverDef(planFor).design ? <Designer key={planFor} state={state} update={update} base={leverDef(planFor)} detail={(id) => <Detail key={id} state={state} update={update} lever={leverDef(id)} to={1} done={() => setPlanFor(undefined)} onBills={onBills} />} />
-              : planFor ? <Planner key={planFor} state={state} update={update} base={leverDef(planFor)} done={() => setPlanFor(undefined)} />
-              : valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} onBills={onBills} />
+            {valid && <button className="link phone-only area-back-btn" onClick={() => setSel(undefined)}>‹ Back to the list</button>}
+            {valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} onBills={onBills} />
               : <Hint state={state} area={area} jump={(leverId, to) => { const l = leverDef(leverId); const b = l.change ? leverDef(l.change.base) : l.base ? leverDef(l.base) : l; setSub(subOf(b, metrics)); if ((plannable(b) && place.level !== 'nation') || b.kind === 'project' || b.design) plan(b.id); else setSel({ leverId, to }); }} />}
           </aside>
         </div>
         )}
       </div>
+      {planFor && (
+        <MeasureWindow back={curSub?.name ?? a.name} area={a.name} base={leverDef(planFor)} onClose={() => setPlanFor(undefined)}>
+          {leverDef(planFor).design
+            ? <Designer key={planFor} state={state} update={update} base={leverDef(planFor)} detail={(id) => <Detail key={id} state={state} update={update} lever={leverDef(id)} to={1} done={() => setPlanFor(undefined)} onBills={onBills} />} />
+            : <Planner key={planFor} state={state} update={update} base={leverDef(planFor)} done={() => setPlanFor(undefined)} onBills={onBills} />}
+        </MeasureWindow>
+      )}
+    </div>
+  );
+}
+
+/** A measure being designed or planned gets the whole screen: the choices on the left, what they would do on the right. */
+function MeasureWindow({ back, area, base, onClose, children }: { back: string; area: string; base: Lever; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="measure-win" role="dialog" aria-modal="true" aria-label={base.name}>
+      <header className="mw-head">
+        <button className="link mw-back" onClick={onClose}>‹ Back to {back.toLowerCase()}</button>
+        <div className="mw-title">
+          <div className="eyebrow">{area} · {back}</div>
+          <h2>{base.name}</h2>
+          <p className="muted">{base.line}{base.hint ? ` ${base.hint}` : ''}</p>
+        </div>
+        <button className="mw-close" aria-label="Close" onClick={onClose}>×</button>
+      </header>
+      <div className="mw-body">{children}</div>
     </div>
   );
 }
@@ -498,6 +527,7 @@ function Detail({ state, update, lever, to, done, onBills }: { state: GameState;
   const title = facility ? `${from < to ? 'Open' : 'Close'} one${district ? ` in ${district.name}` : ''}` : `${a.label} → ${b.label}`;
   const [more, setMore] = useState(false);
   const forecast = useMemo(() => forecastChange(state, lever.id, to, mayor ? 0.8 + TUNING.proposeCredit : 0.8), [state, lever.id, to, mayor]);
+  const range = useMemo(() => costRange(state, lever.id, to), [state, lever.id, to]);
 
   return (
     <>
@@ -505,6 +535,9 @@ function Detail({ state, update, lever, to, done, onBills }: { state: GameState;
       <h2 className="change-title">{lever.plan ? cap(lever.name.slice(lever.name.indexOf(': ') + 2)) : facility ? title : <><span className="muted">{a.label}</span> → {b.label}</>}</h2>
       {(b.note || lever.hint) && <p className="muted small">{b.note ? `${b.note.replace(/\.$/, '')}. ` : ''}{lever.hint ?? ''}</p>}
 
+      <CostBox r={range} />
+      <h3>Who it moves</h3>
+      <Backers state={state} forecasts={[forecast]} />
       <DistrictArrows state={state} f={forecast} />
       <div className="support-line small">
         <span className={`support-num-sm ${mine >= 0.55 ? 'good-text' : mine < 0.45 ? 'bad-text' : ''}`}>{pct(mine)}</span> {mayor ? `of ${place.name} in favor` : `of your ${unitName(place)} in favor`}
@@ -651,7 +684,7 @@ function PlanRow({ state, lever, active, onPlan }: { state: GameState; lever: Le
 }
 
 /** Put a plan together: where and how far, who delivers it, how well, how fast. What it would do is shown underneath. */
-function Planner({ state, update, base, done }: { state: GameState; update: Update; base: Lever; done: () => void }) {
+function Planner({ state, update, base, done, onBills }: { state: GameState; update: Update; base: Lever; done: () => void; onBills?: () => void }) {
   const place = placeOf(state);
   const city = state.city;
   const project = base.kind === 'project';
@@ -676,9 +709,8 @@ function Planner({ state, update, base, done }: { state: GameState; update: Upda
   const grows = steps.some((x) => x.to > x.from);
 
   return (
-    <div className="planner">
-      <div className="eyebrow">Plan · {base.name}</div>
-      <p className="muted small">{base.line} {base.hint ?? ''}</p>
+    <div className="planner mw-grid">
+      <div className="mw-controls">
 
       {!project && (
         <>
@@ -751,7 +783,10 @@ function Planner({ state, update, base, done }: { state: GameState; update: Upda
         </>
       )}
 
-      {id ? <Detail state={state} update={update} lever={leverDef(id)} to={1} done={done} /> : <p className="muted small plan-empty">Move a {project ? 'setting' : unitName(place)} to see what it would cost, what it would do and who would back it.</p>}
+      </div>
+      <div className="mw-verdict">
+        {id ? <Detail state={state} update={update} lever={leverDef(id)} to={1} done={done} onBills={onBills} /> : <p className="muted plan-empty">Move a {project ? 'setting' : unitName(place)} to see what it would cost, who it would please and anger, and how {theBody(place)} would vote.</p>}
+      </div>
     </div>
   );
 }

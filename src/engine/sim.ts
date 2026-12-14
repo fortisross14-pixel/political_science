@@ -7,6 +7,7 @@ import { isPlan, leverDef, leversOf, parsePlan, stepKey, unavailable } from '../
 import { designNow, isChange, OFF, parseChange } from '../world/designs';
 import { driftPeople } from '../world/people';
 import { forecastChange, settleImpact, snapshot as districtSnap, type Forecast } from './impact';
+import { budgetTick, costlyPieces, settleCosts } from './budgetRisk';
 import { applyDesign, applyPlan, bondRate, capitalOf, carry, clamp, debtRatio, districtShares, driversOf, finances, groupIdeal, lockOf, newCity, shares, tickCity, touch } from '../world/model';
 import { percentiles } from '../world/rivals';
 import { bodyName, cap, hallName, isNation, isState, memberTitle, nationPlace, placeDef, statePlace, theBody, tierOf } from '../world/places';
@@ -493,6 +494,7 @@ function bringIntoForce(state: GameState) {
     const expect: Record<string, number> = {};
     const mayor = state.seat === 'mayor' && p.sponsor === 'player';
     const kept: string[] = [];
+    const costly = costlyPieces(state, p);
     for (const k of p.clauses ?? []) {
       if (isStale(state, k.leverId, k.from)) continue;
       const f = forecastChange(state, k.leverId, k.to, mayor ? 0.8 : 0.3);
@@ -503,6 +505,7 @@ function bringIntoForce(state: GameState) {
     if (!kept.length) continue;
     message(state, { title: `In force: ${proposalTitle(p)}`, line: kept.length > 1 ? `${kept.length} pieces take effect today.` : `${kept[0]} takes effect today.`, body: kept.join('\n'), kind: 'result' });
     const rng = makeRng(state.seed);
+    settleCosts(state, p, rng, costly);
     settleImpact(state, rng, before, proposalTitle(p), expect);
     state.seed = rng.seed();
   }
@@ -724,7 +727,7 @@ export function signOrVeto(prev: GameState, sign: boolean): GameState {
 // ---------- the council ----------
 
 export function whip(state: GameState, p: Proposal) {
-  return councilForecast(state, { leverId: p.leverId, to: p.to, sponsor: p.sponsor, lobby: p.lobby, noise: p.noise, clauses: p.clauses, public: p.public });
+  return councilForecast(state, { leverId: p.leverId, to: p.to, sponsor: p.sponsor, lobby: p.lobby, noise: p.noise, clauses: p.clauses, public: p.public, costX: p.costX });
 }
 
 /** How your own district sees a change (positive: they want it). */
@@ -1793,6 +1796,11 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   }
 
   bringIntoForce(state);
+  {
+    const rng = makeRng(state.seed);
+    budgetTick(state, rng);
+    state.seed = rng.seed();
+  }
   for (const b of state.bills ?? []) {
     if (b.ready === state.day) message(state, { title: `Draft ready: ${b.title}`, line: 'Release it to the council when you are ready, quietly or with the press.', kind: 'vote' });
   }

@@ -263,3 +263,26 @@ have starting numbers that look right next to their neighbors, but nobody has pl
   The flip-flop test now reads the idle mayor on the same day the flipping one was removed. The
   small-town staffing floor is −10% (it measured −4.6% and −7.3% before and after this release;
   luck alone moves it about four points).
+
+### 1.5 "Drafting table" — design in a window of its own, cost as a range, careers to unlock
+- Designing or planning a measure opens its own full-screen window: the choices on the left, each
+  as a numbered card (tick tiles, choice cards, a slider with its ends shown), and what they would
+  do on the right. On a phone the two stack. Escape or "‹ Back" returns to the list.
+- Every proposal shows an estimated cost as a range ("$37k–$63k a year · $44k–$75k to set up"),
+  leaning toward costing more; anything built or complicated is less certain. A bill shows the
+  range for all its pieces.
+- While a bill is studied its estimate can be revised (at most twice: a high quote, a union's
+  staffing demand, a cheaper bid, a grant). Members weigh a rise against it. Once it is law, two
+  pieces in five that cost money show a surprise in their first year's accounts, mostly over.
+  `src/engine/budgetRisk.ts`, `budgetRisk.test.ts`.
+- "Who it moves": the three kinds of resident (belief · income · household) it pleases most and the
+  three it angers most, with arrows and how many people, on every proposal and bill.
+- Arrows were too rare: two thirds of measures showed none and none reached two. One arrow now
+  starts at 0.1 approval points in a district and two at 0.5 (measured: half of all measures move
+  a district by 0.2–0.3). The bill table's colors use the same steps.
+- Careers unlock: a new player starts on the council of a small town in New York, Vermont or Ohio.
+  Winning the top job of a town opens starting there as its mayor and on any council in any state;
+  a governor's race opens that governorship and every legislature; the presidency opens the nation.
+  Kept on the device. "Open every start" makes a sandbox. `src/engine/unlocks.ts`.
+- Not yet: starting as a candidate for your first council seat (every start is in office), and
+  unlocks for races won before this version.
