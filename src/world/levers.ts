@@ -96,7 +96,7 @@ export const LEVERS: Lever[] = [
 
   // ---------- social ----------
   funding('social', 'social', 'social', 'Social services funding', 'Food aid, child care help, emergency rent.', { econ: [0.9, -0.9] }),
-  choice('homeless', 'social', 'Homelessness', 'What happens to people living on the street.', [
+  choice('homeless', 'housing', 'Homelessness', 'What happens to people living on the street.', [
     { label: 'Ban camping and enforce', note: 'Out of sight, not housed.', soc: 0.9, set: { homeless: -6 }, ind: { cohesion: -2, safetyNet: -2, parks: 1 } },
     { label: 'Shelters first', soc: 0.1, cost: 12, set: { homeless: -4 }, ind: { safetyNet: 1 } },
     { label: 'Housing first', note: 'Give people a home, then services. Expensive, and it works.', soc: -0.8, cost: 38, set: { homeless: -14 }, ind: { safetyNet: 3 } },

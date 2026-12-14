@@ -52,6 +52,7 @@ export const METRICS: MetricDef[] = [
   m('seniorCare', 'social', 'Senior services', 'Company, meals and rides for older people', mix(['safetyNet', 0.6], ['health', 0.4])),
 
   m('affordability', 'housing', 'Affordability', 'What a home costs next to what people earn', affordability),
+  m('supply', 'housing', 'New homes', 'Whether enough homes get built, and how fast', (v) => clamp(0.4 * v.ind.economy + 70 - 0.3 * v.price)),
   m('homeQuality', 'housing', 'Housing quality', 'Heat, wiring, roofs: the state of the homes people have', mix(['economy', 0.5], ['safetyNet', 0.3], ['health', 0.2])),
   m('shelter', 'housing', 'Homeless services', 'Beds and a way back for people on the street', (v) => clamp(0.5 * v.ind.safetyNet + 55 - 2.2 * v.homeless, 2, 98)),
 

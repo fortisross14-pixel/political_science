@@ -22,7 +22,10 @@ import { play } from './audio';
 import { Bar, money, pct, signed, WhipBar } from './bits';
 import type { Update } from './Game';
 import { TrendChart } from './TrendChart';
+import { EXTRA_TOPICS, TOPIC } from '../world/topics';
 import { Designer, DesignRow } from './Designer';
+import { DistrictArrows } from './DistrictArrows';
+import { forecastChange } from '../engine/impact';
 import { isChange, parseChange } from '../world/designs';
 
 type Sel = { leverId: string; to: number };
@@ -34,7 +37,7 @@ const CAT_LINE: Record<Cat, string> = {
   'Tax rates': 'Who pays, and how much.',
   Rules: 'Laws and edicts: what is allowed, and how the place is run.',
   Contracts: 'What you pay the people who do the work.',
-  Programs: 'Switched on or off for the whole place.',
+  Programs: 'Designed by you: where, how much, for whom and how it is run.',
   Initiatives: 'Planned district by district: how far it goes, who delivers it, how well and how fast.',
   Facilities: 'Counted place by place. Each one is built, then staffed every year.',
   'Building projects': 'Built once. Plan the quality and the pace; it is paid for while the work lasts.',
@@ -45,6 +48,7 @@ function category(l: Lever): Cat {
   if (l.kind === 'initiative') return 'Initiatives';
   if (l.kind === 'facility') return 'Facilities';
   if (l.kind === 'project') return 'Building projects';
+  if (l.design && l.area === 'taxes') return 'Tax rates';
   if (l.kind === 'program') return 'Programs';
   if (l.options[0]?.label === 'Hold the line') return 'Contracts';
   return l.area === 'taxes' ? 'Tax rates' : 'Rules';
@@ -106,7 +110,8 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
     setPlanFor(baseId);
   };
   const subs: { id: string; name: string; line: string; metric?: MetricDef }[] = metrics.map((k) => ({ id: k.id, name: k.name, line: k.line, metric: k }));
-  if (levers.some((l) => subOf(l, metrics) === 'general')) subs.push({ id: 'general', name: metrics.length ? 'Money, rules and contracts' : a.name, line: 'What cuts across the whole area: its budget, its laws, its contracts.' });
+  if (!place.level) for (const t of EXTRA_TOPICS[area] ?? []) subs.push(t);
+  if (levers.some((l) => subOf(l, metrics) === 'general')) subs.push({ id: 'general', name: metrics.length ? 'Budget and other measures' : a.name, line: 'The department’s money, and what does not fit one part.' });
   const curSub = subs.find((x) => x.id === sub);
   const shown = curSub ? levers.filter((l) => subOf(l, metrics) === curSub.id) : [];
   const record = gradeOf(state, area);
@@ -458,6 +463,8 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
   const know = skillName(knowledgeFor(lever.area)).toLowerCase();
   const facility = lever.kind === 'facility';
   const title = facility ? `${from < to ? 'Open' : 'Close'} one${district ? ` in ${district.name}` : ''}` : `${a.label} → ${b.label}`;
+  const [more, setMore] = useState(false);
+  const forecast = useMemo(() => forecastChange(state, lever.id, to, mayor ? 0.8 + TUNING.proposeCredit : 0.8), [state, lever.id, to, mayor]);
 
   return (
     <>
@@ -465,6 +472,13 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
       <h2 className="change-title">{lever.plan ? cap(lever.name.slice(lever.name.indexOf(': ') + 2)) : facility ? title : <><span className="muted">{a.label}</span> → {b.label}</>}</h2>
       {(b.note || lever.hint) && <p className="muted small">{b.note ? `${b.note.replace(/\.$/, '')}. ` : ''}{lever.hint ?? ''}</p>}
 
+      <DistrictArrows state={state} f={forecast} />
+      <div className="support-line small">
+        <span className={`support-num-sm ${mine >= 0.55 ? 'good-text' : mine < 0.45 ? 'bad-text' : ''}`}>{pct(mine)}</span> {mayor ? `of ${place.name} in favor` : `of your ${unitName(place)} in favor`}
+        <button className="link small" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Hide the details' : 'Info: services, money, groups, interests'}</button>
+      </div>
+      {more && (
+        <div className="detail-more">
       <h3>Outlook</h3>
       <div className="chips">
         {chips.map((c) => <span key={c.text} className={`chip ${c.good ? 'up' : 'down'}`}>{c.text}</span>)}
@@ -496,6 +510,9 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
             {wants.map(([id, w]) => <span key={id} className={`chip ${w > 0 ? 'up' : 'down'}`} title={w > 0 ? 'They want this' : 'They will fight this'}>{lobbyName(place, id)}: {w >= 2.5 ? 'strongly for' : w > 0 ? 'for' : w <= -2.5 ? 'strongly against' : 'against'}</span>)}
           </div>
         </>
+      )}
+
+        </div>
       )}
 
       <h3>{cap(theBody(place))}</h3>
@@ -540,6 +557,8 @@ const baseOf = (id: string) => (isPlan(id) ? parsePlan(id).base : isChange(id) ?
 
 /** Which part of its area a measure mostly belongs to: the finer score it moves most. */
 function subOf(l: Lever, metrics: MetricDef[]): string {
+  const t = TOPIC[l.id];
+  if (t && (metrics.some((x) => x.id === t) || t.includes('.'))) return t;
   let best = 'general';
   let size = 0;
   for (const o of l.options) {

@@ -214,17 +214,37 @@ export function designNow(l: Lever, settings: Record<string, number>, designs?: 
 }
 
 /** What a design does, or nothing when it is OFF. */
+const compiled = new Map<string, Compiled>();
+/** What a design does, or nothing when it is OFF. Shared between callers: treat as read-only. */
 export function designOption(l: Lever, s: string, place?: PlaceDef): Compiled {
   if (s === OFF) return { o: { ...l.options[0]! }, capital: 0 };
-  return compileDesign(l, decodeDesign(l, s), place);
+  const key = `${l.id}|${s}|${place?.id ?? ''}`;
+  let c = compiled.get(key);
+  if (!c) {
+    if (compiled.size > 5000) compiled.clear();
+    compiled.set(key, (c = compileDesign(l, decodeDesign(l, s), place)));
+  }
+  return c;
 }
 
 /** How each district takes a design: positive likes having it on its doorstep. */
+const locals = new Map<string, number[]>();
+/** How each district takes a design: positive likes having it on its doorstep. Shared: treat as read-only. */
 export function designLocal(l: Lever, s: string, place: PlaceDef): number[] {
+  const key = `${l.id}|${s}|${place.id}`;
+  let out = locals.get(key);
+  if (!out) {
+    if (locals.size > 5000) locals.clear();
+    locals.set(key, (out = localOf(l, s, place)));
+  }
+  return out;
+}
+
+function localOf(l: Lever, s: string, place: PlaceDef): number[] {
   const out = place.districts.map(() => 0);
   if (s === OFF) return out;
   const v = decodeDesign(l, s);
-  const c = compileDesign(l, v, place).o;
+  const c = designOption(l, s, place).o;
   const reach = new Set(reachOf(l, v, place));
   const where = l.design!.dims.some((d) => d.kind === 'where');
   place.districts.forEach((_, k) => {

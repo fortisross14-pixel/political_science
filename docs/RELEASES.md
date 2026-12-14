@@ -168,3 +168,31 @@ fixed-seed balance tests moved. Measured on larger samples:
 - Exploit check: daily fundraisers earn at most 1.35× fundraisers every three days (per day they earn
   the same; the steady bot loses days to rest). The difficulty test now measures one day's recovery
   from the same tired start instead of a 4-month run.
+
+### 1.1 "Depth" — measures you design, arrows before, numbers after
+
+Asked for after 1.0: no more plain yes/no, cleaner areas, more ways to solve each problem, deals that
+name the bills, and a population you can read.
+
+| Built | Where | Proof |
+|---|---|---|
+| **Designed measures.** 90 measures (every program, tax and rule that used to be yes/no) are now designed: where (every district, business only, residential only, or picked on the map), how much (slider plus typed number), for whom or what (multiple choice), and how it is run (own team or contracted, light to heavy scrutiny, penalties). Proposals go from one design to another ("No → 1.5% · Mill Pond, Brookside · hotels, short-term rentals"), and a later change can adjust just one part. Benefits grow less than in proportion as a measure gets bigger, opposition grows more than in proportion, and money grows in proportion, so a small targeted version passes where a large blanket one does not | `src/world/designs.ts`, `src/world/measures.ts`, `src/ui/Designer.tsx` | `designs.test.ts` (7) |
+| **Cleaner areas and more options.** The "Money, rules, and contracts" catch-all is gone: every measure sits under the problem it addresses. About 38 new measures, from left, right and neither, for big cities and small towns: police training, civilian oversight, outreach campaigns, neighborhood patrols, hot-spot policing, gun buybacks; permit fast-track, building code, parking minimums, public land, housing vouchers, land trusts, retrofits, blight, encampment rules; and more in every area. Housing gets a new "New homes" part | `src/world/topics.ts`, `src/world/areas.ts` | every local measure maps to a part of an area |
+| **Arrows before, numbers after.** Before you vote, sign, decree or choose in an event, each district shows ↑ / ↑↑ / ↓ / ↓↓ (one arrow from 0.3 points, two from 1.5). Afterwards a "How it landed" message gives exact approval points per district. Each district lands a little differently from the forecast, and moves under 0.5 that showed no arrow are marked "unexpected" | `src/engine/impact.ts`, `src/ui/DistrictArrows.tsx` | `impact.test.ts` |
+| **The people of each district.** Population by belief (conservative, in between, liberal), schooling (four levels), household (with children, without, retired, students) and income (three levels), with an Info button on each district that shows how each of the 14 segments takes the change. Belief and schooling drift each year: schooling rises where schools are good | `src/world/people.ts` | `impact.test.ts` |
+| **Deals name the bills.** A deal names the bill they will vote yes on and, on the council, the one you owe a yes vote on. Shown in the message and on the lawmaker's row in City Hall; a debt only counts as repaid on that bill | `src/engine/sim.ts` (`strikeDeal`, `dealTerms`) | `impact.test.ts` |
+
+Still yes/no: curfew, and the big building projects (public housing, a college, an arena, rail…), which
+are planned through the building tools instead. **Open for human calibration:** the 38 new measures
+have starting numbers that look right next to their neighbors, but nobody has played them yet.
+
+**Balance and speed after 1.1.**
+- The extra random draws (each district landing a little differently) moved two fixed-seed tests:
+  - The flip-flop exploit test now averages four towns. One town had hit a budget storyline that cut
+    services for the do-nothing mayor.
+  - The 60%-incumbent test now averages 32 careers. Port Sterling: 51.2% (±1.4) against 51.6% before,
+    the same within noise; 16 careers had put it at 49.7%.
+- Speed: compiled designs are cached, and the model works out a design change from the one in force
+  rather than from scratch. A big-city council career still runs about 40% slower than in 1.0, because
+  the council's AI now weighs every designed measure. That's about 2 ms per game day, so players won't
+  notice; the slowest balance test gets a longer time limit.

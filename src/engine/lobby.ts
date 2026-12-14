@@ -322,7 +322,7 @@ function hearRequest(state: GameState, rng: Rng, weights: Record<GroupId, number
   }).filter((x) => x.score > 0.6).sort((a, b) => b.score - a.score);
   if (!scored.length) return undefined;
   const c = scored[Math.floor(rng.next() * Math.min(3, scored.length))]!;
-  const from = state.city.settings[c.leverId]!;
+  const from = state.city.settings[c.leverId] ?? leverDef(c.leverId).def;
   const req: Request = { id: state.nextUid++, group, who, leverId: c.leverId, from, to: c.to, day: state.day, deadline: state.day + 150 };
   state.politics.requests.push(req);
   return req;

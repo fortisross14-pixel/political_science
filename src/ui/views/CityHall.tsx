@@ -3,13 +3,13 @@
 // "Legislation" is the agenda, the members and what is being built. "Interest groups" is who wants what.
 import { skillName } from '../../engine/skills';
 import { talentOf } from '../../engine/staff';
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import { formatDay } from '../../engine/calendar';
 import { districtName } from '../../engine/campaign';
 import { fundsLabel, placeOf } from '../../engine/core';
 import { areaTrend, prioritiesOf } from '../../engine/insight';
 import { allWishes, lobbiesOf, lobbyContent, lobbyName, lobbyState, offerLabel, relWord } from '../../engine/lobby';
-import { actionError, pendingProposals, proposalTitle, requestWho, scheduleAction, sponsorName, TUNING, whip } from '../../engine/sim';
+import { actionError, dealTerms, pendingProposals, proposalTitle, requestWho, scheduleAction, sponsorName, TUNING, whip } from '../../engine/sim';
 import type { GameState, Member } from '../../engine/types';
 import { areaScore } from '../../world/areas';
 import { areasOf, leverDef } from '../../world/levers';
@@ -277,8 +277,12 @@ function LawTab({ state, update, jump }: { state: GameState; update: Update; jum
           <table className="tbl">
             <thead><tr><th>{isNation(place) ? 'Caucus leader' : st ? 'Delegation leader' : 'Member'}</th><th>{isNation(place) ? 'Caucus' : cap(unitName(place))}</th>{st && <th>Seats</th>}<th>Leans</th><th title="What they are good at. People you get on with may work for you one day.">Known for</th><th>With you</th><th>Deals</th><th /></tr></thead>
             <tbody>
-              {state.members.map((m) => (
-                <tr key={m.id}>
+              {state.members.map((m) => {
+                const deal = state.deals[m.id];
+                const live = deal && (deal.iOwe > 0 || deal.theyOwe > 0);
+                const terms = live ? dealTerms(state, m, deal) : undefined;
+                return (<Fragment key={m.id}>
+                <tr>
                   <td className="nowrap"><strong>{m.name}</strong> <span className={`pty p-${m.party}`}>{PARTY[m.party]}</span></td>
                   <td className="muted small">{districtName(state, m.districtId)}</td>
                   {st && <td>{m.seats}</td>}
@@ -286,12 +290,23 @@ function LawTab({ state, update, jump }: { state: GameState; update: Update; jum
                   <td className="small nowrap">{skillName(talentOf(m).skill)} <b>{talentOf(m).level}</b><span className="muted">/20</span></td>
                   <td><div className="rel" title={`${Math.round(m.rel)}`}><div className="rel-track"><i style={{ left: `${(m.rel + 100) / 2}%` }} /></div></div></td>
                   <td className="small">
-                    {(state.deals[m.id]?.iOwe ?? 0) > 0 && <span className="tag gold" title="You promised a Yes on their next proposal">You owe</span>}{' '}
-                    {(state.deals[m.id]?.theyOwe ?? 0) > 0 && <span className="tag good" title="They promised a Yes on your next proposal">Owes you</span>}
+                    {(state.deals[m.id]?.iOwe ?? 0) > 0 && <span className="tag gold" title={state.deals[m.id]?.theirs ? 'You promised a Yes on the bill named below' : 'You promised a Yes on their next proposal'}>You owe</span>}{' '}
+                    {(state.deals[m.id]?.theyOwe ?? 0) > 0 && <span className="tag good" title={state.deals[m.id]?.mine ? 'They promised a Yes on the bill named below' : 'They promised a Yes on your next proposal'}>Owes you</span>}
                   </td>
                   <td className="right"><button className="btn small" disabled={!!coffeeErr} title={coffeeErr ?? 'Takes the next free slot on your calendar'} onClick={() => update(scheduleAction(state, 'coffee', { memberId: m.id }))}>Coffee</button></td>
                 </tr>
-              ))}
+                {terms && (
+                  <tr className="deal-row">
+                    <td colSpan={st ? 8 : 7} className="small">
+                      <span className="muted">The deal{deal!.day !== undefined ? `, ${formatDay(deal!.day, false)}` : ''}:</span>{' '}
+                      {deal!.theyOwe > 0 && <>they vote yes on <b>{terms.theyBack}</b></>}
+                      {deal!.theyOwe > 0 && deal!.iOwe > 0 && ' · '}
+                      {deal!.iOwe > 0 && terms.youBack && <>you vote yes on <b>{terms.youBack}</b></>}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>);
+              })}
             </tbody>
           </table>
         </section>

@@ -67,6 +67,19 @@ try {
       await page.getByRole('button', { name: 'Make a promise' }).click();
       await page.screenshot({ path: `${OUT}/promises-${w}.png` });
     }
+    // Design a measure: body cameras, with the district arrows and the people behind them.
+    if (exec) {
+      await page.keyboard.press('4');
+      await page.locator('.area-card', { hasText: 'Public safety' }).first().click();
+      await page.locator('.system-card', { hasText: 'Trust in the police' }).getByRole('button', { name: 'See details' }).click();
+      await page.locator('.lever', { hasText: 'Body cameras' }).first().getByRole('button', { name: 'Design it' }).click();
+      if (!(await page.getByText('who wears one', { exact: false }).count())) fail(`${w}: the designer has no choices`);
+      if (!(await page.locator('.da-row').count())) fail(`${w}: no district arrows on a proposal`);
+      await page.locator('.da-row').first().click();
+      if (!(await page.getByText('Conservative').count())) fail(`${w}: district Info does not show its people`);
+      await page.screenshot({ path: `${OUT}/designer-${w}.png` });
+      await page.getByRole('button', { name: 'Close' }).first().click();
+    }
     // Plan a week from the calendar.
     await page.keyboard.press('3');
     await page.getByRole('button', { name: 'A week with the voters' }).click();

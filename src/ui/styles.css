@@ -913,3 +913,34 @@ button.district-pick:hover { background: var(--wash); }
 .design-change { margin: 14px 0 6px; padding: 8px 10px; background: var(--wash); border-radius: 6px; font-size: 13px; line-height: 1.5; }
 .choice .tag { margin-left: 6px; }
 .designer .plan-seg { grid-template-columns: repeat(2, 1fr); }
+.deal-row td { padding-top: 0; border-top: 0; color: var(--ink); }
+
+/* ---------- district arrows and segments ---------- */
+.arrows { font-size: 12px; letter-spacing: -1px; white-space: nowrap; font-weight: 700; }
+.arrows.up { color: var(--good, #1f7a4d); }
+.arrows.down { color: var(--bad, #b42318); }
+.arrows.flat { color: var(--muted); font-weight: 400; }
+.arrows.small { font-size: 10px; }
+.arrow-strip { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; }
+.arrow-cell { white-space: nowrap; }
+.vote-arrows { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.vote-arrows .arrow-strip { margin-top: 0; }
+.district-arrows h3 .muted { font-weight: 400; margin-left: 4px; }
+.da-row-wrap { border-bottom: 1px dotted var(--line); }
+.da-row { width: 100%; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr) 40px 34px; gap: 8px; align-items: center; padding: 6px 2px; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.da-row:hover, .da-row-wrap.open .da-row { background: var(--wash); }
+.da-row.home .da-name { font-weight: 700; }
+.da-name { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.da-info { color: var(--pen); text-decoration: underline; justify-self: end; }
+.segments { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 8px 4px 12px; }
+.seg-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 3px 0 4px; background: var(--bg2); }
+.seg-bar i { display: block; height: 100%; }
+.seg-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px 28px; gap: 4px; align-items: center; line-height: 1.5; }
+.seg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 2px; }
+.seg-c0 { background: #5b6b8c; }
+.seg-c1 { background: #a3adc2; }
+.seg-c2 { background: #c98b5a; }
+.seg-c3 { background: #7fa37a; }
+.support-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.support-num-sm { font-weight: 700; font-size: 16px; }
+.detail-more { border-left: 2px solid var(--line); padding-left: 10px; margin: 6px 0 10px; }

@@ -70,6 +70,17 @@ export interface Message {
   go?: import('./briefing').Go;
 }
 
+/** A deal with a lawmaker: how many votes each side owes, and on which bills. */
+export interface Deal {
+  iOwe: number;
+  theyOwe: number;
+  /** The bill they will vote for: yours. Without it, your next proposal. */
+  mine?: { leverId: string; to: number };
+  /** The bill you will vote for: theirs. Without it, their next proposal. */
+  theirs?: { leverId: string; to: number };
+  day?: number;
+}
+
 /** One measurable consequence of something you did. */
 export interface Impact {
   label: string;
@@ -334,7 +345,7 @@ export interface GameState {
   politics: Politics;
   /** How well each district knows and likes you, for campaigns. */
   opinion: Record<string, { rec: number; fav: number }>;
-  deals: Record<string, { iOwe: number; theyOwe: number }>;
+  deals: Record<string, Deal>;
   inbox: Message[];
   /** Everything booked on your calendar, soonest first. */
   schedule: ScheduledAction[];

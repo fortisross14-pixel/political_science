@@ -138,10 +138,28 @@ export function carry(from: City, to: City) {
 function driversWith(city: City, d0: Drivers, leverId: string, to: number, craft: number): Drivers {
   const l = leverDef(leverId);
   // A plan, or a setting others lean on: work it out whole.
+  const copy = (): Drivers => ({ ...d0, fund: { ...d0.fund }, ind: { ...d0.ind }, appeal: { ...d0.appeal }, m: { ...d0.m }, stake: { ...d0.stake } });
+  // A designed measure, or a change to one: take the design in force out and put the new one in.
+  const base = l.change ? leverDef(l.change.base) : l.design ? l : undefined;
+  if (base && !base.feeds && !base.base && !base.zoned && !base.fund && !(l.change && city.settings[l.change.base] === undefined)) {
+    const d = copy();
+    // Worked out the same way as `drivers` would with the change set: no terms of its own.
+    if (l.change) {
+      if (to > 0) contribute(d, l.options[to]!, craft, 1);
+      return d;
+    }
+    const [e, c] = city.terms?.[base.id] ? termsOf(base, city.settings, city.terms) : [1, 1];
+    const place = city.placeId ? anyPlace(city.placeId) : undefined;
+    const now = designNow(l, city.settings, city.designs);
+    const next = designNow(l, { ...city.settings, [leverId]: to }, city.designs);
+    contribute(d, now === OFF ? l.options[0]! : designOption(l, now, place).o, city.craft?.[leverId] ?? 0, -1, e, c);
+    contribute(d, next === OFF ? l.options[0]! : designOption(l, next, place).o, craft, 1, e, c);
+    return d;
+  }
   if (!(leverId in city.settings) || l.feeds || l.design) return drivers({ ...city.settings, [leverId]: to }, { ...city.craft, [leverId]: craft }, city.terms, city.designs, city.placeId);
   const [e, c] = l.base || city.terms?.[leverId] ? termsOf(l, city.settings, city.terms) : [1, 1];
   if (l.base && l.kind === 'program' && (city.settings[l.base] ?? 0) > 0) return d0;
-  const d: Drivers = { ...d0, fund: { ...d0.fund }, ind: { ...d0.ind }, appeal: { ...d0.appeal }, m: { ...d0.m }, stake: { ...d0.stake } };
+  const d = copy();
   const cur = city.settings[leverId]!;
   contribute(d, l.options[cur]!, city.craft?.[leverId] ?? 0, -1, e, c);
   const o = l.options[to]!;

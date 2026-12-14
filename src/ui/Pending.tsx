@@ -6,7 +6,7 @@ import { eventDef } from '../data/events';
 import { formatDay } from '../engine/calendar';
 import { answerOpening, chooseDebate, DEBATE_OPTIONS } from '../engine/campaign';
 import { electorate, fundsLabel, placeOf } from '../engine/core';
-import { castVotes, chooseEventOption, dismissNotice, eventText, proposalTitle, signOrVeto, sponsorName, whip } from '../engine/sim';
+import { castVotes, chooseEventOption, eventForecast, dismissNotice, eventText, proposalTitle, signOrVeto, sponsorName, whip } from '../engine/sim';
 import type { GameState, Proposal, Vote } from '../engine/types';
 import { GROUP_IDS } from '../world/groups';
 import { leverDef } from '../world/levers';
@@ -16,6 +16,8 @@ import { play } from './audio';
 import { FxChips, pct, ViewTag, WhipBar } from './bits';
 import type { Update } from './Game';
 import { answerOffer, offerText, relWord } from '../engine/lobby';
+import { forecastChange } from '../engine/impact';
+import { ArrowStrip } from './DistrictArrows';
 import { NightModal } from './Night';
 
 export function PendingModal({ state, update }: { state: GameState; update: Update }) {
@@ -30,7 +32,7 @@ export function PendingModal({ state, update }: { state: GameState; update: Upda
       const who = state.members.find((m) => m.id === p.memberId)?.name;
       return (
         <Choice state={state} eyebrow={eventText(state, ev.title, p)} headline={eventText(state, ev.headline, p)} line={eventText(state, ev.line, p)}
-          options={ev.options.map((o) => ({ label: eventText(state, o.label, p), line: eventText(state, o.line, p), extra: <FxChips fx={o.fx} who={who} group={p.group} pop={state.city.pop} funds={(u) => fundsLabel(state, u)} /> }))}
+          options={ev.options.map((o, i) => ({ label: eventText(state, o.label, p), line: eventText(state, o.line, p), extra: <><FxChips fx={o.fx} who={who} group={p.group} pop={state.city.pop} funds={(u) => fundsLabel(state, u)} /><ArrowStrip state={state} f={eventForecast(state, i)} /></> }))}
           onPick={(i) => update(chooseEventOption(state, i))} />
       );
     }
@@ -189,7 +191,10 @@ function VoteRow({ state, p, vote, setVote }: { state: GameState; p: Proposal; v
   const { view, share } = viewsOf(state, p);
   const council = state.seat === 'council';
   const mine = p.sponsor === 'player';
-  const owe = council && (state.deals[p.sponsor]?.iOwe ?? 0) > 0;
+  const deal = council ? state.deals[p.sponsor] : undefined;
+  const owe = !!deal && deal.iOwe > 0 && (!deal.theirs || deal.theirs.leverId === p.leverId);
+  // Arrows: what voting yes (or no) does to you, district by district, if it passes.
+  const yesF = forecastChange(state, p.leverId, p.to, council ? (vote === 'no' ? -0.35 : 0.5) : 0.8);
   return (
     <div className="vote-row">
       <div className="vote-info">
@@ -201,6 +206,7 @@ function VoteRow({ state, p, vote, setVote }: { state: GameState; p: Proposal; v
         <div className="muted small">{l.options[p.to]!.note ?? l.hint ?? l.line}</div>
         <div className="muted small">Proposed by {sponsorName(state, p.sponsor)} · {pct(share)} of {council ? `your ${unitName(placeOf(state))}` : 'the people'} in favor</div>
         <WhipBar rows={w.rows} expected={w.expectedYes} you={council} total={w.total} need={w.majority} />
+        <div className="small vote-arrows"><span className="muted">{council ? (vote === 'no' ? 'If you vote no:' : 'If you vote yes:') : 'If it passes:'}</span> <ArrowStrip state={state} f={yesF} /></div>
       </div>
       <div className="vote-buttons">
         {!council ? <span className="tag gold">Your proposal</span> : mine ? <span className="tag gold">Yours: you vote Yes</span> : (

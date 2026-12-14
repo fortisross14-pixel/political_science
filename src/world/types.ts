@@ -327,6 +327,8 @@ export interface City {
   years: number;
   /** Things being built: the setting they switch on, and the day they open. */
   works: { leverId: string; to: number; done: number; id?: number; start?: number; /** Paid from the budget while it is built, $ thousands a year. */ rate?: number; /** How well it will work when it opens, after any corners cut. */ e?: number }[];
+  /** How each district has drifted in belief (-left .. +right) and schooling since the start. */
+  drift?: Record<string, { belief: number; edu: number }>;
   /** Designed measures in force: their design, encoded (see designs.ts). */
   designs?: Record<string, string>;
   /** How each district's version of a measure was delivered: multipliers on what it does and what it costs to run. */

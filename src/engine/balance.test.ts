@@ -101,8 +101,9 @@ describe('what people think of a change includes what it costs', () => {
 describe('approval and the vote', () => {
   it('an incumbent at 40% loses, at 60% wins without a landslide', () => {
     for (const id of ['maple-hollow', 'port-sterling', 'state-NY']) {
-      // Averaged over sixteen careers: who the challenger is, and where they are from, moves a single race by several points.
-      const races = Array.from({ length: 16 }, (_, i) => i + 3).map((seed) => {
+      // Averaged over 32 careers: who the challenger is, and where they are from, moves a single race by several points.
+      // With 16, the hard city sat one standard error either side of 50% depending on the draw.
+      const races = Array.from({ length: 32 }, (_, i) => i + 3).map((seed) => {
         let g = mk(id, 'mayor', seed);
         for (let i = 0; i < 30000 && !g.race && !g.gameOver; i++) g = botStep(g, BOTS.idle);
         expect(g.race, id).toBeDefined();
@@ -201,7 +202,8 @@ describe('legislators', () => {
     expect(rate(home)).toBeGreaterThan(rate(idle));
     expect(avg(home.map((r) => r.share))).toBeGreaterThan(avg(random.map((r) => r.share)) + 0.04);
     expect(avg(random.map((r) => r.share))).toBeGreaterThan(avg(idle.map((r) => r.share)));
-  });
+    // 36 careers of two terms each, and the council now weighs designed measures too: about a minute.
+  }, 180_000);
 });
 
 describe('events', () => {
