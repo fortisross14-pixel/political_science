@@ -30,18 +30,20 @@ import type { RunOpts } from '../engine/sim';
 import { CampaignView } from './views/Campaign';
 import { CityHallView, type HallOpen, type HallTab } from './views/CityHall';
 import { InboxView } from './views/Inbox';
+import { BillsView } from './views/Bills';
 import { PeopleView } from './views/People';
 import { YouView } from './views/You';
 import { TeamView } from './views/Team';
 
 export type Update = (s: GameState) => void;
-type Tab = 'briefing' | 'inbox' | 'calendar' | 'hall' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
+type Tab = 'briefing' | 'inbox' | 'calendar' | 'hall' | 'bills' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
 
 const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'briefing', name: 'Briefing', key: '1' },
   { id: 'inbox', name: 'Inbox', key: '2' },
   { id: 'calendar', name: 'Calendar', key: '3' },
   { id: 'hall', name: 'City Hall', key: '4' },
+  { id: 'bills', name: 'Bills', key: '0' },
   { id: 'people', name: 'People', key: '5' },
   { id: 'you', name: 'You', key: '6' },
   { id: 'team', name: 'My team', key: '7' },
@@ -200,8 +202,9 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       <main className="main">
         {shown === 'briefing' && <BriefingView state={state} go={go} update={update} />}
         {shown === 'inbox' && <InboxView state={state} update={update} go={go} />}
-        {shown === 'hall' && <CityHallView state={state} update={update} tab={hallTab} setTab={setHallTab} open={hallOpen} setOpen={(o) => { setHallOpen(o); if (o) mark('area'); }} />}
+        {shown === 'hall' && <CityHallView state={state} update={update} tab={hallTab} setTab={setHallTab} open={hallOpen} setOpen={(o) => { setHallOpen(o); if (o) mark('area'); }} onBills={() => { setHallOpen(undefined); setTab('bills'); }} />}
         {shown === 'you' && <YouView state={state} update={update} />}
+        {shown === 'bills' && <BillsView state={state} update={update} openArea={() => setTab('hall')} />}
         {shown === 'people' && <PeopleView state={state} />}
         {shown === 'campaign' && <CampaignView state={state} />}
         {shown === 'calendar' && <CalendarView state={state} update={update} />}

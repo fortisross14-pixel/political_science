@@ -106,3 +106,16 @@ export function settleImpact(state: GameState, rng: Rng, before: Record<string, 
     impact: rows,
   });
 }
+
+/** Several changes landing together: their forecasts added up. */
+export function sumForecasts(fs: Forecast[]): Forecast {
+  const byDistrict: Record<string, number> = {};
+  const groups: Partial<Record<GroupId, number>> = {};
+  let lean = 0;
+  for (const f of fs) {
+    for (const [k, v] of Object.entries(f.byDistrict)) byDistrict[k] = (byDistrict[k] ?? 0) + v;
+    for (const [g, v] of Object.entries(f.groups)) groups[g as GroupId] = (groups[g as GroupId] ?? 0) + (v ?? 0);
+    lean += f.lean;
+  }
+  return { byDistrict, groups, lean };
+}

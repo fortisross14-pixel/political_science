@@ -425,6 +425,7 @@ export function releaseBill(prev: GameState, billUid: number, pub: boolean): Gam
   p.clauses = b.clauses.map((k) => ({ leverId: k.leverId, from: state.city.settings[k.leverId] ?? leverDef(k.leverId).def, to: k.to }));
   p.title = b.title;
   p.public = pub;
+  if (b.targets.length) p.targets = b.targets;
   state.bills = state.bills!.filter((x) => x.uid !== billUid);
   gain(state, { pc: -TUNING.proposeCost });
   for (const k of b.clauses) {
@@ -442,6 +443,44 @@ export function releaseBill(prev: GameState, billUid: number, pub: boolean): Gam
     kind: 'vote',
   });
   state.seed = rng.seed();
+  return state;
+}
+
+/** Energy an interview round about a bill costs. */
+export const PITCH_ENERGY = 9;
+
+/** Why you cannot make the case for a bill in the media now, if you cannot. */
+export function pitchError(state: GameState, p: Proposal | undefined): string | undefined {
+  if (!p || p.status !== 'pending' || p.sponsor !== 'player') return 'Only your own bills before the council';
+  if (p.pitched !== undefined && state.day - p.pitched < 7) return 'Once a week';
+  if (state.stats.energy < PITCH_ENERGY) return 'Too tired';
+  if (state.pending || state.gameOver) return 'Not now';
+  return undefined;
+}
+
+/**
+ * A round of interviews about a bill before the vote. It makes the bill public, and each member
+ * feels their own district's view of it a little more: it helps a popular bill and hurts an
+ * unpopular one.
+ */
+export function pitchBill(prev: GameState, uid: number): GameState {
+  if (pitchError(prev, prev.proposals.find((x) => x.uid === uid))) return prev;
+  const state = structuredClone(prev);
+  const p = state.proposals.find((x) => x.uid === uid)!;
+  const place = placeOf(state);
+  const sup = bundleSupport(state, piecesOf(p));
+  const skill = appealMult(state);
+  for (const m of state.members) {
+    const ds = districtShares(place, state.city, m.districtId);
+    const view = GROUP_IDS.reduce((a, g) => a + ds[g] * sup.views[g], 0);
+    p.lobby[m.id] = (p.lobby[m.id] ?? 0) + 0.3 * skill * Math.max(-1, Math.min(1, view / 2));
+  }
+  const went = !p.public;
+  p.public = true;
+  p.pitched = state.day;
+  gain(state, { energy: -PITCH_ENERGY });
+  recognizeAll(state, 1);
+  message(state, { title: `You made the case: ${proposalTitle(p)}`, line: `${went ? 'It is public now. ' : ''}Members heard from their districts.`, kind: 'action' });
   return state;
 }
 

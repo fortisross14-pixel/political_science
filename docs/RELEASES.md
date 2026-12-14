@@ -213,3 +213,25 @@ have starting numbers that look right next to their neighbors, but nobody has pl
   - Within a district, the slices average back to the district's own number.
   - Source: `src/engine/segments.ts`, `cellsOf` in `src/world/people.ts`.
   - Test: `impact.test.ts`.
+
+### 1.3 "Bills" — laws take time, aimed at the people you mean
+- Installable app: manifest, icons, offline cache (Add to Home Screen on iPhone, Install on Android
+  and desktop Chrome/Edge).
+- Catalogue: about 80 more measures (seniors, walking and bikes, child care, newcomers, schools,
+  libraries, streets, rail, stations, environment, civic). Every part of every area has at least
+  five in a big city, a town and a village (tested). `docs/CATALOGUE.md` lists all 252 with the
+  choices each one asks for.
+- Bills replace the one-click proposal. Pieces from any area (up to 8) go into a bill; drafting
+  takes 14–90 days by size; release quietly or with the press; two weeks of study; on the agenda the
+  week before the vote; in force a week after it passes. Voted as one: members weigh the pieces
+  together, a little less keen on long bills; a public bill makes members weigh their district more.
+  "Make the case in the media" once a week while it is studied. Decrees are unchanged.
+- Target groups: any mix of beliefs, schooling, household, income and districts. The bill shows,
+  for everyone and for each group, approval now and each piece's likely effect as colored arrows
+  (exact numbers still only after the fact).
+- Each area window has four views: Overview (active votes, scores, ranks, districts), Proposal
+  history (result and your vote), Voter opinion (bubble chart of how much the area matters to each
+  kind of resident against how content they are, ranked list, "Aim a bill at them"), New proposals.
+- One diverging color scale everywhere (green ↔ gray ↔ red, five steps a side, checked for color
+  blindness at the floor level, so every colored cell also has arrows or a number).
+- Not changed: the computer players and the balance tests still use the old quick proposal.

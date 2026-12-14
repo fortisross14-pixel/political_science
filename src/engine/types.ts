@@ -51,6 +51,10 @@ export interface Proposal {
   effective?: number;
   /** Put in force (bills take effect a week after they pass). */
   done?: boolean;
+  /** The residents the bill was written for. */
+  targets?: Target[];
+  /** Last day you made the case for it in the media. */
+  pitched?: number;
 }
 
 /** One piece of a bill being written. */

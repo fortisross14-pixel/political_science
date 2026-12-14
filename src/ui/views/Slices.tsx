@@ -8,10 +8,10 @@ import type { GameState } from '../../engine/types';
 import { DIMS, peopleOf, type DimId } from '../../world/people';
 import { cap, unitName } from '../../world/places';
 import { Bar, pct } from '../bits';
+import { approvalStyle } from '../viz';
 
 /** 67,000 · 1.2M */
 export const people = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US'));
-const tint = (a: number) => `color-mix(in srgb, ${a >= 50 ? 'var(--good)' : 'var(--bad)'} ${Math.round(Math.min(40, Math.abs(a - 50) * 2.2))}%, var(--panel))`;
 const short = (name: string) => name.replace('University: ', 'Univ. ').replace('Couples and singles, no children', 'No children').replace('Families with children', 'With children').replace('High school or less', 'High school').replace('Trade or technical', 'Trade');
 
 type Then = DimId | 'district' | '';
@@ -75,7 +75,7 @@ export function Slices({ state, sel, onPick }: { state: GameState; sel?: string;
               <strong>{r.names[0]}</strong>
               <span className="slice-size"><b>{people(r.pop)}</b> <span className="muted">{pct(r.share)}</span></span>
               <div className="slice-share"><Bar value={r.share} /></div>
-              <span className="slice-appr" style={{ background: tint(r.approval) }}>{r.approval.toFixed(0)}%</span>
+              <span className="slice-appr" style={approvalStyle(r.approval)}>{r.approval.toFixed(0)}%</span>
             </div>
           ))}
         </div>
@@ -94,7 +94,7 @@ export function Slices({ state, sel, onPick }: { state: GameState; sel?: string;
                   {dimB.segs.map((_, j) => {
                     const c = grid.find((x) => x.at[0] === i && x.at[1] === j)!;
                     return (
-                      <td key={j} style={{ background: c.pop ? tint(c.approval) : undefined }}>
+                      <td key={j} style={c.pop ? approvalStyle(c.approval) : undefined}>
                         {c.pop ? <><b>{c.approval.toFixed(0)}%</b><span>{people(c.pop)}</span></> : <span className="muted">none</span>}
                       </td>
                     );
@@ -117,7 +117,7 @@ export function Slices({ state, sel, onPick }: { state: GameState; sel?: string;
                 <tr key={d.id}>
                   <th><button className="link" onClick={() => onPick(d.id)}>{d.name}</button></th>
                   {rs.map((c) => (
-                    <td key={c.at.join()} style={{ background: tint(c.approval) }}><b>{c.approval.toFixed(0)}%</b><span>{people(c.pop)}</span></td>
+                    <td key={c.at.join()} style={approvalStyle(c.approval)}><b>{c.approval.toFixed(0)}%</b><span>{people(c.pop)}</span></td>
                   ))}
                 </tr>
               ))}

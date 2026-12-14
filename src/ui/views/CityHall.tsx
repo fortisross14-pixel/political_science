@@ -30,7 +30,7 @@ const stance = (m: Member) => `${m.econ < -0.25 ? 'spends' : m.econ > 0.25 ? 'sa
 export type HallTab = 'city' | 'law' | 'lobbies' | 'world';
 export interface HallOpen { area: AreaId; leverId?: string; to?: number }
 
-export function CityHallView({ state, update, tab, setTab, open, setOpen }: { state: GameState; update: Update; tab: HallTab; setTab: (t: HallTab) => void; open?: HallOpen; setOpen: (o?: HallOpen) => void }) {
+export function CityHallView({ state, update, tab, setTab, open, setOpen, onBills }: { state: GameState; update: Update; tab: HallTab; setTab: (t: HallTab) => void; open?: HallOpen; setOpen: (o?: HallOpen) => void; onBills?: () => void }) {
   const place = placeOf(state);
   const st = isState(place);
   const nation = isNation(place);
@@ -52,7 +52,7 @@ export function CityHallView({ state, update, tab, setTab, open, setOpen }: { st
       {tab === 'world' && commander && <WorldTab state={state} update={update} />}
       {open && (
         <AreaWindow state={state} update={update} area={open.area} first={open.leverId !== undefined && open.to !== undefined ? { leverId: open.leverId, to: open.to } : undefined}
-          onClose={() => setOpen(undefined)} onArea={(area) => setOpen({ area })} />
+          onClose={() => setOpen(undefined)} onArea={(area) => setOpen({ area })} onBills={onBills} />
       )}
     </div>
   );

@@ -1,12 +1,12 @@
 // One area of government in full: how it has moved, who is content with it, where it ranks,
 // district by district, and every measure you can take in it.
 import { useEffect, useMemo, useState } from 'react';
-import { formatDay, nextMeeting } from '../engine/calendar';
+import { formatDay } from '../engine/calendar';
 import { gradeOf } from '../engine/card';
 import { electorate, placeOf } from '../engine/core';
 import { areaCare, areaDistricts, areaLobbies, areaMood, areaSeries, areaTrend } from '../engine/insight';
 import { lobbyName, relWord, wantsOf } from '../engine/lobby';
-import { actionError, changeError, decree, decreePreview, propose, requestWho, scheduleAction, sponsorName, TUNING } from '../engine/sim';
+import { changeError, decree, decreePreview, piecesOf, requestWho, sponsorName, TUNING } from '../engine/sim';
 import { billBonus, craftOf, knowledgeFor, skillName } from '../engine/skills';
 import type { GameState } from '../engine/types';
 import { isMetric, metricDef, metricsOf, type MetricDef } from '../world/areas';
@@ -24,11 +24,20 @@ import type { Update } from './Game';
 import { TrendChart } from './TrendChart';
 import { EXTRA_TOPICS, subOf } from '../world/topics';
 import { Designer, DesignRow } from './Designer';
+import { ActiveVotes, AddToBill, AreaHistory, AreaOpinion } from './AreaViews';
 import { DistrictArrows } from './DistrictArrows';
 import { forecastChange } from '../engine/impact';
 import { isChange, parseChange } from '../world/designs';
 
 type Sel = { leverId: string; to: number };
+type View = 'overview' | 'history' | 'opinion' | 'new';
+const VIEWS: { id: View; name: string }[] = [
+  { id: 'overview', name: 'Overview' },
+  { id: 'history', name: 'Proposal history' },
+  { id: 'opinion', name: 'Voter opinion' },
+  { id: 'new', name: 'New proposals' },
+];
+const baseArea = (id: string) => leverDef(isPlan(id) ? parsePlan(id).base : isChange(id) ? parseChange(id).base : id).area;
 
 const CATS = ['Budget', 'Tax rates', 'Rules', 'Contracts', 'Programs', 'Initiatives', 'Facilities', 'Building projects'] as const;
 type Cat = (typeof CATS)[number];
@@ -57,7 +66,7 @@ function category(l: Lever): Cat {
 export const rankLabel = (p?: Place) => (p ? `#${p.rank} of ${p.of}` : '');
 const scoreTone = (v: number) => (v >= 62 ? 'good' : v < 42 ? 'bad' : '');
 
-export function AreaWindow({ state, update, area, first, onClose, onArea }: { state: GameState; update: Update; area: AreaId; first?: Sel; onClose: () => void; onArea: (a: AreaId) => void }) {
+export function AreaWindow({ state, update, area, first, onClose, onArea, onBills }: { state: GameState; update: Update; area: AreaId; first?: Sel; onClose: () => void; onArea: (a: AreaId) => void; onBills?: () => void }) {
   const place = placeOf(state);
   const city = state.city;
   const [sel, setSel] = useState<Sel | undefined>(first);
@@ -65,7 +74,9 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
   // Which part of the area is open in detail, and which measure is being planned.
   const [sub, setSub] = useState<string>();
   const [planFor, setPlanFor] = useState<string>();
+  const [view, setView] = useState<View>(first ? 'new' : 'overview');
   useEffect(() => {
+    if (first) setView('new');
     setSel(first);
     setPlanFor(undefined);
     if (!first) return setSub(undefined);
@@ -115,6 +126,7 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
   const curSub = subs.find((x) => x.id === sub);
   const shown = curSub ? levers.filter((l) => subOf(l, metrics) === curSub.id) : [];
   const record = gradeOf(state, area);
+  const active = state.proposals.filter((p) => ['pending', 'desk'].includes(p.status) || (p.status === 'passed' && p.effective !== undefined && !p.done)).filter((p) => piecesOf(p).some((k) => baseArea(k.leverId) === area));
   const table = st?.table[area];
 
   return (
@@ -129,8 +141,19 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
           <button className="btn ghost" onClick={onClose} title="Close (Esc)">Close</button>
         </header>
 
-        <div className={`area-body${planFor ? ' planning' : ''}${planFor || valid ? ' has-detail' : ''}${curSub ? ' has-sub' : ''}`}>
-          <aside className="area-insight">
+        <nav className="area-views" role="tablist" aria-label="Views of this area">
+          {VIEWS.map((v) => (
+            <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => { play('click'); setView(v.id); }}>
+              {v.name}{v.id === 'overview' && active.length > 0 && <span className="count">{active.length}</span>}
+            </button>
+          ))}
+        </nav>
+
+        {view === 'overview' && (
+          <div className="area-page">
+            <ActiveVotes state={state} list={active} onBills={onBills} />
+          <div className="area-overview">
+            <section>
             <div className="eyebrow">{a.name}</div>
             <div className="area-score">
               <span className={`area-num ${scoreTone(score)}`}>{score.toFixed(0)}</span>
@@ -147,9 +170,10 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
               <span className="small">{record.stance}</span>
             </div>
             <TrendChart points={series} label={a.name} />
+            </section>
 
             {metrics.length > 0 && (
-              <>
+              <section>
                 <h3>What it is made of</h3>
                 {metrics.map((k) => {
                   const v = city.met?.[k.id] ?? 0;
@@ -163,9 +187,10 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
                     </div>
                   );
                 })}
-              </>
+              </section>
             )}
 
+            <section>
             <h3>Who is content with it</h3>
             {GROUP_IDS.map((g) => {
               const care = areaCare(area, g);
@@ -178,8 +203,9 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
                 </div>
               );
             })}
+            </section>
             {lobbies.length > 0 && (
-              <>
+              <section>
                 <h3>Those with a stake</h3>
                 {lobbies.map((L) => (
                   <div key={L.id} className="metric-row">
@@ -189,11 +215,11 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
                     <span className="muted small">{relWord(L.rel)}</span>
                   </div>
                 ))}
-              </>
+              </section>
             )}
 
             {districts && (
-              <>
+              <section>
                 <h3>By {unitName(place)}</h3>
                 {districts.slice().sort((x, y) => x.score - y.score).map((d) => (
                   <div key={d.id} className={`metric-row ${d.id === state.player.districtId && state.seat === 'council' ? 'home' : ''}`}>
@@ -204,7 +230,7 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
                   </div>
                 ))}
                 <p className="muted small">Weakest first. Programs aimed at a district lift it there, and that district notices.</p>
-              </>
+              </section>
             )}
 
             {table && (
@@ -219,7 +245,14 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
                 ))}
               </details>
             )}
-          </aside>
+          </div>
+          </div>
+        )}
+        {view === 'history' && <div className="area-page"><AreaHistory state={state} area={area} /></div>}
+        {view === 'opinion' && <div className="area-page"><AreaOpinion state={state} area={area} update={update} /></div>}
+
+        {view === 'new' && (
+        <div className={`area-body proposals${planFor ? ' planning' : ''}${planFor || valid ? ' has-detail' : ''}${curSub ? ' has-sub' : ''}`}>
 
           <section className="area-measures">
             {!curSub ? (
@@ -290,12 +323,13 @@ export function AreaWindow({ state, update, area, first, onClose, onArea }: { st
 
           <aside className="area-detail">
             {(planFor || valid) && <button className="link phone-only area-back-btn" onClick={() => { setPlanFor(undefined); setSel(undefined); }}>‹ Back to the list</button>}
-            {planFor && leverDef(planFor).design ? <Designer key={planFor} state={state} update={update} base={leverDef(planFor)} detail={(id) => <Detail key={id} state={state} update={update} lever={leverDef(id)} to={1} done={() => setPlanFor(undefined)} />} />
+            {planFor && leverDef(planFor).design ? <Designer key={planFor} state={state} update={update} base={leverDef(planFor)} detail={(id) => <Detail key={id} state={state} update={update} lever={leverDef(id)} to={1} done={() => setPlanFor(undefined)} onBills={onBills} />} />
               : planFor ? <Planner key={planFor} state={state} update={update} base={leverDef(planFor)} done={() => setPlanFor(undefined)} />
-              : valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} />
+              : valid ? <Detail state={state} update={update} lever={selLever!} to={sel!.to} done={() => setSel(undefined)} onBills={onBills} />
               : <Hint state={state} area={area} jump={(leverId, to) => { const l = leverDef(leverId); const b = l.change ? leverDef(l.change.base) : l.base ? leverDef(l.base) : l; setSub(subOf(b, metrics)); if ((plannable(b) && place.level !== 'nation') || b.kind === 'project' || b.design) plan(b.id); else setSel({ leverId, to }); }} />}
           </aside>
         </div>
+        )}
       </div>
     </div>
   );
@@ -423,7 +457,7 @@ function Measure({ state, lever, sel, onPick, cost, open, toggle }: { state: Gam
   );
 }
 
-function Detail({ state, update, lever, to, done }: { state: GameState; update: Update; lever: Lever; to: number; done: () => void }) {
+function Detail({ state, update, lever, to, done, onBills }: { state: GameState; update: Update; lever: Lever; to: number; done: () => void; onBills?: () => void }) {
   const place = placeOf(state);
   const city = state.city;
   const from = city.settings[lever.id] ?? lever.def;
@@ -455,8 +489,6 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
   if (Math.abs(out.dDemand) >= 0.0005) chips.push({ text: `Housing demand ${signed(out.dDemand * 100, 1)}% a year`, good: false });
   if (Math.abs(out.dRent) >= 0.5) chips.push({ text: `Rents ${signed(out.dRent, 0)}`, good: out.dRent < 0 });
   if (Math.abs(out.dHomeless) >= 0.5) chips.push({ text: `Homelessness ${signed(out.dHomeless, 0)}`, good: out.dHomeless < 0 });
-  const sponsorErr = !mayor ? (err ?? actionError(state, 'sponsor')) : undefined;
-  const voteDay = nextMeeting(state.day, 1);
   const wants = Object.entries(wantsOf(state, lever.id, to, sup)).filter(([, w]) => Math.abs(w) >= 1).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5);
   const deals = (state.offers ?? []).filter((o) => o.accepted && o.leverId === lever.id);
   const district = lever.districtId ? place.districts.find((d) => d.id === lever.districtId) : undefined;
@@ -523,28 +555,16 @@ function Detail({ state, update, lever, to, done }: { state: GameState; update: 
       {deals.map((o) => <div key={o.id} className="small gold-text">★ {o.block ? `You took money from ${lobbyName(place, o.lobbyId)} to stop this.` : `You took money from ${lobbyName(place, o.lobbyId)} to get this done by ${formatDay(o.deadline, false)}.`}</div>)}
 
       <div className="detail-actions">
-        {mayor ? (
-          <>
-            <button className="btn primary" disabled={!!err || state.stats.pc < TUNING.proposeCost} title={err ?? (state.stats.pc < TUNING.proposeCost ? 'Not enough political capital' : '')}
-              onClick={() => { play('click'); update(propose(state, lever.id, to)); done(); }}>
-              Send to {theBody(place)}
-              <small>{TUNING.proposeCost} capital · vote {formatDay(voteDay, false)}</small>
-            </button>
-            <button className="btn danger" disabled={!!err || state.stats.pc < TUNING.decreeCost} title={err ?? (state.stats.pc < TUNING.decreeCost ? 'Not enough political capital' : '')}
-              onClick={() => { play('stamp'); update(decree(state, lever.id, to)); done(); }}>
-              Decree it today
-              <small>{TUNING.decreeCost} capital · {bodyName(place)} anger +{Math.round(pre!.anger)}{lever.purse ? ' · may be struck down' : ''}</small>
-            </button>
-          </>
-        ) : (
-          <button className="btn primary" disabled={!!sponsorErr} title={sponsorErr}
-            onClick={() => { play('click'); update(scheduleAction(state, 'sponsor', { leverId: lever.id, to })); done(); }}>
-            Sponsor this change
-            <small>booked on your calendar · 25 capital</small>
+        <AddToBill state={state} update={update} leverId={lever.id} to={to} onBills={onBills} />
+        {mayor && (
+          <button className="btn danger" disabled={!!err || state.stats.pc < TUNING.decreeCost} title={err ?? (state.stats.pc < TUNING.decreeCost ? 'Not enough political capital' : '')}
+            onClick={() => { play('stamp'); update(decree(state, lever.id, to)); done(); }}>
+            Decree it today
+            <small>{TUNING.decreeCost} capital · {bodyName(place)} anger +{Math.round(pre!.anger)}{lever.purse ? ' · may be struck down' : ''}</small>
           </button>
         )}
       </div>
-      {(err || sponsorErr) && <p className="small bad-text">{err ?? sponsorErr}</p>}
+      {err && <p className="small bad-text">{err}</p>}
       {mayor && state.politics.anger >= 25 && <p className="small bad-text">{cap(theBody(place))}’s anger is {Math.round(state.politics.anger)} of 100. Censure at {TUNING.angerCensure}, removal proceedings at {TUNING.angerRemoval}.</p>}
     </>
   );

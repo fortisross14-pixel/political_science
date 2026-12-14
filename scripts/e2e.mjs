@@ -67,10 +67,16 @@ try {
       await page.getByRole('button', { name: 'Make a promise' }).click();
       await page.screenshot({ path: `${OUT}/promises-${w}.png` });
     }
-    // Design a measure: body cameras, with the district arrows and the people behind them.
-    if (exec) {
+    // An area's four views, then design a measure (body cameras), put it in a bill, and aim the bill at a group.
+    {
       await page.keyboard.press('4');
       await page.locator('.area-card', { hasText: 'Public safety' }).first().click();
+      if (!(await page.getByRole('tab', { name: 'Overview' }).count())) fail(`${w}: the area window has no views`);
+      await page.getByRole('tab', { name: 'Voter opinion' }).click();
+      if (!(await page.locator('.bubbles').count())) fail(`${w}: no opinion chart`);
+      await page.screenshot({ path: `${OUT}/area-opinion-${w}.png` });
+      await page.getByRole('tab', { name: 'Proposal history' }).click();
+      await page.getByRole('tab', { name: 'New proposals' }).click();
       await page.locator('.system-card', { hasText: 'Trust in the police' }).getByRole('button', { name: 'See details' }).click();
       await page.locator('.lever', { hasText: 'Body cameras' }).first().getByRole('button', { name: 'Design it' }).click();
       if (!(await page.getByText('who wears one', { exact: false }).count())) fail(`${w}: the designer has no choices`);
@@ -78,7 +84,20 @@ try {
       await page.locator('.da-row').first().click();
       if (!(await page.getByText('Conservative').count())) fail(`${w}: district Info does not show its people`);
       await page.screenshot({ path: `${OUT}/designer-${w}.png` });
-      await page.getByRole('button', { name: 'Close' }).first().click();
+      await page.getByRole('button', { name: /Add to bill/ }).click();
+      await page.getByRole('button', { name: 'Open Bills' }).click();
+      await page.waitForSelector('.bill-main');
+      if (!(await page.locator('.matrix').count())) fail(`${w}: the bill shows no effects`);
+      await page.getByRole('button', { name: /Aim at a group/ }).click();
+      await page.getByRole('button', { name: 'Liberal', exact: true }).click();
+      await page.getByRole('button', { name: 'Families with children', exact: true }).click();
+      await page.getByRole('button', { name: 'Add this group' }).click();
+      if ((await page.locator('.matrix tbody tr').count()) < 2) fail(`${w}: the target group did not appear`);
+      await page.screenshot({ path: `${OUT}/bill-${w}.png`, fullPage: true });
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (over > 1) fail(`${w}×${h}: the bills page scrolls sideways by ${over}px`);
+      await page.getByRole('button', { name: /Send to drafting/ }).click();
+      if (!(await page.getByText(/drafting until/).count())) fail(`${w}: the bill did not go to drafting`);
     }
     // Plan a week from the calendar.
     await page.keyboard.press('3');
