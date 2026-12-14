@@ -10,7 +10,7 @@ export const MID = '#ecedea';
 
 /** Steps of a change in approval points: about the same, a little, some, a lot, a great deal. */
 // The first and third steps match the district arrows (impact.ts ARROWS): one arrow, two arrows.
-const STEPS = [0.1, 0.25, 0.5, 1];
+const STEPS = [0.05, 0.15, 0.4, 0.8];
 export const levelOf = (v: number) => {
   const a = Math.abs(v);
   let k = 0;

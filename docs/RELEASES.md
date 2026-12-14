@@ -339,3 +339,10 @@ have starting numbers that look right next to their neighbors, but nobody has pl
   races too easy (37 of 40 wins). Over 40 first races: campaigning wins 68%, doing nothing 18%,
   campaigning plus endorsements 80%, campaigning plus three lobby pledges 65% (their cost comes
   later, in office). `src/engine/backing.ts`, `backing.test.ts` (6).
+
+### 1.7.1 — finer arrows
+- Most bills read flat. Measured over every possible change in two towns: 36% (Maple Hollow) to
+  59% (Oakmont) of district cells showed no arrow, because a typical measure pleases some groups
+  and angers others in the same district and nets out small. One arrow now starts at 0.05 points
+  and two at 0.4 (were 0.1 and 0.5); the bill table's colors use 0.05 / 0.15 / 0.4 / 0.8. What
+  happens after a vote is unchanged.

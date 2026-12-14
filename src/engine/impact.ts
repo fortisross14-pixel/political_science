@@ -13,7 +13,7 @@ import type { Rng } from './rng';
 import type { GameState, Impact } from './types';
 
 /** Approval points for one arrow, and for two. Below the first, no arrow. */
-export const ARROWS = { one: 0.1, two: 0.5 };
+export const ARROWS = { one: 0.05, two: 0.4 };
 /** Below this, an effect nobody forecast is "unexpected"; above it, it would have been seen coming. */
 export const UNEXPECTED = 0.5;
 
@@ -83,7 +83,8 @@ export function settleImpact(state: GameState, rng: Rng, before: Record<string, 
   // The surprise: a share of the expected effect either way, and a little where none was expected.
   for (const d of place.districts) {
     const exp = Math.abs(forecast?.[d.id] ?? (districtApproval(state, d.id) - (before[d.id] ?? 0)));
-    const wobble = (rng.next() - 0.5) * (0.5 * exp + (exp < ARROWS.one ? 0.5 : 0.2));
+    // 0.1: where the forecast was too small to matter, a little noise is allowed (set when one arrow began at 0.1).
+    const wobble = (rng.next() - 0.5) * (0.5 * exp + (exp < 0.1 ? 0.5 : 0.2));
     state.city.locMood[d.id] = (state.city.locMood[d.id] ?? 0) + wobble;
   }
   const after = snapshot(state);
