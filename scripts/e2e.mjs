@@ -39,8 +39,15 @@ try {
 
     // A new career, by keyboard where it matters.
     await page.getByRole('button', { name: 'New career' }).first().click();
+    // The narrow screen plays a council member, the wide one the executive (who can make promises).
+    const exec = w >= 1440;
+    if (exec) await page.locator('.choice-row .choice').nth(1).click();
     await page.getByRole('button', { name: /Next: who you are/ }).click();
     await page.getByPlaceholder('Your name').fill('Smoke Test');
+    // Difficulty is chosen here and its numbers are shown.
+    await page.getByRole('button', { name: 'Relaxed', exact: true }).click();
+    if (!(await page.getByText(/energy recovery/).count())) fail(`${w}: difficulty does not show its numbers`);
+    await page.screenshot({ path: `${OUT}/character-${w}.png` });
     await page.getByRole('button', { name: /Take the oath/ }).click();
     await page.waitForSelector('.topbar');
     // The opening guide, if shown, is skipped.
@@ -48,6 +55,18 @@ try {
     // The guide is there for a new career; the Continue menu opens.
     if (!(await page.getByRole('button', { name: /Skip the guide/ }).count())) fail(`${w}: no first-steps guide in a new career`);
     await page.getByRole('button', { name: /Skip the guide/ }).click();
+    // Why approval is where it is: a dialog, closed with Escape.
+    await page.getByRole('button', { name: /^Approval .*why\?$/ }).click();
+    await page.waitForSelector('[aria-modal="true"]');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${OUT}/why-${w}.png` });
+    await page.keyboard.press('Escape');
+    if (await page.locator('[aria-modal="true"]').count()) fail(`${w}: the approval dialog did not close with Escape`);
+    // A promise for the term, from the briefing.
+    if (exec) {
+      await page.getByRole('button', { name: 'Make a promise' }).click();
+      await page.screenshot({ path: `${OUT}/promises-${w}.png` });
+    }
     // Plan a week from the calendar.
     await page.keyboard.press('3');
     await page.getByRole('button', { name: 'A week with the voters' }).click();

@@ -276,8 +276,10 @@ export const personalPlay: Play = (s) => {
     const next = s.seat === 'mayor' ? propose(s, o.leverId, o.to) : scheduleAction(s, 'sponsor', { leverId: o.leverId, to: o.to });
     if (next !== s) return next;
   }
-  // Never miss payroll: when the war chest is down to two months of it, call the donors, race or no race.
-  if (payroll(s) > 0 && s.stats.funds < 2 * payroll(s) && !busy(s) && !actionError(s, 'fundraiser')) return scheduleAction(s, 'fundraiser');
+  // Never miss payroll: when the war chest is down to two months of it, call the donors, race or no race,
+  // though not again within three days: donors who just gave give less (sim.ts, 'fundraiser').
+  const rested = s.day - (s.lastDone.fundraiser ?? -999) >= 3;
+  if (payroll(s) > 0 && s.stats.funds < 2 * payroll(s) && rested && !busy(s) && !actionError(s, 'fundraiser')) return scheduleAction(s, 'fundraiser');
   // A new position, when a year of the whole payroll is in the bank and no campaign is about to need the money.
   const cost = (band: Band) => salaryUnits(s, { salary: BANDS[band]!.salary });
   if (!s.race && !st.openings.length && st.hired.length < Math.min(staffCap(s), 1 + 2 * rankOf(s)) && s.day % 7 === 3) {

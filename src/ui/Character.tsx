@@ -1,18 +1,21 @@
 // Character creation: who you were before politics, and what you are good at.
 import { useState } from 'react';
 import { GENDERS, minAgeFor, PAR, PROFILES, profileSkills, rankFor, SKILL_IDS, SKILLS, spareFor, START_STRENGTHS, startError, startHigh, startMax, type Gender, type Skills } from '../engine/skills';
+import { MODES, modeTerms, type Mode } from '../engine/modes';
 import type { Party, Seat } from '../engine/types';
 import type { PlaceDef } from '../world/types';
 import { SkillBar } from './views/You';
 
 const PARTIES: { id: Party; name: string }[] = [{ id: 'D', name: 'Democrat' }, { id: 'R', name: 'Republican' }, { id: 'I', name: 'Independent' }];
 
-export interface Who { name: string; party: Party; age: number; gender: Gender; profile: string; skills: Skills }
+export interface Who { name: string; party: Party; age: number; gender: Gender; profile: string; skills: Skills; mode: Mode }
 
 export function Character({ place, seat, seatName, onBack, onDone }: { place: PlaceDef; seat: Seat; seatName: string; onBack: () => void; onDone: (w: Who) => void }) {
   const youngest = minAgeFor(place.level, seat === 'mayor');
   const [name, setName] = useState('');
   const [party, setParty] = useState<Party>('D');
+  const [mode, setMode] = useState<Mode>('standard');
+  const modeDef = MODES.find((m) => m.id === mode)!;
   const [age, setAge] = useState(Math.max(34, youngest));
   const [gender, setGender] = useState<Gender>('woman');
   const [profile, setProfile] = useState(PROFILES[0]!.id);
@@ -59,6 +62,11 @@ export function Character({ place, seat, seatName, onBack, onDone }: { place: Pl
             <span>Party</span>
             <div className="seg">{PARTIES.map((p) => <button key={p.id} className={party === p.id ? 'on' : ''} onClick={() => setParty(p.id)}>{p.name}</button>)}</div>
           </div>
+          <div className="field">
+            <span>Difficulty</span>
+            <div className="seg">{MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} onClick={() => setMode(m.id)}>{m.name}</button>)}</div>
+          </div>
+          <p className="muted small">{modeDef.note}{modeTerms(modeDef).length ? ` ${modeTerms(modeDef).join(', ')}.` : ''} It cannot be changed later.</p>
         </section>
 
         <section className="panel">
@@ -95,7 +103,7 @@ export function Character({ place, seat, seatName, onBack, onDone }: { place: Pl
             Skills run from 1 to 20. A {seatName.toLowerCase()} is expected to be about <b>{par}</b> (the blue mark). You can start above {startHigh(rank)} in only {START_STRENGTHS} skills,
             and never above {startMax(rank)}. Later, your three best skills can grow all the way to 20 through work and courses; the rest stay modest, and for those you hire advisors.
           </p>
-          <button className="btn primary big" disabled={!name.trim() || !okAge} title={!name.trim() ? 'Give yourself a name' : ''} onClick={() => onDone({ name: name.trim(), party, age, gender, profile, skills })}>
+          <button className="btn primary big" disabled={!name.trim() || !okAge} title={!name.trim() ? 'Give yourself a name' : ''} onClick={() => onDone({ name: name.trim(), party, age, gender, profile, skills, mode })}>
             Take the oath
             {spare > 0 && <small>{spare} point{spare === 1 ? '' : 's'} unspent</small>}
           </button>

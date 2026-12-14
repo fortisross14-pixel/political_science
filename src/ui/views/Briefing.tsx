@@ -6,8 +6,10 @@ import { placeOf } from '../../engine/core';
 import type { GameState } from '../../engine/types';
 import { cap } from '../../world/places';
 import { ImpactRows } from './Inbox';
+import { Promises } from './Promises';
+import type { Update } from '../Game';
 
-export function BriefingView({ state, go }: { state: GameState; go: (g: Go) => void }) {
+export function BriefingView({ state, go, update }: { state: GameState; go: (g: Go) => void; update: Update }) {
   const b = briefing(state);
   const place = placeOf(state);
   const when = (d: number) => formatDay(d, ymd(d).y !== ymd(state.day).y);
@@ -29,6 +31,8 @@ export function BriefingView({ state, go }: { state: GameState; go: (g: Go) => v
       <ol className="brief-top">
         {b.priorities.map((it, i) => <Priority key={it.id} n={i + 1} it={it} when={when} go={go} />)}
       </ol>
+
+      <Promises state={state} update={update} />
 
       <div className="two">
         <section className="panel">

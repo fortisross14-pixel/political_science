@@ -6,6 +6,7 @@ import { fundsLabel, placeOf } from '../engine/core';
 import { reelectionChance, takeOffice, TUNING, upcoming } from '../engine/sim';
 import { actionEndDay, booked } from '../engine/schedule';
 import type { GameState } from '../engine/types';
+import { modeOf, modeTerms } from '../engine/modes';
 import { debtRatio, driversOf, finances } from '../world/model';
 import { bodyName, cap, hallName, isNation, isState, memberTitle, placeDef, stateDef, unitName } from '../world/places';
 import { AnimatedStat, money } from './bits';
@@ -17,6 +18,7 @@ import { tierOf } from '../world/places';
 import { LegacyCard } from './Legacy';
 import { TermTable } from './views/Numbers';
 import { PendingModal } from './Pending';
+import { WhyApproval } from './WhyApproval';
 import type { Settings, Speed } from './settings';
 import { CalendarView } from './views/Calendar';
 import { BriefingView } from './views/Briefing';
@@ -61,6 +63,7 @@ interface Props {
 export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit, saveInfo, toast }: Props) {
   const [tab, setTabRaw] = useState<Tab>('briefing');
   const [runMenu, setRunMenu] = useState(false);
+  const [why, setWhy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [hallTab, setHallTab] = useState<HallTab>('city');
   const [hallOpen, setHallOpen] = useState<HallOpen | undefined>();
@@ -146,12 +149,14 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
               </div>
             )}
           </div>
-          {showSettings && <SettingsPanel settings={settings} setSettings={setSettings} onClose={() => setShowSettings(false)} />}
+          {showSettings && <SettingsPanel state={state} settings={settings} setSettings={setSettings} onClose={() => setShowSettings(false)} />}
         </div>
       </header>
 
       <div className="statbar">
-        <AnimatedStat label={mayor ? 'Approval' : `${cap(unitName(place))} approval`} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 40 ? 'bad' : undefined} quiet={running} />
+        <button className="stat-button" onClick={() => setWhy(true)} title="Why is it where it is?" aria-label={`Approval ${s.approval.toFixed(0)}%: why?`}>
+          <AnimatedStat label={mayor ? 'Approval · why?' : `${cap(unitName(place))} approval · why?`} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 40 ? 'bad' : undefined} quiet={running} />
+        </button>
         <AnimatedStat label={state.race ? 'Win chance' : 'Re-election odds'} value={reelectionChance(state) * 100} format={(v) => `${Math.round(v)}%`} quiet={running} step={2} />
         {mayor ? (
           <>
@@ -191,7 +196,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </nav>
 
       <main className="main">
-        {shown === 'briefing' && <BriefingView state={state} go={go} />}
+        {shown === 'briefing' && <BriefingView state={state} go={go} update={update} />}
         {shown === 'inbox' && <InboxView state={state} update={update} go={go} />}
         {shown === 'hall' && <CityHallView state={state} update={update} tab={hallTab} setTab={setHallTab} open={hallOpen} setOpen={(o) => { setHallOpen(o); if (o) mark('area'); }} />}
         {shown === 'you' && <YouView state={state} update={update} />}
@@ -239,6 +244,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         </section>
       </aside>
 
+      {why && !state.pending && <WhyApproval state={state} onClose={() => setWhy(false)} />}
       {toast && <div className="toast pop-in" role="status">{toast}</div>}
       {state.pending && <PendingModal state={state} update={update} />}
       {won && !state.pending && (
@@ -276,7 +282,7 @@ const SPEEDS: { id: Speed; name: string }[] = [
   { id: 'instant', name: 'Instant' },
 ];
 
-function SettingsPanel({ settings, setSettings, onClose }: { settings: Settings; setSettings: (p: Partial<Settings>) => void; onClose: () => void }) {
+function SettingsPanel({ state, settings, setSettings, onClose }: { state: GameState; settings: Settings; setSettings: (p: Partial<Settings>) => void; onClose: () => void }) {
   return (
     <div className="settings pop-in" role="dialog" aria-label="Settings">
       <div className="settings-row">
@@ -304,6 +310,7 @@ function SettingsPanel({ settings, setSettings, onClose }: { settings: Settings;
         <input type="checkbox" checked={settings.guide} onChange={(e) => setSettings({ guide: e.target.checked })} />
         <span>First-steps guide in new careers</span>
       </label>
+      <p className="muted small" title={modeTerms(modeOf(state)).join(', ') || 'The game as it was balanced'}>This career: {modeOf(state).name} difficulty{modeTerms(modeOf(state)).length ? ` (${modeTerms(modeOf(state)).join(', ')})` : ''}.</p>
       <button className="btn small" onClick={onClose}>Done</button>
     </div>
   );

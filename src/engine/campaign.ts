@@ -1,5 +1,6 @@
 // Campaigns: races, polls, opponents, the debate and election night, district by district.
 // Vote model after Political Chronicle; opponents pick moves by utility scoring.
+import { modeOf } from './modes';
 import { GROUP_IDS, GROUPS } from '../world/groups';
 import { clamp } from '../world/model';
 import { cap, memberTitle, placeDef, tierOf } from '../world/places';
@@ -10,8 +11,12 @@ import { endorsements } from './lobby';
 import { ageOn, minAgeFor } from './skills';
 import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
+import { closePledges } from './pledges';
+import { attackTarget, castRivals, noteAttack, rememberRivals, STYLES, styleMoves } from './rivalry';
 
 export const CAMPAIGN = {
+  /** A war chest carried into a race for a bigger office is capped at this multiple of the richest rival's. */
+  carryUp: 2,
   undecided: 0.45, ecPersonal: 0.24, ecParty: 0.35,
   /** How sharply votes follow what people think of the candidates: lower is sharper. A whole state, or a Senate seat, is harder to move than a town. */
   temperature: { local: 0.5, state: 0.8, nation: 0.8, ec: 0.5 },
@@ -223,7 +228,20 @@ function startRace(state: GameState, rng: Rng, race: Omit<Race, 'polls' | 'token
   const from = moneyScale(placeOf(state));
   const to = moneyScale(placeDef(race.placeId));
   state.race = { ...race, polls: [], tokens: 2, log: [] };
-  const note = to !== from ? `A race this size runs on bigger money. Donors across ${placeDef(race.placeId).name} now give to your committee: your war chest reads ${dollars(state.stats.funds * to)}, and everything on the trail is priced to match.` : '';
+  castRivals(state, state.race);
+  // B02: money banked for a small office does not buy a big one. A war chest carried up is capped at a
+  // multiple of the best-funded rival's, so hoarding before a promotion cannot decide the race.
+  let capped = '';
+  if (to > from) {
+    const richest = Math.max(0, ...state.race.candidates.filter((c) => !c.player).map((c) => c.funds));
+    const cap = Math.round(CAMPAIGN.carryUp * richest);
+    if (state.stats.funds > cap) {
+      state.stats.funds = cap;
+      for (const c of state.race.candidates) if (c.player) c.funds = cap;
+      capped = ` Only part of what you banked for the smaller office carries over: donors to a ${placeOf(state).name} campaign do not all give to this one.`;
+    }
+  }
+  const note = to !== from ? `A race this size runs on bigger money. Donors across ${placeDef(race.placeId).name} now give to your committee: your war chest reads ${dollars(state.stats.funds * to)}, and everything on the trail is priced to match.${capped}` : '';
   // Interest groups you delivered for stand with you; the ones you crossed back someone else.
   const ends = endorsements(state);
   let backing = '';
@@ -322,12 +340,13 @@ export function opponentsAct(state: GameState, rng: Rng) {
   const maxW = Math.max(...race.districts.map((x) => weightOf(state, x)));
   race.candidates.forEach((c, idx) => {
     if (c.player) return;
-    c.funds += race.office === 'mayor' ? 800 : 200;
+    const style = c.style ? STYLES[c.style] : undefined;
+    c.funds += Math.round((race.office === 'mayor' ? 800 : 200) * (style?.income ?? 1) * modeOf(state).rivals);
     for (const w of race.districts) c.fav[w] = (c.fav[w] ?? 0) * 0.99;
     const options: { score: number; run: () => string }[] = [];
     for (const w of race.districts) {
       options.push({
-        score: Math.sqrt((1 - (c.rec[w] ?? 0)) * (weightOf(state, w) / maxW)) * 0.8,
+        score: Math.sqrt((1 - (c.rec[w] ?? 0)) * (weightOf(state, w) / maxW)) * 0.8 * (style?.rally ?? 1),
         run: () => {
           reach(race, w, (x, k) => {
             c.rec[x] = clamp((c.rec[x] ?? 0) + 0.08 * k * (1 - (c.rec[x] ?? 0)), 0, 1);
@@ -340,7 +359,7 @@ export function opponentsAct(state: GameState, rng: Rng) {
     if (c.funds >= 5000 && race.office === 'mayor') {
       const need = race.districts.reduce((s, w) => s + 1 - (c.rec[w] ?? 0), 0) / race.districts.length;
       options.push({
-        score: 0.4 + need * 0.5,
+        score: (0.4 + need * 0.5) * (style?.tv ?? 1),
         run: () => {
           c.funds -= 5000;
           for (const w of race.districts) {
@@ -351,20 +370,32 @@ export function opponentsAct(state: GameState, rng: Rng) {
         },
       });
     }
-    const behind = clamp((d[0]! - d[idx]!) * 4, 0, 1);
+    // An attack goes after whoever threatens them most (and whoever hit them), not only after you.
+    const target = attackTarget(race, idx, d);
+    const behind = target < 0 ? 0 : clamp((d[target]! - d[idx]!) * 4 + 0.2 * (c.grudge?.[race.candidates[target]!.player ? 'you' : race.candidates[target]!.id] ?? 0), 0, 1);
     if (c.funds >= 3000 && behind > 0) {
+      const t = race.candidates[target]!;
       options.push({
-        score: behind * 0.9,
+        score: behind * 0.9 * (style?.attack ?? 1),
         run: () => {
           c.funds -= 3000;
+          noteAttack(race, idx, target);
+          if (t.player) {
+            for (const w of race.districts) {
+              nudgeFav(state, w, -0.03);
+              c.fav[w] = clamp((c.fav[w] ?? 0) - 0.01, -1, 1);
+            }
+            return `${c.name} ran an attack ad against you.`;
+          }
           for (const w of race.districts) {
-            nudgeFav(state, w, -0.03);
+            t.fav[w] = clamp((t.fav[w] ?? 0) - 0.03, -1, 1);
             c.fav[w] = clamp((c.fav[w] ?? 0) - 0.01, -1, 1);
           }
-          return `${c.name} ran an attack ad against you.`;
+          return `${c.name} ran an attack ad against ${t.name}.`;
         },
       });
     }
+    options.push(...styleMoves(state, race, idx));
     const max = Math.max(...options.map((o) => o.score));
     const ex = options.map((o) => Math.exp((o.score - max) / 0.2));
     let r = rng.next() * ex.reduce((a, b) => a + b, 0);
@@ -417,7 +448,9 @@ export function finishCampaignAction(state: GameState, defId: string, districtId
       syncRecognition(state);
       return 'Your ad ran on every local channel.';
     case 'attack-ad': {
-      const c = race.candidates[strongest(state, race)]!;
+      const k = strongest(state, race);
+      const c = race.candidates[k]!;
+      noteAttack(race, race.candidates.findIndex((x) => x.player), k);
       for (const x of race.districts) {
         c.fav[x] = clamp((c.fav[x] ?? 0) - 0.08 * A * one, -1, 1);
         nudgeFav(state, x, -0.015);
@@ -586,6 +619,7 @@ function finishNight(state: GameState) {
   const office: Seat = race.office;
   const rp = placeDef(race.placeId);
   state.career.history.push({ year, office, result: won ? 'won' : 'lost', share: totals[0]!, ev: race.ec ? ev[0] : undefined, title: office === 'mayor' ? `${rp.title}, ${rp.name}` : memberTitle(rp) });
+  rememberRivals(state, race, won);
   state.night = undefined;
   state.race = undefined;
   const pct = race.ec ? `${ev[0]} electoral votes (${(totals[0]! * 100).toFixed(1)}% of the vote)` : `${(totals[0]! * 100).toFixed(1)}%`;
@@ -604,6 +638,7 @@ function finishNight(state: GameState) {
   } else if (office === 'mayor') {
     if (won) {
       state.term = { start: state.day, electionDay: electionDay(year + 4), number: state.term.number + 1 };
+      closePledges(state);
       addRecord(state, { all: 2 });
       message(state, { title: 'Four more years!', line: `${cap(p.name)} re-elects you with ${pct}.`, kind: 'result' });
     } else {

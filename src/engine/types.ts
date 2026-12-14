@@ -135,7 +135,13 @@ export interface Fx {
   /** One-off cost to the treasury, $ per resident. */
   cost?: number;
   anger?: number;
-  special?: 'emTax' | 'emCut' | 'borrow' | 'trim';
+  special?: 'emTax' | 'emCut' | 'borrow' | 'trim' | 'raise';
+  /** Story arcs: the next stage, chosen from how things stand when it comes due. */
+  next?: { inDays: number; pick: (s: GameState) => string };
+  /** Story arcs: change the biggest project being built (e: how well it will work, delay: days). */
+  works?: { e?: number; delay?: number };
+  /** Story arcs: the arc ends here, with this outcome. */
+  arcEnd?: string;
   /** About one of your appointees: let them go, or change how loyal they are. */
   fire?: boolean;
   loyalty?: number;
@@ -157,6 +163,8 @@ export interface EventDef {
   /** Only in places with one of these tags. */
   tags?: string[];
   chainOnly?: boolean;
+  /** The story arc it belongs to (src/data/arcs.ts). */
+  arc?: string;
   member?: boolean;
   /** Hits the place the moment it happens, whatever you choose. */
   shock?: Partial<Record<IndicatorId, number>>;
@@ -226,6 +234,10 @@ export interface Candidate {
   fav: Record<string, number>;
   funds: number;
   blurb: string;
+  /** How they campaign (rivalry.ts). */
+  style?: import('./rivalry').RivalStyle;
+  /** Attacks they have taken, by who made them ('you' for the player). */
+  grudge?: Record<string, number>;
 }
 
 export interface Race {
@@ -326,7 +338,11 @@ export interface GameState {
   inbox: Message[];
   /** Everything booked on your calendar, soonest first. */
   schedule: ScheduledAction[];
-  chains: { day: number; eventId: string }[];
+  chains: { day: number; eventId: string; /** An arc's next stage, picked when due: 'eventId#option'. */ from?: string }[];
+  /** Story arcs, by id: where each stands, who is in it, how it ended. */
+  arcs?: Record<string, ArcState>;
+  /** Difficulty, chosen at the start (B01). Missing means Standard. */
+  mode?: import('./modes').Mode;
   pending?: Pending;
   /** Things waiting behind the current decision. */
   waiting: Pending[];
@@ -366,4 +382,16 @@ export interface GameState {
   nextLobby?: number;
   /** The first-steps guide: steps the player has done that the state cannot show by itself, or `off` once dismissed. */
   guide?: { done: string[]; off?: boolean };
+  /** Rivals you have faced, and what they remember. */
+  foes?: import('./rivalry').Foe[];
+  /** Promises for this term. */
+  pledges?: import('./pledges').Pledge[];
+}
+
+export interface ArcState {
+  stage: string;
+  names: Record<string, string>;
+  started: number;
+  ended?: number;
+  outcome?: string;
 }

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS } from '../data/actions';
 import { EVENTS, eventDef } from '../data/events';
+import { ARC_EVENTS } from '../data/arcs';
 import { GROUP_IDS } from '../world/groups';
 import { leverDef } from '../world/levers';
 import { NATION } from '../world/nation';
@@ -91,7 +92,9 @@ describe('content checks (Q05)', () => {
   it('every chain-only event can be reached from some option', () => {
     const reached = new Set(EVENTS.flatMap((e) => e.options.map((o) => o.fx.followUp?.eventId).filter(Boolean)));
     const engine = ['fiscal', 'protest', 'n-debt-ceiling', 'team-scandal', 'team-quits', 'n-inflation', 'n-jobless', 'g-pension', 'g-downgrade'];
-    for (const e of EVENTS.filter((x) => x.chainOnly)) expect(reached.has(e.id) || engine.includes(e.id), e.id).toBe(true);
+    // Story arcs start from their arc's definition; arcs.test.ts walks every stage after that.
+    const arcs = new Set(ARC_EVENTS.map((e) => e.id));
+    for (const e of EVENTS.filter((x) => x.chainOnly)) expect(reached.has(e.id) || engine.includes(e.id) || arcs.has(e.id), e.id).toBe(true);
   });
 
   it('every place: unique districts, real towns, settings within each dial’s options', () => {

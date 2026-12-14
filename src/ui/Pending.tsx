@@ -30,7 +30,7 @@ export function PendingModal({ state, update }: { state: GameState; update: Upda
       const who = state.members.find((m) => m.id === p.memberId)?.name;
       return (
         <Choice state={state} eyebrow={eventText(state, ev.title, p)} headline={eventText(state, ev.headline, p)} line={eventText(state, ev.line, p)}
-          options={ev.options.map((o) => ({ label: o.label, line: eventText(state, o.line, p), extra: <FxChips fx={o.fx} who={who} group={p.group} pop={state.city.pop} funds={(u) => fundsLabel(state, u)} /> }))}
+          options={ev.options.map((o) => ({ label: eventText(state, o.label, p), line: eventText(state, o.line, p), extra: <FxChips fx={o.fx} who={who} group={p.group} pop={state.city.pop} funds={(u) => fundsLabel(state, u)} /> }))}
           onPick={(i) => update(chooseEventOption(state, i))} />
       );
     }

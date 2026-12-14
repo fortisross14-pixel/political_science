@@ -75,11 +75,17 @@ export function FxChips({ fx, who, group, pop, funds }: { fx: Fx; who?: string; 
   add('Council anger', fx.anger, false);
   for (const [i, v] of Object.entries(fx.ind ?? {})) add(INDICATORS[i as IndicatorId].name, v);
   if (fx.cost) chips.push({ text: `Treasury ${fx.cost < 0 ? '+' : ''}${money((-fx.cost * EVENT_COST * pop) / 1000)}`, up: fx.cost < 0 });
-  if (!chips.length && !fx.followUp && !fx.special) return <div className="chips"><span className="chip">No effect</span></div>;
+  const SPECIAL: Record<string, string> = { trim: 'Three budgets cut a step', emCut: 'Four budgets cut a step', emTax: 'Main tax up a step', raise: 'Main tax up a step', borrow: 'Emergency loan' };
+  const special = fx.special && SPECIAL[fx.special];
+  if (special) chips.push({ text: special, up: false });
+  if (fx.works?.e) chips.push({ text: `Biggest project ${Math.round(fx.works.e * 100)}% less useful`, up: false });
+  if (fx.works?.delay) chips.push({ text: `Biggest project ${fx.works.delay} days late`, up: false });
+  if (!chips.length && !fx.followUp && !fx.special && !fx.next) return <div className="chips"><span className="chip">No effect</span></div>;
   return (
     <div className="chips">
       {chips.map((c) => <span key={c.text} className={`chip ${c.up ? 'up' : 'down'}`}>{c.text}</span>)}
       {fx.followUp && <span className="chip warn">This may come back</span>}
+      {fx.next && <span className="chip warn">The story continues in about {Math.round(fx.next.inDays / 7)} weeks</span>}
     </div>
   );
 }

@@ -101,14 +101,19 @@ describe('what people think of a change includes what it costs', () => {
 describe('approval and the vote', () => {
   it('an incumbent at 40% loses, at 60% wins without a landslide', () => {
     for (const id of ['maple-hollow', 'port-sterling', 'state-NY']) {
-      let g = mk(id, 'mayor', 3);
-      for (let i = 0; i < 30000 && !g.race && !g.gameOver; i++) g = botStep(g, BOTS.idle);
-      expect(g.race, id).toBeDefined();
-      const at = (approval: number) => {
-        const t = structuredClone(g);
-        for (const k of GROUP_IDS) t.politics.approval[k] = approval;
-        return decided(raceIntention(t, t.race!))[0]!;
-      };
+      // Averaged over eight careers: who the challenger is, and where they are from, moves a single race by several points.
+      const races = [3, 4, 5, 6, 7, 8, 9, 10].map((seed) => {
+        let g = mk(id, 'mayor', seed);
+        for (let i = 0; i < 30000 && !g.race && !g.gameOver; i++) g = botStep(g, BOTS.idle);
+        expect(g.race, id).toBeDefined();
+        return g;
+      });
+      const at = (approval: number) =>
+        races.reduce((a, g) => {
+          const t = structuredClone(g);
+          for (const k of GROUP_IDS) t.politics.approval[k] = approval;
+          return a + decided(raceIntention(t, t.race!))[0]!;
+        }, 0) / races.length;
       // Loses, even where the state leans the incumbent's way.
       expect(at(40), id).toBeLessThan(0.5);
       // Ahead at 60%, though across a whole state not by much before the campaign: a serious opponent is in the race.
@@ -117,7 +122,7 @@ describe('approval and the vote', () => {
       expect(at(60) - at(40), id).toBeGreaterThan(0.1);
       expect(at(60) - at(40), id).toBeLessThan(0.42);
     }
-  });
+  }, 120_000);
 });
 
 describe('ways to govern', () => {

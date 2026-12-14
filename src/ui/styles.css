@@ -855,3 +855,22 @@ button.district-pick:hover { background: var(--wash); }
 .guide li.now strong { color: var(--pen); }
 .week-plans { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
 .week-result { flex-basis: 100%; margin: 2px 0 0; }
+
+/* ---------- R3: why, promises ---------- */
+.stat-button { flex: 1.3; display: flex; padding: 0; border: 0; border-right: 1px solid var(--ink); background: none; text-align: left; min-width: 0; }
+.stat-button > .stat { flex: 1; border-right: 0; }
+.stat-button:hover { background: var(--wash); }
+.stat-button:focus-visible { outline: 2px solid var(--pen); outline-offset: -2px; }
+.why-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.why-row .tag { margin-left: 6px; }
+.why-pts { font: 700 18px/1 var(--serif); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.why-row.up .why-pts { color: var(--good); }
+.why-row.down .why-pts { color: var(--bad); }
+.why details { margin-top: 10px; }
+.promises .promise { padding: 8px 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.promise-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.promise-bar { height: 6px; background: var(--bg2); border: 1px solid var(--line); }
+.promise-bar span { display: block; height: 100%; background: var(--pen); }
+.promise.off .promise-bar span, .promise.broken .promise-bar span { background: var(--bad); }
+.promise.kept .promise-bar span { background: var(--good); }
+.promise-offer { display: grid; margin-top: 6px; }

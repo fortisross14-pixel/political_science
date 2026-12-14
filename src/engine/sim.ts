@@ -29,6 +29,9 @@ import { tickWorld } from './wars';
 import { noteEnacted, noteFailed, noteProposed, noteSigned, noteVote, refreshCard } from './card';
 import { finishPlan, tickWorks } from './works';
 import { watchNumbers } from './numbers';
+import { closePledges, judgePledges, noteTaxChange } from './pledges';
+import { modeOf, type Mode } from './modes';
+import { activeArc, afterArcChoice, arcNames, chainEvent, startArc } from './arcs';
 import type { Fx, GameState, Impact, Member, PostId, Proposal, Request, ScheduledAction, Seat, Vote } from './types';
 
 export const TUNING = {
@@ -129,6 +132,7 @@ export interface NewGame {
   /** Your background; without one every skill starts ordinary. */
   profile?: string;
   skills?: Skills;
+  mode?: Mode;
 }
 
 export function newGame(o: NewGame): GameState {
@@ -140,6 +144,7 @@ export function newGame(o: NewGame): GameState {
   const prof = profileOf(o.profile);
   const state: GameState = {
     version: 2, seed, day: 0, placeId: o.placeId, seat: o.seat,
+    ...(o.mode && o.mode !== 'standard' ? { mode: o.mode } : {}),
     // Without a character sheet you are ordinary for whatever office you hold, and stay so.
     player: marked({ name: o.name, party: o.party, districtId: o.districtId, age: o.age ?? 40, gender: o.gender, profile: o.profile, skills: o.skills ? startSkills(o.skills, rankFor(place.level, mayor)) : undefined }),
     stats: { approval: 50, recognition: 0, pc: clamp(40 + (prof?.pc ?? 0), 0, 100), energy: 80, funds: Math.round(2000 * (prof?.funds ?? 1)), integrity: clamp(70 + (prof?.integrity ?? 0), 0, 100) },
@@ -271,6 +276,7 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
     message(state, { title: `Approved: ${l.name}`, line: `Work begins. It should open around ${formatDay(state.day + l.months * 30, false)}.`, kind: 'result' });
   } else city.settings[leverId] = to;
   touch(city);
+  if (state.seat === 'mayor') noteTaxChange(state, leverId, from, to);
   city.churn += TUNING.churnPerStep * Math.abs(to - from);
   if (credit) addRecord(state, scaleViews(s, credit));
   lobbiesOnChange(state, leverId, from, to, wants, mine);
@@ -752,7 +758,9 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
   const def = actionDef(a.defId);
   if (def.energy > 0) gain(state, { energy: -def.energy });
   const since = state.day - (state.lastDone[a.defId] ?? -999);
-  const fresh = (cooldown: number) => clamp(since / cooldown, 0.15, 1);
+  // B02: doing it again sooner earns proportionally less, down to one day's worth, so repeating an
+  // action every day never earns more in a month than doing it once a month.
+  const fresh = (cooldown: number) => clamp(since / cooldown, Math.min(0.15, 1 / cooldown), 1);
   state.lastDone[a.defId] = state.day;
   const home = state.player.districtId;
   switch (a.defId) {
@@ -829,7 +837,8 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
       return `Filed. Your staff will have it drafted by ${formatDay(ready, false)}; then it goes on the agenda.`;
     }
     case 'fundraiser': {
-      const raised = Math.round((1000 + state.stats.recognition * 80) * fundraiseMult(state));
+      // Donors who gave last week are slower to give again.
+      const raised = Math.round((1000 + state.stats.recognition * 80) * fundraiseMult(state) * fresh(3));
       gain(state, { funds: raised });
       return `You raised ${fundsLabel(state, raised)}.`;
     }
@@ -883,6 +892,18 @@ function applyFx(state: GameState, fx: Fx, ctx: { memberId?: string; group?: Gro
   if (fx.cycle) city.cycle = clamp((city.cycle ?? 0) + fx.cycle, -1.4, 1);
   if (fx.macro && city.macro) for (const [k, v] of Object.entries(fx.macro)) if (city.macro[k] !== undefined) city.macro[k] += v;
   if (fx.followUp) state.chains.push({ day: state.day + fx.followUp.inDays, eventId: fx.followUp.eventId });
+  if (fx.works && state.seat === 'mayor') {
+    // The biggest project under way.
+    const w = city.works.filter((x) => (x.rate ?? 0) > 0 && x.done > state.day).sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0))[0];
+    if (w) {
+      if (fx.works.e) w.e = clamp((w.e ?? 1) + fx.works.e, 0.3, 1);
+      if (fx.works.delay) {
+        const left = Math.max(1, w.done - state.day);
+        w.rate = ((w.rate ?? 0) * left) / (left + fx.works.delay);
+        w.done += fx.works.delay;
+      }
+    }
+  }
   if (fx.special) {
     const rev = finances(place, city, driversOf(city)).revenue;
     // The hole is not forgiven: it becomes bonds, paid off over a decade. The nation simply owes every dollar.
@@ -907,6 +928,7 @@ function applyFx(state: GameState, fx: Fx, ctx: { memberId?: string; group?: Gro
       for (const l of funded().sort((a, b) => depts[b.fund!] - depts[a.fund!]).slice(0, n)) enact(state, l.id, city.settings[l.id]! - 1, 0.15);
     };
     if (fx.special === 'trim') trim(3);
+    else if (fx.special === 'raise') raise();
     else if (fx.special === 'emTax') {
       raise();
       refinance();
@@ -939,7 +961,9 @@ export function chooseEventOption(prev: GameState, index: number): GameState {
   const opt = ev.options[index];
   if (!opt) return prev;
   applyFx(state, opt.fx, pending);
-  message(state, { title: eventText(state, ev.title, pending), line: `You chose: ${opt.label}.`, kind: 'event' });
+  message(state, { title: eventText(state, ev.title, pending), line: `You chose: ${eventText(state, opt.label, pending)}.`, kind: 'event' });
+  const ended = afterArcChoice(state, pending.eventId, index);
+  if (ended) message(state, { title: `Story closed: ${ended}`, line: 'It is in your record.', kind: 'info' });
   finish(state);
   return state;
 }
@@ -947,7 +971,7 @@ export function chooseEventOption(prev: GameState, index: number): GameState {
 /** Fill {place}, {member}, {mayor}, {group}, {district} in event text. */
 export function eventText(state: GameState, text: string, ctx: { memberId?: string; group?: GroupId; post?: PostId }): string {
   const p = placeOf(state);
-  return text
+  return arcNames(state, text)
     .replaceAll('{head}', ctx.post ? (state.team?.posts[ctx.post]?.name ?? 'Your appointee') : '')
     .replaceAll('{post}', ctx.post ? postTitle(p, ctx.post) : '')
     .replaceAll('{place}', p.name)
@@ -1022,6 +1046,7 @@ export function takeOffice(prev: GameState): GameState {
   state.career.target = next.target;
   state.team = newTeam(place, rng, state.day);
   state.term = { start: state.day, electionDay: electionDay(year + 3), number: 1 };
+  closePledges(state);
   state.schedule = [];
   state.pending = undefined;
   state.waiting = [];
@@ -1086,14 +1111,14 @@ function mayorChecks(state: GameState, rng: Rng, stop: (r: string) => void) {
     const grown = debtRatio(city) - city.s0.debt;
     if (grown > 0.6 * ((pol.debtStep ?? 0) + 1)) {
       pol.debtStep = (pol.debtStep ?? 0) + 1;
-      addRecord(state, { all: -TUNING.fiscalBlame });
+      addRecord(state, { all: -TUNING.fiscalBlame * modeOf(state).blame });
       pol.emergencies = (pol.emergencies ?? 0) + 1;
       push(state, { kind: 'event', eventId: 'n-debt-ceiling' });
       stop('The debt ceiling');
     }
   } else if (city.reserve < 0 && state.day - pol.lastFiscal > 180) {
     pol.lastFiscal = state.day;
-    addRecord(state, { all: -TUNING.fiscalBlame });
+    addRecord(state, { all: -TUNING.fiscalBlame * modeOf(state).blame });
     pol.emergencies = (pol.emergencies ?? 0) + 1;
     push(state, { kind: 'event', eventId: 'fiscal' });
     stop('Fiscal emergency');
@@ -1212,9 +1237,9 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     pol.approval[g] += (target - pol.approval[g]) * 0.03;
   }
   pol.anger = Math.max(0, pol.anger - 0.04);
-  s.pc = clamp(s.pc + TUNING.pcPerDay, 0, 100);
+  s.pc = clamp(s.pc + TUNING.pcPerDay * modeOf(state).capital, 0, 100);
   // You recover in the parts of the day you keep free.
-  s.energy = clamp(s.energy + (TUNING.energyPerDay * (3 - slotsUsedOn(state, state.day))) / 3, 0, 100);
+  s.energy = clamp(s.energy + (TUNING.energyPerDay * modeOf(state).energy * (3 - slotsUsedOn(state, state.day))) / 3, 0, 100);
   decayOpinion(state);
   syncApproval(state);
 
@@ -1337,7 +1362,10 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     stop('Your last election day in office');
   }
   if (!state.race && !termLimited && state.day === dayOf(ymd(state.term.electionDay).y, 8, 1)) {
-    if (state.seat === 'mayor') startMayorReelection(state, rng);
+    if (state.seat === 'mayor') {
+      judgePledges(state);
+      startMayorReelection(state, rng);
+    }
     else startCouncilRace(state, rng);
     stop('The campaign begins');
   }
@@ -1367,9 +1395,14 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   const chainIdx = state.chains.findIndex((c) => c.day <= state.day);
   if (chainIdx >= 0) {
     const [c] = state.chains.splice(chainIdx, 1);
-    push(state, { kind: 'event', eventId: c!.eventId });
-    stop(eventDef(c!.eventId).title);
-  } else if (!state.pending && rng.next() < TUNING.eventChance) {
+    const eventId = chainEvent(state, c!);
+    push(state, { kind: 'event', eventId });
+    stop(eventText(state, eventDef(eventId).title, {}));
+  } else if (!state.pending && state.seat === 'mayor' && ymd(state.day).d === 1 && startArc(state)) {
+    const eventId = state.arcs![activeArc(state)!]!.stage;
+    push(state, { kind: 'event', eventId });
+    stop(eventText(state, eventDef(eventId).title, {}));
+  } else if (!state.pending && rng.next() < TUNING.eventChance * modeOf(state).events) {
     const tier = tierOf(place);
     const fits = (lv: string) => lv === 'any' || lv === tier || (lv === 'upper' && tier !== 'local');
     const last = (state.eventLast ??= {});

@@ -1,5 +1,8 @@
 // F01: the morning briefing. What matters now, why, by when, and where to act on it. Built from
 // the state as it stands, so it is never out of date and never stored.
+import { activeArc, arcNames } from './arcs';
+import { arcDef } from '../data/arcs';
+import { eventDef } from '../data/events';
 import { GROUP_IDS, GROUPS } from '../world/groups';
 import { areasOf, leverDef } from '../world/levers';
 import { driversOf, finances, shares } from '../world/model';
@@ -15,6 +18,7 @@ import { lobbyName } from './lobby';
 import { booked } from './schedule';
 import { pendingProposals, reelectionChance, requestWho, TUNING } from './sim';
 import type { GameState, Message } from './types';
+import { pledgeOnTrack } from './pledges';
 
 export type TabId = 'briefing' | 'inbox' | 'calendar' | 'hall' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
 /** Where a line in the briefing (or a message) takes you. */
@@ -107,6 +111,11 @@ export function briefing(state: GameState): Briefing {
     items.push({ id: `deal-${o.id}`, urgency: 60 + Math.max(0, 20 - (o.deadline - state.day)), when: o.deadline, title: `You promised ${lobbyName(place, o.lobbyId)} ${o.block ? 'to stop' : ''} ${changeLabel(o.leverId, o.from, o.to).toLowerCase()}`.replace(/\s+/g, ' '), why: `Deliver by ${formatDay(o.deadline, false)} or they make it known you did not.`, go: { tab: 'hall', area: leverDef(o.leverId).area, leverId: o.leverId, to: o.to }, act: 'Keep the promise' });
   }
 
+  // Promises that are slipping, as the campaign draws near.
+  for (const p of (state.pledges ?? []).filter((x) => !x.status && !pledgeOnTrack(state, x) && x.due - state.day < 400)) {
+    items.push({ id: `pledge-${p.id}`, urgency: 44 + Math.max(0, (400 - (p.due - state.day)) / 20), tone: 'bad', when: p.due, title: `Off track: ${p.title.toLowerCase()}`, why: 'You promised it. Voters judge it when the campaign starts.', go: p.key && p.kind === 'area' ? { tab: 'hall', area: p.key as AreaId } : { tab: 'briefing' }, act: p.kind === 'area' ? 'Open the area' : 'See it' });
+  }
+
   // People.
   const sh = shares(place, city);
   const cross = GROUP_IDS.filter((g) => sh[g] >= 0.1 && pol.approval[g] < 36).sort((a, b) => pol.approval[a] - pol.approval[b])[0];
@@ -125,6 +134,14 @@ export function briefing(state: GameState): Briefing {
 
   // You and your calendar.
   const week = booked(state).filter((a) => Math.floor(a.slot / 3) <= state.day + (7 - weekday(state.day)));
+  // A story under way: when the next part lands, and what it is about.
+  const arcId = activeArc(state);
+  if (arcId) {
+    const a = state.arcs![arcId]!;
+    const due = state.chains.find((c) => c.from?.startsWith(`${a.stage}#`))?.day;
+    const def = arcDef(arcId);
+    if (def && due !== undefined) items.push({ id: `arc-${arcId}`, urgency: 42 + Math.max(0, 14 - (due - state.day)), when: due, title: `${def.name}: more ${days(due)}`, why: `${arcNames(state, eventDef(a.stage).headline)}. What comes next depends on how things stand then.`, go: { tab: 'inbox' }, act: 'Read the story so far' });
+  }
   if (!week.length && state.stats.energy >= 40) items.push({ id: 'idle', urgency: 22, title: 'Nothing on your calendar this week', why: race ? 'Every week without campaigning is a week for the other side.' : 'Doing little can be right, but your name fades if you are never seen.', go: { tab: 'calendar' }, act: 'Plan the week' });
   if (state.stats.energy < 22) items.push({ id: 'tired', urgency: 36, tone: 'bad', title: 'You are worn out', why: `Energy ${state.stats.energy.toFixed(0)}. Keep some days free, or book time off.`, go: { tab: 'calendar' }, act: 'Book time off' });
   const vacant = state.team ? Object.values(state.team.posts).filter((a) => !a).length : 0;
