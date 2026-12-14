@@ -316,6 +316,9 @@ export interface Race {
   polls: { day: number; shares: number[] }[];
   tokens: number;
   log: { day: number; text: string }[];
+  /** Volunteers working for you, and who has endorsed you, passed or turned against you. */
+  volunteers?: number;
+  backers?: Record<string, 'backing' | 'against' | 'declined'>;
 }
 
 export interface NightDistrict {
@@ -467,6 +470,9 @@ export interface GameState {
   platform?: import('./program').Platform;
   /** Holding no office: campaigning for one, from the start of a career or after resigning to run full time. */
   candidate?: { resigned?: string };
+  /** Pledges to lobbies made on the trail, and the one memory all lobbies share of whether you keep them (0..100). */
+  lobbyPledges?: import('./backing').LobbyPledge[];
+  lobbyTrust?: number;
 }
 
 export interface ArcState {

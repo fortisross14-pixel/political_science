@@ -30,6 +30,8 @@ export interface Staffer {
   salary: number;
   /** The voters this person is known and trusted among. */
   ties?: GroupId;
+  /** A campaign manager's specialty. */
+  focus?: import('./backing').Focus;
   since?: number;
   /** A temporary contract ends on this day. */
   until?: number;

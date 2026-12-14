@@ -184,6 +184,11 @@ try {
     await page.locator('.platform-row').nth(1).getByRole('radio', { name: 'Secondary' }).click();
     await page.getByRole('button', { name: 'Set your platform' }).click();
     if (!(await page.getByText(/You can still change it/).count())) fail(`candidate ${w}: the platform was not set`);
+    // Backers: ask for an endorsement with capital, take a lobby's pledge.
+    if (!(await page.locator('.backers-head').count())) fail(`candidate ${w}: no endorsements panel`);
+    await page.getByRole('button', { name: /^Ask · / }).first().click();
+    await page.locator('.bk-act.col').first().getByRole('button', { name: /^Core · |^Secondary · / }).last().click();
+    if (!(await page.getByRole('heading', { name: 'Your pledges to lobbies' }).count())) fail(`candidate ${w}: the pledge did not show`);
     await page.screenshot({ path: `${OUT}/candidate-${w}.png`, fullPage: true });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (over > 1) fail(`candidate ${w}: the campaign page scrolls sideways by ${over}px`);

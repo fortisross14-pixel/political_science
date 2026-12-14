@@ -33,6 +33,7 @@ import { tickWorld } from './wars';
 import { noteEnacted, noteFailed, noteProposed, noteSigned, noteVote, refreshCard } from './card';
 import { finishPlan, finishSetup, tickWorks } from './works';
 import { beginProgram, boostOf, judgeProgram, noteActed } from './program';
+import { checkPledges, focusOf, judgeLobbyPledges, volunteerWeek } from './backing';
 import { watchNumbers } from './numbers';
 import { closePledges, judgePledges, noteTaxChange } from './pledges';
 import { modeOf, type Mode } from './modes';
@@ -1245,7 +1246,7 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
     }
     case 'fundraiser': {
       // Donors who gave last week are slower to give again.
-      const raised = Math.round((1000 + state.stats.recognition * 80) * fundraiseMult(state) * fresh(3) * (state.candidate ? CAMPAIGN.fullTimeFunds : 1));
+      const raised = Math.round((1000 + state.stats.recognition * 80) * fundraiseMult(state) * fresh(3) * (state.candidate ? CAMPAIGN.fullTimeFunds : 1) * (state.race && focusOf(state) === 'money' ? 1.2 : 1));
       gain(state, { funds: raised });
       return `You raised ${fundsLabel(state, raised)}.`;
     }
@@ -1433,6 +1434,7 @@ export function resignToRun(prev: GameState): GameState {
   const title = officeTitle(state);
   if (!state.race) startMayorRace(state, rng);
   judgeProgram(state);
+  judgeLobbyPledges(state);
   closeOffice(state);
   closePledges(state);
   state.candidate = { resigned: title };
@@ -1469,6 +1471,7 @@ export function takeOffice(prev: GameState): GameState {
   // Promises are judged where they were made, before the move. If you resigned to run, that was done then.
   if (!state.candidate) {
     judgeProgram(state);
+    judgeLobbyPledges(state);
     closeOffice(state);
     closePledges(state);
   }
@@ -1718,6 +1721,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   // Mondays: polls, donations, the weekly summary.
   if (weekday(state.day) === 1) {
     if (state.race) {
+      volunteerWeek(state);
       opponentsAct(state, rng);
       pollNow(state, rng);
       const race = state.race;
@@ -1817,6 +1821,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   if (ymd(state.day).d === 1) {
     monthlyInsight(state);
     checkFormer(state);
+    checkPledges(state);
     // A new year: each district's beliefs and schooling drift a little; good schools pull schooling up.
     if (ymd(state.day).m === 1 && !isNation(place)) driftPeople(place, city, () => rng.next() * 2 - 1, { edu: (city.ind.schools - 55) / 40 });
     refreshCard(state);
@@ -1853,6 +1858,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   }
   if (!state.race && !termLimited && state.day === dayOf(ymd(state.term.electionDay).y, 8, 1)) {
     judgeProgram(state);
+    judgeLobbyPledges(state);
     if (state.seat === 'mayor') {
       judgePledges(state);
       startMayorReelection(state, rng);

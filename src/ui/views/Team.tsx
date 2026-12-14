@@ -1,4 +1,5 @@
 // My team: the staff you hire and pay yourself, and (in an executive office) the people you appoint to run departments.
+import { FOCUS } from '../../engine/backing';
 import { useState } from 'react';
 import { formatDay } from '../../engine/calendar';
 import { fundsLabel, placeOf } from '../../engine/core';
@@ -127,7 +128,7 @@ function Staff({ state, update }: { state: GameState; update: Update }) {
                             </span>
                           </div>
                           <div className="muted small">
-                            {c.gender === 'woman' ? 'She asks' : 'He asks'} {salaryLabel(state, c)} a month{c.ties ? ` · trusted by ${GROUPS[c.ties].name.toLowerCase()}` : ''}
+                            {c.gender === 'woman' ? 'She asks' : 'He asks'} {salaryLabel(state, c)} a month{c.ties ? ` · trusted by ${GROUPS[c.ties].name.toLowerCase()}` : ''}{c.focus ? ` · ${FOCUS[c.focus].name.toLowerCase()}: ${FOCUS[c.focus].line.toLowerCase()}` : ''}
                           </div>
                           <div className="small perks-line">{lo === hi ? '' : 'At least: '}{benefits(state, c, lo).join(' · ')}</div>
                           <button className="btn small" disabled={!!err} title={err ?? 'The first month is paid today'} onClick={() => { play('stamp'); update(hire(state, o.id, c.id)); }}>Hire</button>

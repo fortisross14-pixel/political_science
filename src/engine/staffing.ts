@@ -84,7 +84,8 @@ function applicants(state: GameState, o: Opening, rng: Rng): Staffer[] {
     const quality = Math.max(1, Math.min(5, Math.round(1.3 + rng.next() * 2.6 + o.band * 0.6)));
     const salary = Math.round((BANDS[o.band]!.salary * (0.75 + 0.07 * quality + rng.next() * 0.2)) / 10) * 10;
     const ties = r.tie || rng.next() < 0.45 ? pick(rng, GROUP_IDS) : undefined;
-    return { id: `s${Math.floor(rng.next() * 1e9)}`, role: o.role, name, gender, quality, band: o.band, salary, ties };
+    const focus = o.role === 'campaign' ? pick(rng, ['field', 'money', 'press', 'digital'] as const) : undefined;
+    return { id: `s${Math.floor(rng.next() * 1e9)}`, role: o.role, name, gender, quality, band: o.band, salary, ties, ...(focus ? { focus } : {}) };
   });
 }
 

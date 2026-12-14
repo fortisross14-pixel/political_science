@@ -15,6 +15,7 @@ import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 import { closePledges } from './pledges';
 import { beginProgram } from './program';
+import { addVolunteers, focusOf, nightTeams, openingBackers, voidPledges } from './backing';
 import { MISSION_DAYS, MISSIONS } from '../data/missions';
 import { attackTarget, castRivals, noteAttack, rememberRivals, STYLES, styleMoves } from './rivalry';
 
@@ -266,6 +267,7 @@ function startRace(state: GameState, rng: Rng, race: Omit<Race, 'polls' | 'token
     }
     const pro = ends.filter((e) => e.rel > 0).map((e) => e.name);
     const con = ends.filter((e) => e.rel < 0).map((e) => e.name);
+    openingBackers(state, ends);
     backing = [pro.length ? `Endorsing you: ${pro.join(', ')}.` : '', con.length ? `Working against you: ${con.join(', ')}.` : ''].filter(Boolean).join(' ');
   }
   message(state, { title, line, body: [body, note, backing].filter(Boolean).join('\n\n') || undefined, kind: 'info' });
@@ -322,7 +324,7 @@ export function startFirstRace(state: GameState, rng: Rng) {
   const p = placeOf(state);
   const party: Party = state.player.party === 'R' ? 'D' : 'R';
   const q = fieldQuality(rng);
-  const c = opponent(p, 'challenger', pick(rng, CHALLENGERS), party, `Running for the open seat in ${districtName(state, state.player.districtId)}.${fieldNote(q)}`, 5500, 0.47 + 0.12 * q, 0.17 + CAMPAIGN.seatSwing[tierOf(p)] * 0.6 * q);
+  const c = opponent(p, 'challenger', pick(rng, CHALLENGERS), party, `Running for the open seat in ${districtName(state, state.player.districtId)}.${fieldNote(q)}`, 6500, 0.52 + 0.12 * q, 0.24 + CAMPAIGN.seatSwing[tierOf(p)] * 0.6 * q);
   startRace(state, rng, { office: 'council', placeId: p.id, districts: [state.player.districtId], electionDay: state.term.electionDay, candidates: [playerCandidate(state, false), c] } as never,
     `You are running for ${memberTitle(p).toLowerCase()} in ${districtName(state, state.player.districtId)}`,
     `The seat is open. Election Day is ${formatDay(state.term.electionDay, false)}.`,
@@ -448,18 +450,22 @@ export function finishCampaignAction(state: GameState, defId: string, districtId
         nudgeFav(state, x, 0.05 * A * k);
       });
       syncRecognition(state);
-      return `A good crowd in ${districtName(state, w)}.`;
+      {
+        const v = addVolunteers(state, 6);
+        return `A good crowd in ${districtName(state, w)}. ${v} signed up to volunteer.`;
+      }
     case 'doors':
       reach(race, w, (x, k) => {
         nudgeRec(state, x, 0.08 * A * k);
         nudgeFav(state, x, 0.09 * A * k);
       });
       race.tokens = Math.min(6, race.tokens + 1);
+      addVolunteers(state, 3);
       syncRecognition(state);
       return `Three days of doors in ${districtName(state, w)}. Volunteers signed up for Election Day.`;
     case 'tv-ad':
       {
-        const worn = 1 / (1 + CAMPAIGN.adFatigue * (race.ads ?? 0));
+        const worn = (focusOf(state) === 'digital' ? 1.15 : 1) / (1 + CAMPAIGN.adFatigue * (race.ads ?? 0));
         race.ads = (race.ads ?? 0) + 1;
         for (const x of race.districts) {
           nudgeRec(state, x, 0.07 * A * one * worn);
@@ -473,7 +479,7 @@ export function finishCampaignAction(state: GameState, defId: string, districtId
       const c = race.candidates[k]!;
       noteAttack(race, race.candidates.findIndex((x) => x.player), k);
       for (const x of race.districts) {
-        c.fav[x] = clamp((c.fav[x] ?? 0) - 0.08 * A * one, -1, 1);
+        c.fav[x] = clamp((c.fav[x] ?? 0) - 0.08 * A * one * (focusOf(state) === 'digital' ? 1.15 : 1), -1, 1);
         nudgeFav(state, x, -0.015);
       }
       gain(state, { integrity: -2 });
@@ -541,7 +547,7 @@ export function startNight(state: GameState, rng: Rng) {
       turnout: weightOf(state, id),
     };
   });
-  state.night = { step: 0, districts, tokens: race.tokens, mobilized: [] };
+  state.night = { step: 0, districts, tokens: race.tokens + nightTeams(state), mobilized: [] };
   push(state, { kind: 'night' });
 }
 
@@ -651,6 +657,7 @@ function finishNight(state: GameState) {
     if (won) takeFirstSeat(state, pct);
     else {
       state.platform = undefined;
+      voidPledges(state, race.placeId);
       state.gameOver = `You lost the race for ${districtName(state, state.player.districtId)} with ${pct}.`;
       state.lostBy = 'election';
       message(state, { title: 'Defeated', line: state.gameOver, kind: 'result' });
@@ -660,6 +667,7 @@ function finishNight(state: GameState) {
   }
   if (state.candidate?.resigned && !won) {
     state.platform = undefined;
+    voidPledges(state, race.placeId);
     state.gameOver = `You gave up your office to run, and lost with ${pct}.`;
     state.lostBy = 'election';
     message(state, { title: 'You lost the race', line: state.gameOver, kind: 'result' });
@@ -678,6 +686,7 @@ function finishNight(state: GameState) {
       }
     } else {
       state.platform = undefined;
+      voidPledges(state, race.placeId);
       gain(state, { pc: -10 });
       const back = moneyScale(placeOf(state)) !== moneyScale(where) ? ` The campaign committee closes its books; your war chest is back to ${dollars(state.stats.funds * moneyScale(placeOf(state)))} for the job you hold.` : '';
       message(state, { title: 'You lost the race', line: `${pct} wasn’t enough. You keep the job you have.${back}`, kind: 'result' });

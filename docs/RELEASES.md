@@ -313,3 +313,29 @@ have starting numbers that look right next to their neighbors, but nobody has pl
   smaller it is (down to about a quarter at worst, never below), and early or cheap adds up to 15%.
   Every list of projects shows progress, schedule, budget and the credit it would earn.
 - Tests: `program.test.ts` (10).
+
+### 1.7 "Backers" — endorsements, your party, volunteers, lobby pledges
+- The Campaign tab has a backers panel: volunteers, endorsements, lobby trust and your campaign
+  manager at the top, then every possible endorser with the odds they say yes and what they bring.
+- Endorsements are asked for with political capital (interest group 12, party 20, paper 8; one
+  ask each per race). The odds come from what they think of you, how well your platform speaks to
+  their people, your negotiation and charisma, and your campaign manager. A yes brings money,
+  volunteers and the groups who trust them; unions and business each cool the other side. Your
+  party brings the most volunteers and its voters; an independent can ask either party, at worse
+  odds. The paper makes you better known and a little better liked. Groups that already love or
+  loathe you still declare when the race opens.
+- Volunteers: rallies, doors and endorsements bring them. Each week they canvass for you, and
+  every 80 of them is one more team on election night.
+- Lobby pledges: lobbies offer money and political capital for one step on the law they care about
+  most, written into your platform as a core item (more) or secondary (about half). Win, and it
+  must pass this term. Kept, every lobby trusts you more (lobby trust +10) and offers grow;
+  broken, trust −18 for all, −5 integrity, and below 22 no lobby offers at all. Taking business or
+  donor money costs a point of integrity; every pledge cools the groups on the other side. A lost
+  race voids its pledges.
+- Campaign managers now have a specialty, shown when hiring: field (more volunteers, harder
+  working), finance (fundraisers and pledges pay 20% more), press (endorsements more likely),
+  digital (ads 15% stronger).
+- Tuning: the first-race opponent is stronger, because 1.6's bigger full-time boost had made first
+  races too easy (37 of 40 wins). Over 40 first races: campaigning wins 68%, doing nothing 18%,
+  campaigning plus endorsements 80%, campaigning plus three lobby pledges 65% (their cost comes
+  later, in office). `src/engine/backing.ts`, `backing.test.ts` (6).

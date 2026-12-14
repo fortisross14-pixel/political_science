@@ -6,6 +6,7 @@ import type { GameState, Race } from '../../engine/types';
 import { isNation, placeDef, unitName } from '../../world/places';
 import type { Update } from '../Game';
 import { RaceExtras } from './Program';
+import { BackersPanel } from './Backers';
 
 // You write in pen blue; your main opponent is stamp red.
 export const CAND_COLORS = ['#1d3fb8', '#c2281f', '#8a5a00', '#6b3fa0'];
@@ -48,6 +49,7 @@ export function CampaignView({ state, update }: { state: GameState; update: Upda
   return (
     <>
       {state.race ? <RaceView state={state} race={state.race} /> : <Standing state={state} />}
+      <BackersPanel state={state} update={update} />
       <RaceExtras state={state} update={update} />
     </>
   );
