@@ -5,6 +5,7 @@ import { STATE_EXTRA, STATE_MEASURES } from './stateDepth';
 import { GROUP_IDS } from './groups';
 import { changeLever, isChange, parseChange } from './designs';
 import { MEASURES } from './measures';
+import { MORE_MEASURES } from './measures2';
 import { NATION } from './nation';
 import { PLACES } from './places';
 import { STATE_PLACES } from './statehouses';
@@ -645,7 +646,7 @@ function extend(levers: Lever[], extra: Record<string, (Record<string, number> |
   });
 }
 
-const LOCAL: Lever[] = [...LEVERS, ...MEASURES];
+const LOCAL: Lever[] = [...LEVERS, ...MEASURES, ...MORE_MEASURES];
 /** Everything a state can do, and everything Washington can. */
 export const STATE_ALL: Lever[] = [...extend(STATE_LEVERS, STATE_EXTRA), ...STATE_MEASURES];
 export const NATION_ALL: Lever[] = [...extend(NATION_LEVERS, NATION_EXTRA), ...NATION_MEASURES];

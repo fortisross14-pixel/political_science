@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { formatDay } from '../engine/calendar';
 import { exportSlot, importSlot, restoreBackup, SLOTS, slotSummary, type SlotSummary } from '../storage/save';
 import { downloadRaw, pickFile } from './files';
+import { InstallButton } from './Install';
 import { memberTitle, placeDef } from '../world/places';
 
 interface Props {
@@ -123,6 +124,7 @@ export function Home({ note, onContinue, onNew, onDelete }: Props) {
       </div>
       {(said ?? note) && <p className="home-note" role="status">{said ?? note}</p>}
       <p className="muted small home-foot">Careers are saved in this browser as you play. You can come back here at any time from the game.</p>
+      <p className="home-install"><InstallButton /></p>
     </div>
   );
 }

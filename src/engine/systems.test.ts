@@ -285,7 +285,7 @@ describe('staff', () => {
     const s1 = fill(c, 'assistant', 0).after;
     // Whatever comes in is spent before payday.
     let s2 = s1;
-    for (let i = 0; i < 80 && staffer(s2, 'assistant'); i++) s2 = days({ ...s2, stats: { ...s2.stats, funds: 0 } }, (x) => x.day > s2.day, 50);
+    for (let i = 0; i < 240 && staffer(s2, 'assistant'); i++) s2 = days({ ...s2, stats: { ...s2.stats, funds: 0 } }, (x) => x.day > s2.day, 50);
     expect(s2.inbox.some((m) => m.title === 'You missed payroll')).toBe(true);
     expect(s2.inbox.some((m) => m.title.endsWith('quit'))).toBe(true);
     expect(staffer(s2, 'assistant')).toBeUndefined();

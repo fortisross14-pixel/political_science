@@ -41,6 +41,46 @@ export interface Proposal {
   noise: Record<string, number>;
   playerVote?: Vote;
   result?: { yes: number; no: number; votes: Record<string, Vote> };
+  /** A bill of several pieces, voted on as one (the first piece is also `leverId`). */
+  clauses?: { leverId: string; from: number; to: number }[];
+  /** A bill's own name. */
+  title?: string;
+  /** Released to the press as well as to the council: public opinion weighs on the vote. */
+  public?: boolean;
+  /** When a passed bill takes effect (a week after the vote). */
+  effective?: number;
+  /** Put in force (bills take effect a week after they pass). */
+  done?: boolean;
+}
+
+/** One piece of a bill being written. */
+export interface Clause {
+  leverId: string;
+  to: number;
+}
+
+/**
+ * The residents a bill is aimed at: everyone who matches every breakdown chosen (any of the
+ * segments listed under it), in the districts listed (all if none).
+ */
+export interface Target {
+  belief?: string[];
+  edu?: string[];
+  family?: string[];
+  income?: string[];
+  districts?: string[];
+}
+
+/** A bill in the works, before it goes to the council. */
+export interface Bill {
+  uid: number;
+  title: string;
+  clauses: Clause[];
+  targets: Target[];
+  /** Drafting started on this day. */
+  started?: number;
+  /** The draft is ready on this day. */
+  ready?: number;
 }
 
 export interface Request {
@@ -341,6 +381,8 @@ export interface GameState {
   city: City;
   members: Member[];
   proposals: Proposal[];
+  /** Your bills still being put together or drafted. */
+  bills?: Bill[];
   nextUid: number;
   politics: Politics;
   /** How well each district knows and likes you, for campaigns. */

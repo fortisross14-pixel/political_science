@@ -38,7 +38,7 @@ import { carriedRecord, checkFormer, chronicle, leavePlace } from './chronicle';
 import { MISSION_DAYS, MISSIONS } from '../data/missions';
 import { actOnMandate } from './delegate';
 import { activeArc, afterArcChoice, arcNames, chainEvent, startArc } from './arcs';
-import type { Deal, Fx, GameState, Impact, Member, PostId, Proposal, Request, ScheduledAction, Seat, Vote } from './types';
+import type { Bill, Deal, Fx, GameState, Impact, Member, PostId, Proposal, Request, ScheduledAction, Seat, Target, Vote } from './types';
 
 export const TUNING = {
   eventChance: 0.06,
@@ -236,7 +236,17 @@ export function requestWho(state: GameState, r: Request): string {
   return m ? memberLabel(state, m) : 'A former member';
 }
 
-export const proposalTitle = (p: Proposal) => changeLabel(p.leverId, p.from, p.to);
+export const proposalTitle = (p: Proposal) => p.title ?? changeLabel(p.leverId, p.from, p.to);
+
+/** The pieces of a proposal: one change, or every piece of a bill. */
+export const piecesOf = (p: Proposal) => p.clauses ?? [{ leverId: p.leverId, from: p.from, to: p.to }];
+
+/** Every change before the council, on a desk, or passed and waiting to take effect. */
+export function livePieces(state: GameState): string[] {
+  return state.proposals
+    .filter((p) => p.status === 'pending' || p.status === 'desk' || (p.status === 'passed' && p.effective !== undefined && !p.done))
+    .flatMap((p) => piecesOf(p).map((k) => k.leverId));
+}
 export const pendingProposals = (state: GameState) => state.proposals.filter((p) => p.status === 'pending').sort((a, b) => a.voteDay - b.voteDay);
 
 export function reelectionChance(state: GameState): number {
@@ -254,6 +264,209 @@ function introduce(state: GameState, rng: Rng, leverId: string, to: number, spon
   const p: Proposal = { uid: state.nextUid++, leverId, from: state.city.settings[leverId] ?? leverDef(leverId).def, to, sponsor, introduced: state.day, voteDay, status: 'pending', lobby: {}, noise };
   state.proposals.push(p);
   return p;
+}
+
+/** Has this piece been overtaken since it was written (the policy no longer stands where it did)? */
+function isStale(state: GameState, leverId: string, from: number): boolean {
+  const pl = leverDef(leverId);
+  return pl.plan ? pl.plan.steps.some((x) => (state.city.settings[stepKey(pl.plan!, placeOf(state), x.d)] ?? 0) !== x.from)
+    : pl.change ? designNow(leverDef(pl.change.base), state.city.settings, state.city.designs) !== pl.change.from
+    : (state.city.settings[leverId] ?? pl.def) !== from;
+}
+
+/** How the public takes a bill as a whole: every piece's reaction added up. */
+export function bundleSupport(state: GameState, pieces: { leverId: string; to: number }[]): Support {
+  const place = placeOf(state);
+  const all = pieces.map((k) => support(place, state.city, k.leverId, k.to));
+  const views = Object.fromEntries(GROUP_IDS.map((g) => [g, all.reduce((a, x) => a + x.views[g], 0)])) as Record<GroupId, number>;
+  const byGroup = Object.fromEntries(GROUP_IDS.map((g) => [g, 1 / (1 + Math.exp(-views[g] / 2.5))])) as Record<GroupId, number>;
+  const sh = shares(place, state.city);
+  return { views, byGroup, money: all.reduce((a, x) => a + x.money, 0), people: GROUP_IDS.reduce((a, g) => a + sh[g] * byGroup[g], 0), out: all[0]!.out };
+}
+
+// ---------- bills: written, drafted, released, studied, voted, in force ----------
+
+/** The most pieces one bill can carry. */
+export const BILL_MAX = 8;
+
+/** Days of drafting a bill needs: two weeks for one plain change, up to three months for a big one. */
+export function draftDays(pieces: { leverId: string }[]): number {
+  let d = 8;
+  for (const k of pieces) {
+    const l = leverDef(k.leverId);
+    d += l.plan || l.months ? 18 : l.change ? 10 : 6;
+  }
+  return Math.max(14, Math.min(90, d));
+}
+
+/** The days of a bill's road once it is released today: two weeks of study, on the agenda the week before the vote. */
+export function billSchedule(day: number) {
+  const vote = nextMeeting(day + 14 + 6 - 1);
+  return { studyUntil: day + 14, agenda: vote - 6, vote, effective: vote + 7 };
+}
+
+/** Where one of your bills stands. */
+export function billStage(state: GameState, b: Bill): 'open' | 'drafting' | 'ready' {
+  if (b.ready === undefined) return 'open';
+  return state.day < b.ready ? 'drafting' : 'ready';
+}
+
+/** Where a bill before the council stands. */
+export function proposalStage(state: GameState, p: Proposal): 'study' | 'agenda' | 'vote' | 'waiting' | 'law' | 'failed' {
+  if (p.status === 'failed' || p.status === 'vetoed') return 'failed';
+  if (p.status === 'passed') return p.effective !== undefined && !p.done ? 'waiting' : 'law';
+  if (p.status === 'desk') return 'vote';
+  if (state.day >= p.voteDay) return 'vote';
+  return state.day >= p.voteDay - 6 ? 'agenda' : 'study';
+}
+
+const billOf = (state: GameState, uid: number) => state.bills?.find((b) => b.uid === uid);
+
+/** Start a new bill (empty). */
+export function newBill(prev: GameState, title?: string): GameState {
+  const state = structuredClone(prev);
+  const uid = state.nextUid++;
+  (state.bills ??= []).push({ uid, title: title?.trim() || `Bill ${(state.bills.length + 1)}`, clauses: [], targets: [] });
+  return state;
+}
+
+/** Why a piece cannot go into a bill, if it cannot. */
+export function clauseError(state: GameState, b: Bill | undefined, leverId: string, to: number): string | undefined {
+  if (!b) return 'No such bill';
+  if (b.ready !== undefined) return 'Drafting has started: no more pieces';
+  const err = changeError({ ...state, pending: undefined }, leverId, to);
+  if (err) return err;
+  const base = (id: string) => (isChange(id) ? parseChange(id).base : isPlan(id) ? parsePlan(id).base : id);
+  if (!b.clauses.some((k) => base(k.leverId) === base(leverId)) && b.clauses.length >= BILL_MAX) return `A bill holds at most ${BILL_MAX} pieces`;
+  return undefined;
+}
+
+/** Put a piece into a bill (replacing any piece about the same measure). */
+export function addClause(prev: GameState, billUid: number, leverId: string, to: number): GameState {
+  if (clauseError(prev, billOf(prev, billUid), leverId, to)) return prev;
+  const state = structuredClone(prev);
+  const b = billOf(state, billUid)!;
+  const base = (id: string) => (isChange(id) ? parseChange(id).base : isPlan(id) ? parsePlan(id).base : id);
+  b.clauses = b.clauses.filter((k) => base(k.leverId) !== base(leverId));
+  b.clauses.push({ leverId, to });
+  return state;
+}
+
+/** Edit a bill that has not gone to drafting: its name, its pieces, its target groups. */
+export function editBill(prev: GameState, billUid: number, edit: { title?: string; remove?: number; targets?: Target[] }): GameState {
+  const b0 = billOf(prev, billUid);
+  if (!b0) return prev;
+  const state = structuredClone(prev);
+  const b = billOf(state, billUid)!;
+  if (edit.title !== undefined && edit.title.trim()) b.title = edit.title.trim().slice(0, 80);
+  if (edit.targets) b.targets = edit.targets;
+  if (edit.remove !== undefined && b.ready === undefined) b.clauses.splice(edit.remove, 1);
+  return state;
+}
+
+/** Drop a bill you are writing. */
+export function dropBill(prev: GameState, billUid: number): GameState {
+  if (!billOf(prev, billUid)) return prev;
+  const state = structuredClone(prev);
+  state.bills = state.bills!.filter((b) => b.uid !== billUid);
+  return state;
+}
+
+/** Why a bill cannot go to drafting, if it cannot. */
+export function draftError(state: GameState, b: Bill | undefined): string | undefined {
+  if (!b) return 'No such bill';
+  if (b.ready !== undefined) return 'Already drafted';
+  if (!b.clauses.length) return 'Add at least one piece first';
+  for (const k of b.clauses) {
+    const err = changeError({ ...state, pending: undefined }, k.leverId, k.to);
+    if (err) return `${changeLabel(k.leverId, state.city.settings[k.leverId] ?? leverDef(k.leverId).def, k.to)}: ${err}`;
+  }
+  return undefined;
+}
+
+/** Send a bill to the lawyers: it is ready in two weeks to three months, by how much it does. */
+export function startDrafting(prev: GameState, billUid: number): GameState {
+  if (draftError(prev, billOf(prev, billUid))) return prev;
+  const state = structuredClone(prev);
+  const b = billOf(state, billUid)!;
+  b.started = state.day;
+  b.ready = state.day + draftDays(b.clauses);
+  return state;
+}
+
+/** Why a drafted bill cannot be released, if it cannot. */
+export function releaseError(state: GameState, b: Bill | undefined): string | undefined {
+  if (!b) return 'No such bill';
+  if (b.ready === undefined) return 'Draft it first';
+  if (state.day < b.ready) return `Still being drafted: ready ${formatDay(b.ready, false)}`;
+  if (state.stats.pc < TUNING.proposeCost) return `Needs ${TUNING.proposeCost} political capital`;
+  if (state.pending || state.gameOver) return 'Not now';
+  for (const k of b.clauses) {
+    const err = changeError(state, k.leverId, k.to);
+    if (err) return `${changeLabel(k.leverId, state.city.settings[k.leverId] ?? leverDef(k.leverId).def, k.to)}: ${err}`;
+  }
+  return undefined;
+}
+
+/**
+ * Release a drafted bill to the council. Members get two weeks to study it; it goes on the agenda
+ * the week before the vote. Public: you take it to the press too, so people know where you stand
+ * and members feel their districts more (good for a popular bill, bad for an unpopular one).
+ */
+export function releaseBill(prev: GameState, billUid: number, pub: boolean): GameState {
+  const b0 = billOf(prev, billUid);
+  if (releaseError(prev, b0)) return prev;
+  const state = structuredClone(prev);
+  const rng = makeRng(state.seed);
+  const b = billOf(state, billUid)!;
+  const when = billSchedule(state.day);
+  const first = b.clauses[0]!;
+  const p = introduce(state, rng, first.leverId, first.to, 'player', when.vote);
+  p.clauses = b.clauses.map((k) => ({ leverId: k.leverId, from: state.city.settings[k.leverId] ?? leverDef(k.leverId).def, to: k.to }));
+  p.title = b.title;
+  p.public = pub;
+  state.bills = state.bills!.filter((x) => x.uid !== billUid);
+  gain(state, { pc: -TUNING.proposeCost });
+  for (const k of b.clauses) {
+    practicePolicy(state, leverDef(k.leverId).area, 0.75 / b.clauses.length);
+    noteProposed(state, k.leverId, state.city.settings[k.leverId] ?? leverDef(k.leverId).def, k.to);
+  }
+  if (pub) {
+    // Going public puts your name on it now.
+    addRecord(state, scaleViews(bundleSupport(state, b.clauses), TUNING.proposeCredit));
+    recognizeAll(state, 2);
+  }
+  message(state, {
+    title: `${pub ? 'Released to the council and the press' : 'Released to the council'}: ${b.title}`,
+    line: `Members study it until ${formatDay(when.studyUntil, false)}; it goes on the agenda ${formatDay(when.agenda, false)} and is voted ${formatDay(when.vote, false)}. If it passes, it takes effect ${formatDay(when.effective, false)}.`,
+    kind: 'vote',
+  });
+  state.seed = rng.seed();
+  return state;
+}
+
+/** Bills that passed a week ago take effect. */
+function bringIntoForce(state: GameState) {
+  for (const p of state.proposals) {
+    if (p.status !== 'passed' || p.done || p.effective === undefined || p.effective > state.day) continue;
+    p.done = true;
+    const before = districtSnap(state);
+    const expect: Record<string, number> = {};
+    const mayor = state.seat === 'mayor' && p.sponsor === 'player';
+    const kept: string[] = [];
+    for (const k of p.clauses ?? []) {
+      if (isStale(state, k.leverId, k.from)) continue;
+      const f = forecastChange(state, k.leverId, k.to, mayor ? 0.8 : 0.3);
+      for (const [d, v] of Object.entries(f.byDistrict)) expect[d] = (expect[d] ?? 0) + v;
+      enact(state, k.leverId, k.to, mayor ? 0.8 : 0, undefined, p.sponsor === 'player');
+      kept.push(changeLabel(k.leverId, k.from, k.to));
+    }
+    if (!kept.length) continue;
+    message(state, { title: `In force: ${proposalTitle(p)}`, line: kept.length > 1 ? `${kept.length} pieces take effect today.` : `${kept[0]} takes effect today.`, body: kept.join('\n'), kind: 'result' });
+    const rng = makeRng(state.seed);
+    settleImpact(state, rng, before, proposalTitle(p), expect);
+    state.seed = rng.seed();
+  }
 }
 
 /** Put a change in force. `credit` is how much of the public's reaction lands on your record. */
@@ -338,7 +551,7 @@ export function changeError(state: GameState, leverId: string, to: number): stri
   const work = state.city.works?.find((w) => w.leverId === leverId || (isPlan(w.leverId) && l.base !== undefined && parsePlan(w.leverId).base === l.base && parsePlan(w.leverId).steps.some((x) => x.d === l.districtId)));
   if (work) return `Under construction until ${formatDay(work.done, false)}`;
   if (to < 0 || to >= l.options.length) return 'No such option';
-  if (state.proposals.some((p) => (p.leverId === leverId || (isChange(p.leverId) && parseChange(p.leverId).base === leverId)) && (p.status === 'pending' || p.status === 'desk'))) return 'A change to this is already before the council';
+  if (livePieces(state).some((id) => id === leverId || (isChange(id) && parseChange(id).base === leverId))) return 'A change to this is already before the council';
   if (l.design && state.city.works.some((w) => isChange(w.leverId) && parseChange(w.leverId).base === leverId)) return 'Being set up';
   if (state.pending || state.gameOver) return 'Not now';
   return undefined;
@@ -354,7 +567,7 @@ function designError(state: GameState, l: Lever): string | undefined {
   if (designNow(base, state.city.settings, state.city.designs) !== c.from) return 'Things have changed since this was drawn up';
   const same = (id: string) => id === c.base || (isChange(id) && parseChange(id).base === c.base);
   if (state.city.works.some((w) => same(w.leverId))) return 'It is still being set up';
-  if (state.proposals.some((p) => (p.status === 'pending' || p.status === 'desk') && same(p.leverId))) return 'A change to this is already before the council';
+  if (livePieces(state).some(same)) return 'A change to this is already before the council';
   if (state.pending || state.gameOver) return 'Not now';
   return undefined;
 }
@@ -375,7 +588,7 @@ function planError(state: GameState, l: Lever): string | undefined {
   const same = (id: string) => isPlan(id) && parsePlan(id).base === spec.base;
   const work = state.city.works?.find((w) => same(w.leverId) || spec.steps.some((x) => stepKey(spec, place, x.d) === w.leverId));
   if (work) return `Already being built: done around ${formatDay(work.done, false)}`;
-  if (state.proposals.some((p) => (p.status === 'pending' || p.status === 'desk') && same(p.leverId))) return 'A plan for this is already before the council';
+  if (livePieces(state).some(same)) return 'A plan for this is already before the council';
   if (state.pending || state.gameOver) return 'Not now';
   return undefined;
 }
@@ -472,7 +685,7 @@ export function signOrVeto(prev: GameState, sign: boolean): GameState {
 // ---------- the council ----------
 
 export function whip(state: GameState, p: Proposal) {
-  return councilForecast(state, { leverId: p.leverId, to: p.to, sponsor: p.sponsor, lobby: p.lobby, noise: p.noise });
+  return councilForecast(state, { leverId: p.leverId, to: p.to, sponsor: p.sponsor, lobby: p.lobby, noise: p.noise, clauses: p.clauses, public: p.public });
 }
 
 /** How your own district sees a change (positive: they want it). */
@@ -490,16 +703,14 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
   const add = (f: Forecast) => { for (const [k, v] of Object.entries(f.byDistrict)) expect[k] = (expect[k] ?? 0) + v; };
   for (const uid of uids) {
     const p = state.proposals.find((x) => x.uid === uid)!;
-    const pl = leverDef(p.leverId);
-    const stale = pl.plan ? pl.plan.steps.some((x) => (state.city.settings[stepKey(pl.plan!, placeOf(state), x.d)] ?? 0) !== x.from)
-      : pl.change ? designNow(leverDef(pl.change.base), state.city.settings, state.city.designs) !== pl.change.from
-      : (state.city.settings[p.leverId] ?? pl.def) !== p.from;
-    if (stale) {
+    // Pieces overtaken since they were written are dropped; a bill with nothing left is withdrawn.
+    if (p.clauses) p.clauses = p.clauses.filter((k) => !isStale(state, k.leverId, k.from));
+    if (p.clauses ? !p.clauses.length : isStale(state, p.leverId, p.from)) {
       p.status = 'failed';
       lines.push(`${proposalTitle(p)}: withdrawn (the policy already changed).`);
       continue;
     }
-    const sup = support(placeOf(state), state.city, p.leverId, p.to);
+    const sup = p.clauses ? bundleSupport(state, p.clauses) : support(placeOf(state), state.city, p.leverId, p.to);
     const record: Record<string, Vote> = {};
     let yes = 0;
     let no = 0;
@@ -517,7 +728,7 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
       if (v === 'yes') yes += m.seats;
       else no += m.seats;
       const deal = state.deals[m.id];
-      if (deal && p.sponsor === 'player' && deal.theyOwe > 0 && v === 'yes' && (!deal.mine || deal.mine.leverId === p.leverId)) {
+      if (deal && p.sponsor === 'player' && deal.theyOwe > 0 && v === 'yes' && (!deal.mine || piecesOf(p).some((k) => k.leverId === deal.mine!.leverId))) {
         deal.theyOwe--;
         deal.mine = undefined;
       }
@@ -525,7 +736,7 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
       if (pv !== 'abstain') m.rel = clamp(m.rel + (pv === v ? 2 : -2), -100, 100);
       if (p.sponsor === m.id) {
         m.rel = clamp(m.rel + (pv === 'yes' ? 8 : pv === 'no' ? -8 : -2), -100, 100);
-        if (deal && deal.iOwe > 0 && (!deal.theirs || deal.theirs.leverId === p.leverId)) {
+        if (deal && deal.iOwe > 0 && (!deal.theirs || piecesOf(p).some((k) => k.leverId === deal.theirs!.leverId))) {
           deal.iOwe--;
           deal.theirs = undefined;
           if (pv !== 'yes') {
@@ -538,11 +749,13 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
     }
     p.result = { yes, no, votes: record };
     const passed = yes > no;
-    if (council) noteVote(state, p.leverId, p.from, p.to, pv, passed);
-    else if (p.sponsor === 'player' && !passed) noteFailed(state, p.leverId);
-    if (council && p.sponsor === 'player' && !passed) noteFailed(state, p.leverId);
-    if (council && pv !== 'abstain') add(forecastChange(state, p.leverId, p.to, pv === 'yes' ? 0.5 : -0.35));
-    if (!council && p.sponsor === 'player' && passed) add(forecastChange(state, p.leverId, p.to, 0.8));
+    for (const k of piecesOf(p)) {
+      if (council) noteVote(state, k.leverId, k.from, k.to, pv, passed);
+      else if (p.sponsor === 'player' && !passed) noteFailed(state, k.leverId);
+      if (council && p.sponsor === 'player' && !passed) noteFailed(state, k.leverId);
+      if (council && pv !== 'abstain') add(forecastChange(state, k.leverId, k.to, pv === 'yes' ? 0.5 : -0.35));
+      if (!council && p.sponsor === 'player' && passed && !p.clauses) add(forecastChange(state, k.leverId, k.to, 0.8));
+    }
     if (council) {
       // Your district judges your vote.
       if (pv === 'yes') addRecord(state, scaleViews(sup, 0.5));
@@ -559,11 +772,15 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
     } else if (!council && p.sponsor !== 'player') {
       p.status = 'desk';
       push(state, { kind: 'sign', uid });
+    } else if (p.clauses) {
+      // A bill: it takes effect a week after the vote.
+      p.status = 'passed';
+      p.effective = state.day + 7;
     } else {
       p.status = 'passed';
       enact(state, p.leverId, p.to, !council && p.sponsor === 'player' ? 0.8 : 0, sup, p.sponsor === 'player');
     }
-    lines.push(`${proposalTitle(p)}: ${passed ? 'PASSED' : 'FAILED'} ${yes}–${no}${council ? ` (you: ${pv})` : p.status === 'desk' ? ' (on your desk)' : ''}`);
+    lines.push(`${proposalTitle(p)}: ${passed ? 'PASSED' : 'FAILED'} ${yes}–${no}${council ? ` (you: ${pv})` : p.status === 'desk' ? ' (on your desk)' : ''}${p.effective ? `. In force from ${formatDay(p.effective, false)}` : ''}`);
   }
   message(state, { title: 'The votes', line: lines[0] ?? 'No votes', body: lines.join('\n'), kind: 'result' });
   if (Object.keys(expect).length) settleImpact(state, rng, before, 'the council votes', expect);
@@ -1534,6 +1751,11 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   if (state.race && state.day === state.race.electionDay) {
     startNight(state, rng);
     stop('Election night');
+  }
+
+  bringIntoForce(state);
+  for (const b of state.bills ?? []) {
+    if (b.ready === state.day) message(state, { title: `Draft ready: ${b.title}`, line: 'Release it to the council when you are ready, quietly or with the press.', kind: 'vote' });
   }
 
   // Council meeting.

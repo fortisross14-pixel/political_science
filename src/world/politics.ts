@@ -123,25 +123,44 @@ export interface Change {
   sponsor: string;
   lobby?: Record<string, number>;
   noise?: Record<string, number>;
+  /** A bill of several pieces: judged as a whole. */
+  clauses?: { leverId: string; to: number }[];
+  /** Released to the press: members feel their district's view more. */
+  public?: boolean;
+}
+
+/** Extra drag on a bill per piece past the third: lawmakers distrust omnibus bills. */
+export const OMNIBUS = 0.15;
+/** How much more a member weighs the district when a bill is public. */
+export const PUBLIC_WEIGHT = 1.5;
+
+/** How a member's district and their own convictions score one change (before who is asking). */
+function changeScore(state: GameState, place: PlaceDef, m: Member, leverId: string, to: number, sup: Support | undefined, pub: boolean): number {
+  const l = leverDef(leverId);
+  const s = sup ?? support(place, state.city, leverId, to);
+  const ds = districtShares(place, state.city, m.districtId);
+  let district = 0;
+  for (const g of GROUP_IDS) district += ds[g] * s.views[g];
+  const from = state.city.settings[leverId] ?? l.def;
+  const own = 4 * stanceGain(l.options[from]!, l.options[to]!, m.econ, m.soc);
+  // A design aimed at some districts: their members feel what lands on their doorstep.
+  if (l.localBy) district += 1.2 * (l.localBy[m.districtId] ?? 0);
+  let score = (0.55 * district * (pub ? PUBLIC_WEIGHT : 1) + 0.45 * own) / 2.5;
+  // Lawmakers read the budget office too; the ones who lean toward saving read it twice.
+  score += (s.money * (0.3 + 0.6 * Math.max(0, m.econ))) / 2.5;
+  return score;
 }
 
 /** Chance that a council member votes yes. */
 export function memberChance(state: GameState, m: Member, c: Change, sup?: Support): number {
   const place = placeDef(state.placeId);
-  const l = leverDef(c.leverId);
-  const s = sup ?? support(place, state.city, c.leverId, c.to);
-  const ds = districtShares(place, state.city, m.districtId);
-  let district = 0;
-  for (const g of GROUP_IDS) district += ds[g] * s.views[g];
-  const from = state.city.settings[c.leverId] ?? l.def;
-  const own = 4 * stanceGain(l.options[from]!, l.options[c.to]!, m.econ, m.soc);
-  // A design aimed at some districts: their members feel what lands on their doorstep.
-  if (l.localBy) district += 1.2 * (l.localBy[m.districtId] ?? 0);
-  let score = (0.55 * district + 0.45 * own) / 2.5;
-  // Lawmakers read the budget office too; the ones who lean toward saving read it twice.
-  score += (s.money * (0.3 + 0.6 * Math.max(0, m.econ))) / 2.5;
+  const pieces = c.clauses?.length ? c.clauses : [{ leverId: c.leverId, to: c.to }];
+  let score = 0;
+  for (const k of pieces) score += changeScore(state, place, m, k.leverId, k.to, pieces.length === 1 ? sup : undefined, !!c.public);
+  score -= OMNIBUS * Math.max(0, pieces.length - 3);
+  const area = leverDef(pieces[0]!.leverId).area;
   if (c.sponsor === 'player') {
-    score += m.rel / 50 + (state.seat === 'mayor' ? 0.2 : 0) - (state.politics.censured ? 0.6 : 0) + billBonus(state, l.area);
+    score += m.rel / 50 + (state.seat === 'mayor' ? 0.2 : 0) - (state.politics.censured ? 0.6 : 0) + billBonus(state, area);
     if ((state.deals[m.id]?.theyOwe ?? 0) > 0) score += 4;
   } else if (c.sponsor === m.id) score += 3;
   else if (c.sponsor === 'mayor') score += m.party === place.mayor.party ? 0.4 : -0.2;

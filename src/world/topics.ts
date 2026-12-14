@@ -1,7 +1,8 @@
 // The parts of each area, as the player browses them. Most parts are an area's finer scores; a few
 // areas have parts that are not scored on their own (taxes, social). Every measure belongs to one
 // part, so nothing is left in a catch-all.
-import type { AreaId } from './types';
+import type { MetricDef } from './areas';
+import type { AreaId, Lever } from './types';
 
 export interface Topic {
   id: string;
@@ -23,6 +24,19 @@ export const EXTRA_TOPICS: Partial<Record<AreaId, Topic[]>> = {
 
 /** Measures whose part is not simply the finer score they move most. */
 export const TOPIC: Record<string, string> = {
+  wageTheft: 's.work', summerJobs: 's.work',
+  localIncomeTax: 'lowTaxes', landValueTax: 'lowTaxes', parcelTax: 'lowTaxes',
+  renterCredit: 't.relief', smallBizTaxBreak: 't.relief', greenCredit: 't.relief',
+  welcomeCenter: 's.belonging', cityId: 's.belonging', adultEnglish: 's.belonging', citizenship: 's.belonging',
+  jobsCenter: 'jobs', crossings: 'bikes', walkways: 'bikes', elevatedPark: 'bikes', outerLoop: 'bikes',
+  sewerSeparation: 'water', groceryRides: 'seniorCare', groceryDelivery: 'seniorCare', fallPrevention: 'seniorCare',
+  recoveryHousing: 'mental', seniorTech: 'seniorCare', defibrillators: 'response', alerts: 'response',
+  parentLeave: 'childcare', homeVisiting: 'childcare', homeDaycare: 'childcare', dualEnrollment: 'college',
+  apprenticeships: 'college', tradeTracks: 'secondary', schoolVouchers: 'charter', curbRamps: 'pavement',
+  streetSweeping: 'pavement', waterAssistance: 'water', hydrants: 'water', railFares: 'rail', parkAndRide: 'rail',
+  streetcar: 'rail', commuterRail: 'rail', stationShops: 'stations', coolingCenters: 'climate', wetlands: 'cleanWater',
+  pfas: 'cleanWater', floodBuyouts: 'climate', disabilityOffice: 'fairness', votingAccess: 'fairness', bookmobile: 'libraries',
+  dentalVan: 'access', crisisLine: 'mental', schoolCounselors: 'mental', groceryStore: 'food', doubleUp: 'food',
   // taxes
   propertyTax: 'lowTaxes', salesTax: 'lowTaxes', businessTax: 'lowTaxes',
   hotelTax: 't.targeted', commuterTax: 't.targeted', impactFees: 't.targeted', sodaTax: 't.targeted', fees: 't.targeted',
@@ -55,3 +69,20 @@ export const TOPIC: Record<string, string> = {
   // civic
   open: 'openness', curfew: 'fairness', equity: 'fairness',
 };
+
+/** Which part of its area a measure sits in: its own part if it has one, else the score it moves most. */
+export function subOf(l: Lever, metrics: MetricDef[]): string {
+  const t = TOPIC[l.id];
+  if (t && (metrics.some((x) => x.id === t) || t.includes('.'))) return t;
+  let best = 'general';
+  let size = 0;
+  for (const o of l.options) {
+    for (const [k, v] of Object.entries(o.m ?? {})) {
+      if (Math.abs(v) > size && metrics.some((x) => x.id === k)) {
+        best = k;
+        size = Math.abs(v);
+      }
+    }
+  }
+  return best;
+}

@@ -22,7 +22,7 @@ import { play } from './audio';
 import { Bar, money, pct, signed, WhipBar } from './bits';
 import type { Update } from './Game';
 import { TrendChart } from './TrendChart';
-import { EXTRA_TOPICS, TOPIC } from '../world/topics';
+import { EXTRA_TOPICS, subOf } from '../world/topics';
 import { Designer, DesignRow } from './Designer';
 import { DistrictArrows } from './DistrictArrows';
 import { forecastChange } from '../engine/impact';
@@ -557,21 +557,6 @@ const plannable = (l: Lever) => l.kind === 'initiative' || l.kind === 'facility'
 const baseOf = (id: string) => (isPlan(id) ? parsePlan(id).base : isChange(id) ? parseChange(id).base : (leverDef(id).base ?? id));
 
 /** Which part of its area a measure mostly belongs to: the finer score it moves most. */
-function subOf(l: Lever, metrics: MetricDef[]): string {
-  const t = TOPIC[l.id];
-  if (t && (metrics.some((x) => x.id === t) || t.includes('.'))) return t;
-  let best = 'general';
-  let size = 0;
-  for (const o of l.options) {
-    for (const [k, v] of Object.entries(o.m ?? {})) {
-      if (Math.abs(v) > size && metrics.some((x) => x.id === k)) {
-        best = k;
-        size = Math.abs(v);
-      }
-    }
-  }
-  return best;
-}
 
 /** How much of a measure is in use: districts reached, sites open, or simply on. */
 function activeIn(place: ReturnType<typeof placeOf>, city: GameState['city'], l: Lever): number {
