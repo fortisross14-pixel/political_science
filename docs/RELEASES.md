@@ -346,3 +346,37 @@ have starting numbers that look right next to their neighbors, but nobody has pl
   and angers others in the same district and nets out small. One arrow now starts at 0.05 points
   and two at 0.4 (were 0.1 and 0.5); the bill table's colors use 0.05 / 0.15 / 0.4 / 0.8. What
   happens after a vote is unchanged.
+
+### 1.7.2 — measures move people twice as much
+- Passing, proposing, voting for and decreeing a measure now shifts each group's view of you twice
+  as much (`IMPACT = 2` in `src/engine/impact.ts`, used by forecasts and by what actually happens).
+  District cells showing an arrow: Maple Hollow 62% → 70%, Oakmont 52% (41% before 1.7.1). The full suite (218
+  tests) passed unchanged, so no balance test needed retuning.
+
+### 1.8 "Designed campaign actions"
+- Every campaign move is designed, not switched on (`src/engine/plays.ts`, `src/ui/PlayWindow.tsx`):
+  - Ad campaign: one or more media (newspapers and mailers, billboards, radio, TV, online, social
+    media), each reaching its own people district by district; about you, a core or secondary
+    platform item, or an attack on a chosen opponent (integrity, a 25% chance to backfire); where
+    (print, billboards, online and social can be aimed; radio and TV can't); budget low/medium/high;
+    one week, two weeks or a month. Ads run day by day and wear out with repetition per medium. In a
+    one-district race airtime costs 70%.
+  - Door-knocking: where, 300/1,000/3,000 homes, what you say (who you are, your plan, or listening),
+    who knocks (you, only when you hold no office; or volunteers, who are needed in numbers).
+  - Rally: where, a hall, a park or an arena (an arena where you are little known can play to empty
+    seats), about you or your plan.
+  - Fundraiser: small-donor dinner; big-donor reception (2.2×, capital, 20% chance of a "bought"
+    story); online drive (grows with volunteers and a digital manager).
+  - Get out the vote (last three weeks): phone banks or phones and rides, by district; more teams.
+  - Debates: two or three invitations per race with debates (forum, business debate, the televised
+    one). Accept or decline; a declined debate is an empty chair that helps your opponents. Debate
+    prep (up to 3) makes a punch likelier, policy answers stronger and stories warmer.
+- Arrows by district before booking (in points of your vote share); after a move lands, a
+  "how it landed" message with exact points, never quite the forecast, small surprises marked
+  unexpected. Long ad runs are forecast with the fading that happens while they run.
+- Opponents start with their party, often a lobby, and volunteers who canvass each week and knock
+  on doors; their ads name the media they buy. Shown on the Campaign page.
+- Four strategy players (`strategyPlay` in `bots.ts`), 20 first races each: money 16 wins, digital
+  17, grassroots 16, machine 16; the old plain campaign 13, doing nothing 1. Big-donor money had made
+  the money route win 19 of 20 until local ads were priced up and repeated ads wore out faster.
+- `plays.test.ts` (9). The browser check designs and books an ad at laptop and phone sizes.

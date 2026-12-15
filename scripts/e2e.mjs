@@ -192,6 +192,23 @@ try {
     await page.screenshot({ path: `${OUT}/candidate-${w}.png`, fullPage: true });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (over > 1) fail(`candidate ${w}: the campaign page scrolls sideways by ${over}px`);
+    // Design an ad campaign: two media, about the core item, a medium budget for two weeks; arrows, then book it.
+    await page.locator('.move-grid .pick-action', { hasText: 'Ad campaign' }).click();
+    if (!(await page.locator('.play-win').count())) fail(`candidate ${w}: the ad designer did not open`);
+    await page.locator('.pw-card', { hasText: 'Radio' }).click();
+    const win = page.locator('.play-win');
+    await win.locator('.seg button', { hasText: /^Core/ }).click();
+    await win.locator('.seg button', { hasText: /^Medium$/ }).click();
+    await win.locator('.seg button', { hasText: /^2 weeks$/ }).click();
+    if (!(await page.locator('.pw-arrow-row .arrows').count())) fail(`candidate ${w}: no arrows in the ad designer`);
+    await page.screenshot({ path: `${OUT}/play-${w}.png` });
+    const pw = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (pw > 1) fail(`candidate ${w}: the ad designer scrolls sideways by ${pw}px`);
+    const bookBtn = page.locator('.pw-book .btn.primary');
+    if (await bookBtn.isDisabled()) fail(`candidate ${w}: cannot book the ad: ${await bookBtn.innerText()}`);
+    await bookBtn.click();
+    if (await page.locator('.play-win').count()) fail(`candidate ${w}: booking the ad did not close the designer`);
+    if (!(await page.locator('.booked-play', { hasText: 'Radio' }).count())) fail(`candidate ${w}: the booked ad is not listed`);
     await ctx.close();
   }
   if (errors.length) fail(`console errors:\n${errors.join('\n')}`);

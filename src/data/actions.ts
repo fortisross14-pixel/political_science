@@ -5,7 +5,9 @@ import type { ActionDef } from '../engine/types';
 export const ACTIONS: ActionDef[] = [
   { id: 'rally', name: 'Rally', line: 'A rally in a place you pick: they get to know you.', slots: 1, energy: 11, pc: 0, funds: 600, seat: 'any', group: 'Campaign', target: 'district', campaign: true },
   { id: 'doors', name: 'Door-knocking', line: 'Three days of doors in a place you pick. Wins hearts and Election Day volunteers.', slots: 9, energy: 20, pc: 0, funds: 0, seat: 'any', group: 'Campaign', target: 'district', campaign: true },
-  { id: 'tv-ad', name: 'TV ad buy', line: 'A week of ads: everyone hears your name.', slots: 1, energy: 4, pc: 0, funds: 5000, seat: 'any', group: 'Campaign', campaign: true },
+  { id: 'tv-ad', name: 'Ad campaign', line: 'Choose the media, the message, where, how much and for how long.', slots: 1, energy: 4, pc: 0, funds: 5000, seat: 'any', group: 'Campaign', campaign: true },
+  { id: 'gotv', name: 'Get out the vote', line: 'Phone banks and rides to the polls in the last three weeks: more teams for Election Day.', slots: 1, energy: 5, pc: 0, funds: 200, seat: 'any', group: 'Campaign', campaign: true },
+  { id: 'debate-prep', name: 'Debate prep', line: 'Mock debates with your staff before a debate you accepted.', slots: 2, energy: 6, pc: 0, funds: 0, seat: 'any', group: 'Campaign', campaign: true },
   { id: 'attack-ad', name: 'Attack ad', line: 'Hit your strongest opponent. Costs some integrity.', slots: 1, energy: 4, pc: 0, funds: 4000, seat: 'any', group: 'Campaign', campaign: true },
 
   { id: 'office-hours', name: 'Office hours', line: 'Hear out the people you represent.', slots: 1, energy: 9, pc: 0, funds: 0, seat: 'council', group: 'Your district' },

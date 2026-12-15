@@ -14,6 +14,8 @@ import type { GameState, Impact } from './types';
 
 /** Approval points for one arrow, and for two. Below the first, no arrow. */
 export const ARROWS = { one: 0.05, two: 0.4 };
+/** How strongly a measure moves the people it touches, against the 1.7 baseline. */
+export const IMPACT = 2;
 /** Below this, an effect nobody forecast is "unexpected"; above it, it would have been seen coming. */
 export const UNEXPECTED = 0.5;
 
@@ -51,7 +53,7 @@ export function forecastGroups(state: GameState, groups: Partial<Record<GroupId,
 export function forecastChange(state: GameState, leverId: string, to: number, credit: number): Forecast {
   const place = placeOf(state);
   const sup = support(place, state.city, leverId, to);
-  const groups = Object.fromEntries(GROUP_IDS.map((g) => [g, clamp(sup.views[g], -8, 8) * credit])) as Record<GroupId, number>;
+  const groups = Object.fromEntries(GROUP_IDS.map((g) => [g, clamp(sup.views[g], -8, 8) * credit * IMPACT])) as Record<GroupId, number>;
   const l = leverDef(leverId);
   const from = state.city.settings[leverId] ?? l.def;
   const a = l.options[from]!;

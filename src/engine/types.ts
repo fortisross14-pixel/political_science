@@ -174,6 +174,9 @@ export interface ScheduledAction {
   districtId?: string;
   leverId?: string;
   to?: number;
+  /** A campaign move you designed (plays.ts), and what it costs: it replaces the action's fixed price. */
+  play?: import('./plays').PlayDesign;
+  cost?: { funds: number; energy: number; pc: number };
 }
 
 /** What an event option does. */
@@ -299,6 +302,9 @@ export interface Candidate {
   style?: import('./rivalry').RivalStyle;
   /** Attacks they have taken, by who made them ('you' for the player). */
   grudge?: Record<string, number>;
+  /** Volunteers working for them, and who has endorsed them. */
+  volunteers?: number;
+  backers?: string[];
 }
 
 export interface Race {
@@ -319,6 +325,17 @@ export interface Race {
   /** Volunteers working for you, and who has endorsed you, passed or turned against you. */
   volunteers?: number;
   backers?: Record<string, 'backing' | 'against' | 'declined'>;
+  /** Ad campaigns on the air: what runs, days left, its luck and what it has moved so far (plays.ts). */
+  running?: { design: Extract<import('./plays').PlayDesign, { kind: 'ad' }>; days: number; left: number; luck: number; moved: Record<string, number>; forecast: Record<string, number> }[];
+  /** Weeks of ads bought so far, by medium: each new week in the same medium is worth a little less. */
+  adWeeks?: Partial<Record<import('./plays').Media, number>>;
+  /** Get-out-the-vote drives so far, by district. */
+  gotv?: Record<string, number>;
+  /** Debate preparation done for the next debate, 0 to 3. */
+  prep?: number;
+  debates?: import('./plays').Debate[];
+  /** The debate on stage right now: how much it matters and how prepared you are. */
+  debateNow?: { weight: number; prep: number };
 }
 
 export interface NightDistrict {

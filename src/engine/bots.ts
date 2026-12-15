@@ -10,7 +10,9 @@ import { chamber, councilForecast, possibleMoves, support } from '../world/polit
 import type { IndicatorId } from '../world/types';
 import { answerOpening, chooseDebate, decided, districtIntention, evOf, nightAdvance } from './campaign';
 import { officeScore } from './legacy';
-import { actionError, castVotes, changeError, chooseEventOption, continueSim, decree, dismissNotice, districtView, enroll, propose, scheduleAction, signOrVeto, takeOffice, trainingError } from './sim';
+import { askEndorsement, pledgeError, pledgeOffers, prospects, seekError, takePledge } from './backing';
+import { answerDebate, gotvOpen, nextDebate, type PlayDesign } from './plays';
+import { actionError, bookPlay, castVotes, changeError, chooseEventOption, continueSim, decree, dismissNotice, districtView, enroll, propose, scheduleAction, signOrVeto, takeOffice, trainingError } from './sim';
 import { courseGain, ownSkill, parOf, TRAININGS, type Skills } from './skills';
 import { BANDS, qualityRange, rankOf, staffCap, staffOf, type Band, type RoleId } from './staff';
 import { closeJob, hire, hireError, openError, openJob, payroll, salaryUnits } from './staffing';
@@ -319,3 +321,92 @@ export const BOTS = {
   legRandom: { ev: mid, sign: 'popular', votes: 'random' } as Bot,
   legIdle: { ev: mid, sign: 'popular', votes: 'abstain' } as Bot,
 };
+
+// ---------- campaign strategies (1.8): four ways to run, for the balance tests ----------
+
+type Strategy = 'money' | 'grassroots' | 'digital' | 'machine';
+
+/** Where a campaign move does most: big, close, and not yet well known. */
+function hotDistrict(s: GameState, k = 0): string {
+  const race = s.race!;
+  const score = (id: string) => {
+    const d = decided(districtIntention(s, race, id).shares);
+    const margin = Math.abs(d[0]! - Math.max(...d.slice(1)));
+    const size = race.ec ? evOf(s, id) : (placeDef(race.placeId).districts.find((x) => x.id === id)?.weight ?? 1);
+    return size * Math.exp(-margin / 0.08) * (1.3 - (s.opinion[id]?.rec ?? 0));
+  };
+  return [...race.districts].sort((a, b) => score(b) - score(a))[k % Math.min(3, race.districts.length)]!;
+}
+
+const tryPlay = (s: GameState, d: PlayDesign) => {
+  const n = bookPlay(s, d);
+  return n === s ? undefined : n;
+};
+
+/** A campaign run one way: money (lobby pledges, big donors, TV), grassroots (doors, halls), digital (social and online), machine (endorsements, rallies). */
+export function strategyPlay(kind: Strategy): Play {
+  return (s) => {
+    const race = s.race;
+    if (!race) return undefined;
+    // The once-a-race moves first: endorsements, pledges, debates.
+    if (kind === 'machine') {
+      for (const p of prospects(s).filter((x) => x.status === 'open' && (x.kind !== 'lobby' || x.chance > 0.3)).sort((a, b) => b.chance - a.chance)) {
+        if (!seekError(s, p.id)) return askEndorsement(s, p.id);
+      }
+    }
+    if (kind === 'money') {
+      const o = pledgeOffers(s).sort((a, b) => b.second.funds - a.second.funds)[0];
+      const open = (s.lobbyPledges ?? []).filter((p) => p.status === 'open').length;
+      if (o && open < 3 && !pledgeError(s, o.lobbyId, 'second')) return takePledge(s, o.lobbyId, 'second');
+    }
+    const i = race.debates?.findIndex((x) => x.status === 'invited' && x.day > s.day) ?? -1;
+    if (i >= 0) return answerDebate(s, i, true);
+    if (busy(s)) return undefined;
+    if (s.stats.energy < 30) return scheduleAction(s, 'rest');
+    const w = hotDistrict(s, Math.floor(s.day / 3));
+    const plat = s.platform?.core.length ? 'core' : 'self';
+    if (gotvOpen(s) && (race.gotv?.[w] ?? 0) < 2) {
+      const n = tryPlay(s, { kind: 'gotv', districts: [w], effort: 2 });
+      if (n) return n;
+    }
+    if (nextDebate(s) && (race.prep ?? 0) < 2) {
+      const n = tryPlay(s, { kind: 'prep' });
+      if (n) return n;
+    }
+    const plays: PlayDesign[] =
+      kind === 'money' ? [
+        { kind: 'ad', media: ['tv', 'radio'], topic: plat, budget: 2, districts: [], weeks: 2 },
+        { kind: 'ad', media: ['tv'], topic: 'self', budget: 1, districts: [], weeks: 1 },
+        { kind: 'fundraiser', type: 'big' },
+        { kind: 'rally', district: w, size: 'park', pitch: 'self' },
+      ] : kind === 'grassroots' ? [
+        { kind: 'doors', districts: [w], homes: 1000, pitch: s.day % 2 ? 'listen' : plat, who: s.candidate ? 'you' : 'volunteers' },
+        { kind: 'doors', districts: [w], homes: 300, pitch: 'listen', who: 'volunteers' },
+        { kind: 'rally', district: w, size: 'hall', pitch: plat },
+        { kind: 'fundraiser', type: 'small' },
+      ] : kind === 'digital' ? [
+        { kind: 'ad', media: ['social', 'online'], topic: s.day % 3 ? plat : 'self', budget: 2, districts: race.districts.length > 2 ? [w] : [], weeks: 2 },
+        { kind: 'fundraiser', type: 'online' },
+        { kind: 'rally', district: w, size: 'hall', pitch: 'self' },
+        { kind: 'ad', media: ['social'], topic: 'self', budget: 1, districts: [], weeks: 1 },
+      ] : [
+        { kind: 'rally', district: w, size: 'park', pitch: plat },
+        { kind: 'doors', districts: [w], homes: 1000, pitch: 'self', who: 'volunteers' },
+        { kind: 'fundraiser', type: 'small' },
+        { kind: 'ad', media: ['print'], topic: 'self', budget: 2, districts: [], weeks: 2 },
+      ];
+    // Money first when the war chest is low; otherwise the first move that can be booked.
+    const raise = plays.find((p) => p.kind === 'fundraiser');
+    if (raise && s.stats.funds < 1500 && s.day % 3 === 0) {
+      const n = tryPlay(s, raise);
+      if (n) return n;
+    }
+    for (const p of plays) {
+      if (p.kind === 'fundraiser' && s.day % 4 !== 0) continue;
+      if (p.kind === 'ad' && (race.running?.length ?? 0) >= 2) continue;
+      const n = tryPlay(s, p);
+      if (n) return n;
+    }
+    return undefined;
+  };
+}

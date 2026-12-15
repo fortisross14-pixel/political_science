@@ -2,7 +2,7 @@
 // groups, your party, the local paper), the volunteers they bring, and pledges to lobbies: money
 // and capital now for a bill in your platform, to be passed if you win. Lobbies share one memory
 // of whether you keep your word.
-import { GROUP_IDS } from '../world/groups';
+import { GROUP_IDS, GROUPS } from '../world/groups';
 import { leverDef, leversOf } from '../world/levers';
 import { clamp } from '../world/model';
 import { placeDef } from '../world/places';
@@ -14,8 +14,8 @@ import { lobbiesOf, lobbyDef, lobbyName, lobbyState, type LobbyDef } from './lob
 import { PROGRAM } from './program';
 import { dealMult, edge } from './skills';
 import { staffCampaign, staffer } from './staff';
-import { makeRng } from './rng';
-import type { GameState } from './types';
+import { makeRng, type Rng } from './rng';
+import type { GameState, Race } from './types';
 import { changeLabel } from '../world/politics';
 
 export type Focus = 'field' | 'money' | 'press' | 'digital';
@@ -416,4 +416,47 @@ export function askEndorsement(prev: GameState, id: string): GameState {
   const state = seekEndorsement(prev, id, roll);
   state.seed = rng.seed();
   return state;
+}
+
+// ---------- your opponents' backers ----------
+
+/** A lobby's people lean this way, -1 (left) to +1 (right). */
+const lobbyLean = (L: LobbyDef) => {
+  const ids = Object.keys(L.voice) as GroupId[];
+  return ids.length ? ids.reduce((a, g) => a + GROUPS[g].lean, 0) / ids.length : 0;
+};
+
+/** At the start of a race each opponent has their party, maybe a lobby that fits them, and volunteers to match. */
+export function rivalBackers(state: GameState, rng: Rng, race: Race) {
+  const lobbies = lobbiesOf(placeDef(race.placeId));
+  for (const c of race.candidates) {
+    if (c.player) continue;
+    const names: string[] = [];
+    let vol = 15 + Math.round(rng.next() * 30);
+    if (c.party !== 'I' && c.party !== state.player.party) {
+      names.push(c.party === 'D' ? 'The Democratic Party' : 'The Republican Party');
+      vol += BACKING.volunteers.party * 0.6;
+    }
+    const fits = lobbies.filter((L) => !race.backers?.[L.id] && Math.sign(lobbyLean(L)) === Math.sign(c.lean || 0.01));
+    if (fits.length && rng.next() < 0.7) {
+      const L = fits[Math.floor(rng.next() * fits.length)]!;
+      names.push(lobbyName(placeDef(race.placeId), L.id));
+      race.backers = { ...(race.backers ?? {}), [L.id]: 'against' };
+      vol += BACKING.volunteers[L.kind] * 0.6;
+    }
+    c.backers = names;
+    c.volunteers = Math.round(vol);
+  }
+}
+
+/** Each Monday: an opponent's volunteers knock on doors for them, as yours do for you. */
+export function rivalVolunteerWeek(race: Race) {
+  for (const c of race.candidates) {
+    if (c.player || !c.volunteers) continue;
+    const per = c.volunteers / 100 / Math.max(1, Math.sqrt(race.districts.length));
+    for (const w of race.districts) {
+      c.rec[w] = clamp((c.rec[w] ?? 0) + BACKING.weekRec * per * (1 - (c.rec[w] ?? 0)), 0, 1);
+      c.fav[w] = clamp((c.fav[w] ?? 0) + BACKING.weekFav * per, -1, 1);
+    }
+  }
 }

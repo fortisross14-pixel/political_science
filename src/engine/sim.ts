@@ -6,7 +6,7 @@ import { GROUP_IDS, GROUPS } from '../world/groups';
 import { isPlan, leverDef, leversOf, parsePlan, stepKey, unavailable } from '../world/levers';
 import { designNow, isChange, OFF, parseChange } from '../world/designs';
 import { driftPeople } from '../world/people';
-import { forecastChange, settleImpact, snapshot as districtSnap, type Forecast } from './impact';
+import { forecastChange, IMPACT, settleImpact, snapshot as districtSnap, type Forecast } from './impact';
 import { budgetTick, costlyPieces, settleCosts } from './budgetRisk';
 import { applyDesign, applyPlan, bondRate, capitalOf, carry, clamp, debtRatio, districtShares, driversOf, finances, groupIdeal, lockOf, newCity, shares, tickCity, touch } from '../world/model';
 import { percentiles } from '../world/rivals';
@@ -34,6 +34,7 @@ import { noteEnacted, noteFailed, noteProposed, noteSigned, noteVote, refreshCar
 import { finishPlan, finishSetup, tickWorks } from './works';
 import { beginProgram, boostOf, judgeProgram, noteActed } from './program';
 import { checkPledges, focusOf, judgeLobbyPledges, volunteerWeek } from './backing';
+import { debateToday, PLAY_DEF, playCost, playRuleError, RAISES, runPlay, tickPlays, type PlayDesign } from './plays';
 import { watchNumbers } from './numbers';
 import { closePledges, judgePledges, noteTaxChange } from './pledges';
 import { modeOf, type Mode } from './modes';
@@ -269,7 +270,7 @@ export function reelectionChance(state: GameState): number {
 }
 
 const boostViews = (v: Record<string, number>, k: number) => (k === 1 ? v : Object.fromEntries(Object.entries(v).map(([g, x]) => [g, x > 0 ? x * k : x])));
-const scaleViews = (sup: Support, k: number) => Object.fromEntries(GROUP_IDS.map((g) => [g, clamp(sup.views[g], -8, 8) * k]));
+const scaleViews = (sup: Support, k: number) => Object.fromEntries(GROUP_IDS.map((g) => [g, clamp(sup.views[g], -8, 8) * k * IMPACT]));
 
 // ---------- changing policy ----------
 
@@ -1025,20 +1026,24 @@ function expireRequests(state: GameState) {
 /** What a candidate with no office can still do, besides campaigning. */
 const CANDIDATE_ACTIONS = ['meet', 'press', 'fundraiser', 'rest', 'coffee'];
 
-export function actionError(state: GameState, defId: string, slot?: number): string | undefined {
-  const def = actionDef(defId);
+export function actionError(state: GameState, defId: string, slot?: number, play?: PlayDesign): string | undefined {
+  const def = play ? { ...actionDef(defId), ...playCost(state, play) } : actionDef(defId);
+  if (play) {
+    const rule = playRuleError(state, play);
+    if (rule) return rule;
+  }
   if (state.candidate && !def.campaign && !CANDIDATE_ACTIONS.includes(defId)) return 'You hold no office';
   if (def.seat !== 'any' && def.seat !== state.seat) return def.seat === 'mayor' ? 'Mayor only' : 'Council members only';
   if (def.campaign && !state.race) return 'Only during a campaign';
   if (def.special === 'declare' && !canDeclare(state)) return state.race ? 'Already running' : 'Only in the election year, before June';
-  const at = slot ?? nextFreeSlot(state, defId);
+  const at = slot ?? nextFreeSlot(state, defId, def.slots);
   if (at === undefined || booked(state).length >= CALENDAR.max) return 'Your calendar is full';
   if (slot !== undefined) {
-    const clash = slotError(state, defId, slot);
+    const clash = slotError(state, defId, slot, def.slots);
     if (clash) return clash;
   }
   // Energy already promised to other bookings is spoken for; a date further off leaves time to rest first.
-  const committed = booked(state).reduce((s, a) => s + Math.max(0, actionDef(a.defId).energy), 0);
+  const committed = booked(state).reduce((s, a) => s + Math.max(0, costOf(a).energy), 0);
   const rested = Math.min(100, state.stats.energy + 1.2 * Math.max(0, slotDay(at) - state.day - 1));
   if (def.energy > 0 && rested - committed < def.energy) return 'Not enough energy';
   if (state.stats.pc < def.pc) return 'Not enough political capital';
@@ -1065,12 +1070,29 @@ export function scheduleAction(prev: GameState, defId: string, target: ActionTar
   return state;
 }
 
+/** What a booking costs: its design's price, or the action's fixed one. */
+export const costOf = (a: ScheduledAction) => a.cost ?? actionDef(a.defId);
+
+/** Book a campaign move you designed. Without a slot it takes the first one where it fits. */
+export function bookPlay(prev: GameState, play: PlayDesign, slot?: number): GameState {
+  const defId = PLAY_DEF[play.kind];
+  const c = playCost(prev, play);
+  const at = slot ?? nextFreeSlot(prev, defId, c.slots);
+  if (at === undefined || actionError(prev, defId, at, play)) return prev;
+  const state = structuredClone(prev);
+  const districtId = play.kind === 'rally' ? play.district : undefined;
+  state.schedule.push({ defId, slot: at, slots: c.slots, play, districtId, cost: { funds: c.funds, energy: c.energy, pc: c.pc } });
+  gain(state, { pc: -c.pc, funds: -c.funds });
+  state.schedule.sort((x, y) => x.slot - y.slot);
+  return state;
+}
+
 /** Cancel a booking that has not started; `index` is its place in `state.schedule`. What it cost comes back. */
 export function cancelAction(prev: GameState, index: number): GameState {
   const victim = prev.schedule[index];
   if (!victim || victim.background || slotDay(victim.slot) <= prev.day) return prev;
   const state = structuredClone(prev);
-  const def = actionDef(victim.defId);
+  const def = costOf(victim);
   gain(state, { pc: def.pc, funds: def.funds + (victim.spend ?? 0) });
   state.schedule.splice(index, 1);
   return state;
@@ -1150,8 +1172,8 @@ function resolveAction(state: GameState, rng: Rng, a: ScheduledAction): string |
     message(state, { title: 'Your bill is drafted', line, kind: 'action', impact: learnedImpact(undefined, learned) });
     return 'Your bill is drafted';
   }
-  if (def.energy > state.stats.energy + 3) {
-    gain(state, { pc: def.pc, funds: def.funds + (a.spend ?? 0) });
+  if (costOf(a).energy > state.stats.energy + 3) {
+    gain(state, { pc: costOf(a).pc, funds: costOf(a).funds + (a.spend ?? 0) });
     message(state, { title: `${def.name}: called off`, line: 'You were too worn out to go. What it cost is back in your pocket. Book some time off.', kind: 'action' });
     return `${def.name} called off`;
   }
@@ -1164,8 +1186,8 @@ function resolveAction(state: GameState, rng: Rng, a: ScheduledAction): string |
 }
 
 function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
-  const def = actionDef(a.defId);
-  if (def.energy > 0) gain(state, { energy: -def.energy });
+  const cost = costOf(a);
+  if (cost.energy > 0) gain(state, { energy: -cost.energy });
   const since = state.day - (state.lastDone[a.defId] ?? -999);
   // B02: doing it again sooner earns proportionally less, down to one day's worth, so repeating an
   // action every day never earns more in a month than doing it once a month.
@@ -1246,9 +1268,16 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
     }
     case 'fundraiser': {
       // Donors who gave last week are slower to give again.
-      const raised = Math.round((1000 + state.stats.recognition * 80) * fundraiseMult(state) * fresh(3) * (state.candidate ? CAMPAIGN.fullTimeFunds : 1) * (state.race && focusOf(state) === 'money' ? 1.2 : 1));
+      const type = a.play?.kind === 'fundraiser' ? a.play.type : 'small';
+      const kind = RAISES[type].k * (type === 'online' ? (1 + (state.race?.volunteers ?? 0) / 400) * (state.race && focusOf(state) === 'digital' ? 1.4 : 1) : 1);
+      const raised = Math.round((1000 + state.stats.recognition * 80) * fundraiseMult(state) * fresh(3) * kind * (state.candidate ? CAMPAIGN.fullTimeFunds : 1) * (state.race && focusOf(state) === 'money' ? 1.2 : 1));
       gain(state, { funds: raised });
-      return `You raised ${fundsLabel(state, raised)}.`;
+      if (type === 'big' && rng.next() < 0.2) {
+        gain(state, { integrity: -2 });
+        for (const d of placeOf(state).districts) nudgeFav(state, d.id, -0.015);
+        return `You raised ${fundsLabel(state, raised)}. A columnist asked what your hosts expect in return.`;
+      }
+      return `You raised ${fundsLabel(state, raised)}${type === 'online' ? ' online' : ''}.`;
     }
     case 'meet':
       // They make their case; that files its own message, and may put a decision in front of you.
@@ -1259,8 +1288,12 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
       return 'You come back rested.';
     case 'declare':
       return declareForMayor(state, rng);
+    case 'gotv':
+      return runPlay(state, rng, a.play ?? { kind: 'gotv', districts: [], effort: 1 });
+    case 'debate-prep':
+      return runPlay(state, rng, a.play ?? { kind: 'prep' });
     default:
-      return finishCampaignAction(state, a.defId, a.districtId);
+      return a.play ? runPlay(state, rng, a.play) : finishCampaignAction(state, a.defId, a.districtId);
   }
 }
 
@@ -1716,6 +1749,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   // You recover in the parts of the day you keep free.
   s.energy = clamp(s.energy + (TUNING.energyPerDay * modeOf(state).energy * (state.candidate ? CAMPAIGN.fullTimeEnergy : 1) * (3 - slotsUsedOn(state, state.day))) / 3, 0, 100);
   decayOpinion(state);
+  tickPlays(state, rng);
   syncApproval(state);
 
   // Mondays: polls, donations, the weekly summary.
@@ -1866,7 +1900,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
     else startCouncilRace(state, rng);
     stop('The campaign begins');
   }
-  if (state.race?.debateDay === state.day) {
+  if (debateToday(state)) {
     push(state, { kind: 'debate' });
     stop('Debate night');
   }

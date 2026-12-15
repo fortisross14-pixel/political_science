@@ -52,8 +52,8 @@ function meetingBlock(state: GameState, slot: number): string | undefined {
 }
 
 /** Why an activity cannot start in this slot, if it cannot. */
-export function slotError(state: GameState, defId: string, slot: number): string | undefined {
-  const def = actionDef(defId);
+export function slotError(state: GameState, defId: string, slot: number, length?: number): string | undefined {
+  const def = { ...actionDef(defId), slots: length ?? actionDef(defId).slots };
   if (slot < slotOf(state.day + 1, 0)) return 'That time has passed';
   if (slotDay(slot) > state.day + CALENDAR.horizon) return 'Too far ahead';
   if (def.slots >= 3 && slotPart(slot) !== 0) return 'Starts in the morning';
@@ -67,9 +67,9 @@ export function slotError(state: GameState, defId: string, slot: number): string
 }
 
 /** The first slot from tomorrow morning where the activity fits. */
-export function nextFreeSlot(state: GameState, defId: string): number | undefined {
+export function nextFreeSlot(state: GameState, defId: string, length?: number): number | undefined {
   const from = slotOf(state.day + 1, 0);
-  for (let x = from; x < from + 3 * CALENDAR.horizon; x++) if (!slotError(state, defId, x)) return x;
+  for (let x = from; x < from + 3 * CALENDAR.horizon; x++) if (!slotError(state, defId, x, length)) return x;
   return undefined;
 }
 

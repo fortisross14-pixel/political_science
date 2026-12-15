@@ -15,8 +15,9 @@ import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 import { closePledges } from './pledges';
 import { beginProgram } from './program';
-import { addVolunteers, focusOf, nightTeams, openingBackers, voidPledges } from './backing';
+import { addVolunteers, focusOf, nightTeams, openingBackers, rivalBackers, rivalVolunteerWeek, voidPledges } from './backing';
 import { MISSION_DAYS, MISSIONS } from '../data/missions';
+import { inviteDebates } from './plays';
 import { attackTarget, castRivals, noteAttack, rememberRivals, STYLES, styleMoves } from './rivalry';
 
 export const CAMPAIGN = {
@@ -71,7 +72,7 @@ const districtOf = (state: GameState, id: string) => {
   return p.districts.find((d) => d.id === id) ?? p.caucuses!.find((d) => d.id === id)!;
 };
 export const evOf = (state: GameState, id: string) => districtOf(state, id).ev ?? 0;
-const weightOf = (state: GameState, id: string) => districtOf(state, id).weight;
+export const weightOf = (state: GameState, id: string) => districtOf(state, id).weight;
 export const districtName = (state: GameState, id: string) => districtOf(state, id).name;
 
 /** A district's partisan position, from the place and the people who live there. */
@@ -110,7 +111,7 @@ function utility(state: GameState, c: Candidate, id: string, race: Pick<Race, 'e
 }
 
 /** Where a campaign stop lands: the place you went, and an echo elsewhere that grows with the size of the map. */
-function reach(race: Race, target: string, fn: (id: string, k: number) => void) {
+export function reach(race: Race, target: string, fn: (id: string, k: number) => void) {
   const spill = CAMPAIGN.spill[tierOf(placeDef(race.placeId))];
   const one = race.districts.length === 1 ? CAMPAIGN.single : 1;
   for (const id of race.districts) {
@@ -238,6 +239,8 @@ function startRace(state: GameState, rng: Rng, race: Omit<Race, 'polls' | 'token
   const from = moneyScale(placeOf(state));
   const to = moneyScale(placeDef(race.placeId));
   state.race = { ...race, polls: [], tokens: 2, log: [] };
+  inviteDebates(state, state.race);
+  rivalBackers(state, rng, state.race);
   castRivals(state, state.race);
   // B02: money banked for a small office does not buy a big one. A war chest carried up is capped at a
   // multiple of the best-funded rival's, so hoarding before a promotion cannot decide the race.
@@ -357,6 +360,7 @@ export function pollNow(state: GameState, rng: Rng) {
 export function opponentsAct(state: GameState, rng: Rng) {
   const race = state.race;
   if (!race) return;
+  rivalVolunteerWeek(race);
   const fall = dayOf(ymd(race.electionDay).y, 8, 1);
   if (state.day < fall && Math.floor(state.day / 7) % 4 !== 0) return;
   const d = decided(raceIntention(state, race));
@@ -375,7 +379,22 @@ export function opponentsAct(state: GameState, rng: Rng) {
             c.rec[x] = clamp((c.rec[x] ?? 0) + 0.08 * k * (1 - (c.rec[x] ?? 0)), 0, 1);
             c.fav[x] = clamp((c.fav[x] ?? 0) + 0.02 * k, -1, 1);
           });
+          c.volunteers = (c.volunteers ?? 0) + 4;
           return `${c.name} held a rally in ${districtName(state, w)}.`;
+        },
+      });
+    }
+    // Their volunteers knock on doors where they are least known, as yours do.
+    if ((c.volunteers ?? 0) >= 25) {
+      const w = [...race.districts].sort((a, b) => (c.rec[a] ?? 0) - (c.rec[b] ?? 0))[0]!;
+      options.push({
+        score: 0.35 + Math.min(0.4, (c.volunteers ?? 0) / 400),
+        run: () => {
+          reach(race, w, (x, k) => {
+            c.rec[x] = clamp((c.rec[x] ?? 0) + 0.04 * k * (1 - (c.rec[x] ?? 0)), 0, 1);
+            c.fav[x] = clamp((c.fav[x] ?? 0) + 0.025 * k, -1, 1);
+          });
+          return `${c.name}’s volunteers knocked on doors in ${districtName(state, w)}.`;
         },
       });
     }
@@ -389,7 +408,8 @@ export function opponentsAct(state: GameState, rng: Rng) {
             c.rec[w] = clamp((c.rec[w] ?? 0) + 0.05 * (1 - (c.rec[w] ?? 0)), 0, 1);
             c.fav[w] = clamp((c.fav[w] ?? 0) + 0.01, -1, 1);
           }
-          return `${c.name} is on TV all week.`;
+          const mix = c.style === 'outsider' || c.style === 'activist' ? 'social media and online ads' : c.style === 'technocrat' ? 'newspapers and online ads' : 'TV and radio';
+          return `${c.name} bought a week of ${mix}.`;
         },
       });
     }
@@ -430,7 +450,7 @@ export function opponentsAct(state: GameState, rng: Rng) {
 
 // ---------- campaign actions ----------
 
-function strongest(state: GameState, race: Race): number {
+export function strongest(state: GameState, race: Race): number {
   const d = decided(raceIntention(state, race));
   let t = 1;
   d.forEach((x, k) => k > 0 && x > d[t]! && (t = k));
@@ -503,25 +523,28 @@ export function chooseDebate(prev: GameState, index: number): GameState {
   const race = state.race!;
   const rng = makeRng(state.seed);
   let text: string;
+  // How much this debate matters, and how many mock debates you did for it.
+  const { weight: k, prep } = race.debateNow ?? { weight: 1, prep: 0 };
+  race.debateNow = undefined;
   if (index === 0) {
-    if (rng.next() < 0.55) {
+    if (rng.next() < 0.55 + 0.08 * prep) {
       const c = race.candidates[strongest(state, race)]!;
-      for (const w of race.districts) c.fav[w] = clamp((c.fav[w] ?? 0) - 0.1, -1, 1);
+      for (const w of race.districts) c.fav[w] = clamp((c.fav[w] ?? 0) - 0.1 * k, -1, 1);
       text = `You landed the punch. ${c.name} stumbled.`;
     } else {
-      for (const w of race.districts) nudgeFav(state, w, -0.05);
+      for (const w of race.districts) nudgeFav(state, w, -0.05 * k);
       text = 'It came across as mean. The papers called it a cheap shot.';
     }
   } else if (index === 1) {
     for (const w of race.districts) {
-      nudgeFav(state, w, 0.035);
-      nudgeRec(state, w, 0.05);
+      nudgeFav(state, w, 0.035 * k * (1 + 0.25 * prep));
+      nudgeRec(state, w, 0.05 * k);
     }
-    text = 'Solid and serious. Nobody will remember a line, but you looked ready.';
+    text = prep ? 'Prepared, solid and specific. You had an answer for everything.' : 'Solid and serious. Nobody will remember a line, but you looked ready.';
   } else {
     const liked = race.districts.reduce((s, w) => s + state.opinion[w]!.fav, 0) / race.districts.length;
-    const good = rng.next() < 0.45 + liked;
-    for (const w of race.districts) nudgeFav(state, w, good ? 0.06 : -0.02);
+    const good = rng.next() < 0.45 + liked + 0.06 * prep;
+    for (const w of race.districts) nudgeFav(state, w, (good ? 0.06 : -0.02) * k);
     text = good ? 'The room laughed with you. Clips are everywhere.' : 'The stories fell flat. People wanted answers.';
   }
   syncRecognition(state);

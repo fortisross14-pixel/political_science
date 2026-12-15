@@ -13,6 +13,7 @@ import { leverDef } from '../../world/levers';
 import { bodyName, cap, placeWord, unitName } from '../../world/places';
 import { play } from '../audio';
 import type { Update } from '../Game';
+import { lightest, PLAY_OF_DEF, PlayWindow } from '../PlayWindow';
 import { clearWeek, MANDATE_CAPS, mandateError, planWeek, plansFor, recommendPlan, WEEK_PLANS, type MandateLevel, type PlanResult } from '../../engine/delegate';
 
 const GROUP_ORDER = ['Campaign', 'Your district', 'The city', 'Council', 'People', 'Yourself'] as const;
@@ -198,14 +199,14 @@ function AddPanel({ state, update, slot, onClose }: { state: GameState; update: 
   const groupName = (g: string) => (g === 'Council' ? cap(bodyName(place)) : g === 'The city' ? `The ${placeWord(place).toLowerCase()}` : g === 'Your district' ? `Your ${unitName(place)}` : g);
 
   const visible = (a: ActionDef) => {
-    if (a.id === 'sponsor') return false;
+    if (a.id === 'sponsor' || a.id === 'attack-ad') return false;
     if (a.seat !== 'any' && a.seat !== state.seat) return false;
     if (a.campaign) return !!state.race;
     if (a.special === 'declare') return canDeclare(state);
     return true;
   };
   const errorOf = (a: ActionDef) =>
-    actionError(state, a.id, slot) ?? (a.target === 'memberProposal' && !open.length ? 'Nothing on the agenda' : a.target === 'meet' && !meets.length ? 'Nobody to meet' : undefined);
+    (PLAY_OF_DEF[a.id] ? actionError(state, a.id, slot, lightest(state, PLAY_OF_DEF[a.id]!)) : actionError(state, a.id, slot)) ?? (a.target === 'memberProposal' && !open.length ? 'Nothing on the agenda' : a.target === 'meet' && !meets.length ? 'Nobody to meet' : undefined);
   const book = (a: ActionDef) => {
     const next = scheduleAction(state, a.id, {
       memberId: a.target === 'member' || a.target === 'memberProposal' ? memberId : undefined,
@@ -231,6 +232,7 @@ function AddPanel({ state, update, slot, onClose }: { state: GameState; update: 
   const when = `${formatDay(slotDay(slot), false)}, ${PARTS[slot % 3]!.toLowerCase()}`;
 
   const def = defId ? actionDef(defId) : undefined;
+  if (def && PLAY_OF_DEF[def.id]) return <PlayWindow state={state} update={update} kind={PLAY_OF_DEF[def.id]!} slot={slot} onClose={onClose} />;
   if (def) {
     const p = open.find((x) => x.uid === uid);
     const row = p ? whip(state, p).rows.find((r) => r.member.id === memberId) : undefined;
@@ -314,10 +316,10 @@ function AddPanel({ state, update, slot, onClose }: { state: GameState; update: 
             {items.map((a) => {
               const err = errorOf(a);
               return (
-                <button key={a.id} className="pick-action" disabled={!!err} title={err ?? a.line} onClick={() => (a.target ? setDefId(a.id) : book(a))}>
+                <button key={a.id} className="pick-action" disabled={!!err} title={err ?? a.line} onClick={() => (a.target || PLAY_OF_DEF[a.id] ? setDefId(a.id) : book(a))}>
                   <span className="pick-top"><strong>{a.name}</strong><span className="muted small">{err ?? lengthLabel(a.slots)}</span></span>
                   <span className="muted small">{a.line}</span>
-                  {chips(a)}
+                  {PLAY_OF_DEF[a.id] ? <span className="muted small">You design it: the price depends on your choices.</span> : chips(a)}
                 </button>
               );
             })}
