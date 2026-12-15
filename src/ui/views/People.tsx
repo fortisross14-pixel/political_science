@@ -12,6 +12,10 @@ import type { GroupId, IndicatorId } from '../../world/types';
 import { Bar, pct, signed, Sparkline } from '../bits';
 import { postal, tilePos } from './Campaign';
 import { Slices } from './Slices';
+import { Hand, Map as MapIcon, MapPin, PieChart, TrendingUp, Users } from 'lucide-react';
+import { Hint, PageTabs, TabBody, usePageTab } from '../kit';
+import { placeMap, ShapeMap } from '../Maps';
+import { approvalStyle } from '../viz';
 
 export function PeopleView({ state }: { state: GameState }) {
   const place = placeOf(state);
@@ -31,12 +35,35 @@ export function PeopleView({ state }: { state: GameState }) {
     return GROUP_IDS.slice().sort((a, b) => ds[b] - ds[a]).slice(0, 2).map((g) => GROUPS[g].short.toLowerCase()).join(', ');
   };
   const compact = isNation(place);
+  const [tab, setTab] = usePageTab<'map' | 'slices' | 'groups' | 'asks' | 'trend'>('people', 'map');
+  const map = placeMap(place.id);
 
   return (
     <div className="people">
+      <PageTabs label="People" value={tab} onChange={setTab} tabs={[
+        { id: 'map', name: `${cap(unit)}s`, icon: MapIcon },
+        { id: 'slices', name: 'Who approves', icon: PieChart },
+        { id: 'groups', name: 'Six groups', icon: Users },
+        { id: 'asks', name: 'Asking for', icon: Hand, count: pol.requests.length || undefined },
+        { id: 'trend', name: 'Trend', icon: TrendingUp },
+      ]} />
+      {tab !== 'map' && (
+        <div className="scope-chip">
+          <MapPin size={14} aria-hidden="true" /> {district ? district.name : `All of ${place.name}`}
+          {district && <button className="link small" onClick={() => setSel(undefined)}>show all</button>}
+        </div>
+      )}
+      <TabBody id={tab}>
+      {tab === 'map' && (
       <section className="panel">
-        <div className="eyebrow">Pick a {unit} to see who lives there</div>
-        <h2>{cap(unit)}s</h2>
+        <h2>Pick a {unit} to see who lives there</h2>
+        {map && !compact && (
+          <ShapeMap ariaLabel={`Approval by ${unit}`} className="race-map people-shape" {...map}
+            fill={(id) => (place.districts.some((d) => d.id === id) ? approvalStyle(districtApproval(state, id)).background : undefined)}
+            selected={sel} onSelect={(id) => setSel(sel === id ? undefined : id)}
+            title={(id) => { const d = place.districts.find((x) => x.id === id); return d ? `${d.name}: ${districtApproval(state, id).toFixed(0)}% approve` : id; }}
+            label={(id) => (place.districts.some((d) => d.id === id) ? `${districtApproval(state, id).toFixed(0)}%` : '')} />
+        )}
         {compact ? (
           <>
             <div className="district-pick-row">
@@ -83,9 +110,11 @@ export function PeopleView({ state }: { state: GameState }) {
           </div>
         )}
       </section>
+      )}
 
-      <Slices state={state} sel={sel} onPick={setSel} />
+      {tab === 'slices' && <Slices state={state} sel={sel} onPick={setSel} />}
 
+      {tab === 'groups' && (
       <section className="panel">
         <div className="eyebrow">
           {district
@@ -126,10 +155,11 @@ export function PeopleView({ state }: { state: GameState }) {
             })}
           </tbody>
         </table>
-        {district && <p className="muted small">Each group feels the same wherever it lives; what changes from one {unit} to the next is how many of each live there.</p>}
+        {district && <Hint>Each group feels the same wherever it lives; what changes from one {unit} to the next is how many of each live there.</Hint>}
       </section>
+      )}
 
-      <div className="two">
+      {tab === 'asks' && (
         <section className="panel">
           <h2>What they are asking for</h2>
           {!pol.requests.length && <p className="muted">Nobody is asking for anything right now.</p>}
@@ -141,11 +171,14 @@ export function PeopleView({ state }: { state: GameState }) {
             </div>
           ))}
         </section>
+      )}
+      {tab === 'trend' && (
         <section className="panel">
           <h2>Your approval, week by week</h2>
-          <Sparkline points={state.history.map((h) => h.approval)} height={80} />
+          <Sparkline points={state.history.map((h) => h.approval)} height={120} />
         </section>
-      </div>
+      )}
+      </TabBody>
     </div>
   );
 }

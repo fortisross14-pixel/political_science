@@ -4,30 +4,53 @@ import { placeOf } from '../../engine/core';
 import type { GameState, Impact } from '../../engine/types';
 import { bodyName, cap } from '../../world/places';
 import type { Update } from '../Game';
+import { ChartNoAxesColumnIncreasing, Gavel, Hand, Inbox as InboxIcon, StickyNote } from 'lucide-react';
+import { PageTabs, usePageTab } from '../kit';
 import { goOf, type Go } from '../../engine/briefing';
 
 /** The words on a message's link, by where it goes. */
 const LINK: Record<string, string> = { hall: 'Open in the hall', calendar: 'Open the calendar', people: 'See the people', team: 'Open My team', campaign: 'Open the campaign' };
 
+type Filter = 'all' | 'results' | 'asks' | 'council' | 'notes';
+const FILTER: Record<Filter, (m: GameState['inbox'][number]) => boolean> = {
+  all: () => true,
+  results: (m) => m.kind === 'result' || m.kind === 'action' || m.kind === 'summary',
+  asks: (m) => m.kind === 'request' || m.kind === 'event',
+  council: (m) => m.kind === 'vote',
+  notes: (m) => m.kind === 'info',
+};
+
 const KIND: Record<string, string> = { info: 'Note', vote: 'Council', event: 'Decision', action: 'Done', summary: 'Summary', result: 'Result', request: 'Request' };
 
 export function InboxView({ state, update, go }: { state: GameState; update: Update; go?: (g: Go) => void }) {
   const [sel, setSel] = useState<number | undefined>();
-  const msg = state.inbox.find((m) => m.id === sel) ?? state.inbox[0];
+  const [tab, setTab] = usePageTab<Filter>('inbox', 'all');
+  const list = state.inbox.filter((m) => FILTER[tab](m));
+  const unread = (f: Filter) => state.inbox.filter((m) => !m.read && FILTER[f](m)).length || undefined;
+  const msg = list.find((m) => m.id === sel) ?? list[0];
   const open = (id: number) => {
     setSel(id);
     const target = state.inbox.find((m) => m.id === id);
     if (target && !target.read) update({ ...state, inbox: state.inbox.map((m) => (m.id === id ? { ...m, read: true } : m)) });
   };
   return (
-    <div className="inbox">
+    <>
+    <PageTabs label="Inbox" value={tab} onChange={(t) => { setTab(t); setSel(undefined); }} tabs={[
+      { id: 'all', name: 'All', icon: InboxIcon, count: unread('all') },
+      { id: 'results', name: 'Results', icon: ChartNoAxesColumnIncreasing, count: unread('results') },
+      { id: 'asks', name: 'Requests', icon: Hand, count: unread('asks') },
+      { id: 'council', name: cap(bodyName(placeOf(state))), icon: Gavel, count: unread('council') },
+      { id: 'notes', name: 'Notes', icon: StickyNote, count: unread('notes') },
+    ]} />
+    <div className="inbox tab-body" key={tab}>
       <div className="inbox-list">
+        {!list.length && <p className="muted small">Nothing here.</p>}
         {state.inbox.some((m) => !m.read) && (
           <button className="btn small ghost" onClick={() => update({ ...state, inbox: state.inbox.map((m) => ({ ...m, read: true })) })}>
             Mark all read
           </button>
         )}
-        {state.inbox.map((m) => (
+        {list.map((m) => (
           <button key={m.id} className={`msg ${m.id === msg?.id ? 'on' : ''} ${m.read ? '' : 'unread'}`} onClick={() => open(m.id)}>
             <div className="msg-top">
               <span className={`kind k-${m.kind}`}>{m.kind === 'vote' ? cap(bodyName(placeOf(state))) : KIND[m.kind]}</span>
@@ -53,6 +76,7 @@ export function InboxView({ state, update, go }: { state: GameState; update: Upd
         )}
       </div>
     </div>
+    </>
   );
 }
 

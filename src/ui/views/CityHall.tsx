@@ -23,6 +23,8 @@ import { isCommander } from '../../engine/wars';
 import { AreaWindow, rankLabel } from '../AreaWindow';
 import { NumbersPanel, WorldTab } from './Numbers';
 import { PromiseBook } from './PromiseBook';
+import { BookMarked, Building2, Gavel, Globe2, Handshake } from 'lucide-react';
+import { PageTabs } from '../kit';
 import { Bar, leanWord, money, signed, WhipBar } from '../bits';
 import type { Update } from '../Game';
 
@@ -42,18 +44,20 @@ export function CityHallView({ state, update, tab, setTab, open, setOpen, onBill
   const commander = isCommander(state);
   return (
     <div className="hall">
-      <div className="area-tabs hall-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'city'} className={tab === 'city' ? 'on' : ''} onClick={() => setTab('city')}>{nation ? 'The nation' : st ? 'The state' : 'The city'}</button>
-        <button role="tab" aria-selected={tab === 'law'} className={tab === 'law' ? 'on' : ''} onClick={() => setTab('law')}>Legislation{agenda > 0 && <span className="dot vote" />}</button>
-        <button role="tab" aria-selected={tab === 'lobbies'} className={tab === 'lobbies' ? 'on' : ''} onClick={() => setTab('lobbies')}>Interest groups{offers > 0 && <span className="dot ask" />}</button>
-        <button role="tab" aria-selected={tab === 'promises'} className={tab === 'promises' ? 'on' : ''} onClick={() => setTab('promises')}>Promises</button>
-        {commander && <button role="tab" aria-selected={tab === 'world'} className={tab === 'world' ? 'on' : ''} onClick={() => setTab('world')}>War and peace{(state.world?.wars.length ?? 0) > 0 && <span className="dot vote" />}</button>}
-      </div>
+      <PageTabs label="City Hall" value={tab} onChange={setTab} tabs={[
+        { id: 'city', name: nation ? 'The nation' : st ? 'The state' : 'The city', icon: Building2 },
+        { id: 'law', name: 'Legislation', icon: Gavel, alert: agenda > 0 },
+        { id: 'lobbies', name: 'Interest groups', icon: Handshake, alert: offers > 0 },
+        { id: 'promises', name: 'Promises', icon: BookMarked },
+        { id: 'world', name: 'War and peace', icon: Globe2, hidden: !commander, alert: (state.world?.wars.length ?? 0) > 0 },
+      ]} />
+      <div className="tab-body" key={tab}>
       {tab === 'city' && <CityTab state={state} openArea={(area) => setOpen({ area })} />}
       {tab === 'law' && <LawTab state={state} update={update} jump={jump} />}
       {tab === 'lobbies' && <LobbyTab state={state} update={update} jump={jump} />}
       {tab === 'promises' && <PromiseBook state={state} update={update} />}
       {tab === 'world' && commander && <WorldTab state={state} update={update} />}
+      </div>
       {open && (
         <AreaWindow state={state} update={update} area={open.area} first={open.leverId !== undefined && open.to !== undefined ? { leverId: open.leverId, to: open.to } : undefined}
           onClose={() => setOpen(undefined)} onArea={(area) => setOpen({ area })} onBills={onBills} />

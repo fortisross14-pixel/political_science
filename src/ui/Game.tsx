@@ -35,20 +35,25 @@ import { PeopleView } from './views/People';
 import { YouView } from './views/You';
 import { TeamView } from './views/Team';
 
+import { Award, Banknote, BatteryMedium, Briefcase, CalendarDays, Eye, Flame, Gem, Inbox as InboxIcon, Landmark, LayoutDashboard, Megaphone, PiggyBank, ScrollText, Settings2, ShieldCheck, ThumbsUp, UserRound, Users, Vote, Wallet, type LucideIcon } from 'lucide-react';
+import { Badge, Skyline } from './art';
+import { History, Table2 } from 'lucide-react';
+import { PageTabs, usePageTab } from './kit';
+
 export type Update = (s: GameState) => void;
 type Tab = 'briefing' | 'inbox' | 'calendar' | 'hall' | 'bills' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
 
-const TABS: { id: Tab; name: string; key: string }[] = [
-  { id: 'briefing', name: 'Briefing', key: '1' },
-  { id: 'inbox', name: 'Inbox', key: '2' },
-  { id: 'calendar', name: 'Calendar', key: '3' },
-  { id: 'hall', name: 'City Hall', key: '4' },
-  { id: 'bills', name: 'Bills', key: '0' },
-  { id: 'people', name: 'People', key: '5' },
-  { id: 'you', name: 'You', key: '6' },
-  { id: 'team', name: 'My team', key: '7' },
-  { id: 'campaign', name: 'Campaign', key: '8' },
-  { id: 'legacy', name: 'Legacy', key: '9' },
+const TABS: { id: Tab; name: string; key: string; icon: LucideIcon }[] = [
+  { id: 'briefing', name: 'Briefing', key: '1', icon: LayoutDashboard },
+  { id: 'inbox', name: 'Inbox', key: '2', icon: InboxIcon },
+  { id: 'calendar', name: 'Calendar', key: '3', icon: CalendarDays },
+  { id: 'hall', name: 'City Hall', key: '4', icon: Landmark },
+  { id: 'bills', name: 'Bills', key: '0', icon: ScrollText },
+  { id: 'people', name: 'People', key: '5', icon: Users },
+  { id: 'you', name: 'You', key: '6', icon: UserRound },
+  { id: 'team', name: 'My team', key: '7', icon: Briefcase },
+  { id: 'campaign', name: 'Campaign', key: '8', icon: Megaphone },
+  { id: 'legacy', name: 'Legacy', key: '9', icon: Award },
 ];
 
 interface Props {
@@ -62,6 +67,30 @@ interface Props {
   onQuit: () => void;
   saveInfo?: SaveInfo;
   toast?: string;
+}
+
+function LegacyView({ state }: { state: GameState }) {
+  const [tab, setTab] = usePageTab<'verdict' | 'terms' | 'timeline'>('legacy', 'verdict');
+  return (
+    <>
+      <PageTabs label="Legacy" value={tab} onChange={setTab} tabs={[
+        { id: 'verdict', name: 'How you will be remembered', icon: Award },
+        { id: 'terms', name: 'Term by term', icon: Table2, hidden: state.seat !== 'mayor' },
+        { id: 'timeline', name: 'Timeline', icon: History },
+      ]} />
+      <section className="panel legacy-panel tab-body" key={tab}>
+        {tab === 'verdict' && (
+          <>
+            <h2>If you left office today</h2>
+            <p className="muted">Judged on what changed while you held the job, not only on whether you kept it.</p>
+            <LegacyCard state={state} />
+          </>
+        )}
+        {tab === 'terms' && <TermTable state={state} />}
+        {tab === 'timeline' && <Timeline state={state} />}
+      </section>
+    </>
+  );
 }
 
 export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit, saveInfo, toast }: Props) {
@@ -126,9 +155,13 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   return (
     <div className={`game ${running ? 'is-running' : ''}`}>
       <header className="topbar">
+        <div className="topbar-art" aria-hidden="true"><Skyline placeId={state.placeId} day={state.day} night /></div>
         <div className="brand">
+          <Badge name={state.player.name} party={state.player.party} />
+          <div className="brand-text">
           <div className="brand-name">{nation ? 'The United States' : st ? `State of ${place.name}` : `${place.name}, ${stateDef(place.state).id}`}</div>
           <div className="brand-role">{state.player.name} · {state.candidate ? `Candidate${state.candidate.resigned ? `, formerly ${state.candidate.resigned.toLowerCase()}` : `, ${districtName(state, state.player.districtId)}`}` : mayor ? place.title : `${memberTitle(place)}, ${districtName(state, state.player.districtId)}`}</div>
+          </div>
         </div>
         <div className="clock">
           <div className="clock-date" key={state.day}>{formatDay(state.day)}</div>
@@ -137,7 +170,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
           </div>
         </div>
         <div className="continue-wrap">
-          <button className="btn ghost icon" title="Settings" aria-label="Settings" onClick={() => setShowSettings(!showSettings)}>⚙</button>
+          <button className="btn ghost icon" title="Settings" aria-label="Settings" onClick={() => setShowSettings(!showSettings)}><Settings2 size={18} aria-hidden="true" /></button>
           <button className="btn ghost" aria-label="+1 day" title="Advance one day (Shift+Space)" disabled={running || blocked} onClick={onStep}>+1<span className="wide-only"> day</span></button>
           <button className="btn ghost step7" aria-label="+7 days" title="Run seven days; it stops sooner if something needs you" disabled={running || blocked} onClick={() => onContinue({ untilDay: state.day + 7, untilLabel: 'A week later' })}>+7<span className="wide-only"> days</span></button>
           <div className="continue-split">
@@ -160,30 +193,31 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
 
       <div className="statbar">
         <button className="stat-button" onClick={() => setWhy(true)} title="Why is it where it is?" aria-label={`Approval ${s.approval.toFixed(0)}%: why?`}>
-          <AnimatedStat label={mayor ? 'Approval · why?' : `${cap(unitName(place))} approval · why?`} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 40 ? 'bad' : undefined} quiet={running} />
+          <AnimatedStat icon={ThumbsUp} label={mayor ? 'Approval · why?' : `${cap(unitName(place))} approval · why?`} value={s.approval} format={(v) => `${v.toFixed(0)}%`} big tone={s.approval >= 55 ? 'good' : s.approval < 40 ? 'bad' : undefined} quiet={running} />
         </button>
-        <AnimatedStat label={state.race ? 'Win chance' : 'Re-election odds'} value={reelectionChance(state) * 100} format={(v) => `${Math.round(v)}%`} quiet={running} step={2} />
+        <AnimatedStat icon={Vote} label={state.race ? 'Win chance' : 'Re-election odds'} value={reelectionChance(state) * 100} format={(v) => `${Math.round(v)}%`} quiet={running} step={2} />
         {mayor ? (
           <>
-            <AnimatedStat label={`${cap(body)} anger`} value={pol.anger} format={(v) => v.toFixed(0)} meter tone={pol.anger >= TUNING.angerCensure ? 'bad' : undefined} quiet={running} step={2} />
+            <AnimatedStat icon={Flame} label={`${cap(body)} anger`} value={pol.anger} format={(v) => v.toFixed(0)} meter tone={pol.anger >= TUNING.angerCensure ? 'bad' : undefined} quiet={running} step={2} />
             {nation ? (
-              <AnimatedStat label={`Debt · ${fin.balance >= 0 ? '−' : '+'}$${money(Math.abs(fin.balance)).slice(1)}/yr`} value={-state.city.reserve} format={money} tone={debtRatio(state.city) > state.city.s0.debt + 0.6 ? 'bad' : undefined} quiet step={1e15} />
+              <AnimatedStat icon={Banknote} label={`Debt · ${fin.balance >= 0 ? '−' : '+'}$${money(Math.abs(fin.balance)).slice(1)}/yr`} value={-state.city.reserve} format={money} tone={debtRatio(state.city) > state.city.s0.debt + 0.6 ? 'bad' : undefined} quiet step={1e15} />
             ) : (
-              <AnimatedStat label={`Reserve · ${fin.balance >= 0 ? '+' : '−'}${money(Math.abs(fin.balance)).slice(1)}/yr`} value={state.city.reserve} format={money} tone={state.city.reserve < 0 ? 'bad' : undefined} quiet step={1e12} />
+              <AnimatedStat icon={PiggyBank} label={`Reserve · ${fin.balance >= 0 ? '+' : '−'}${money(Math.abs(fin.balance)).slice(1)}/yr`} value={state.city.reserve} format={money} tone={state.city.reserve < 0 ? 'bad' : undefined} quiet step={1e12} />
             )}
           </>
         ) : (
-          <AnimatedStat label={nation ? 'Known nationally' : st ? 'Known statewide' : 'Known citywide'} value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} step={1} />
+          <AnimatedStat icon={Eye} label={nation ? 'Known nationally' : st ? 'Known statewide' : 'Known citywide'} value={s.recognition} format={(v) => `${v.toFixed(0)}%`} quiet={running} step={1} />
         )}
-        <AnimatedStat label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} step={2} />
-        <AnimatedStat label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} step={3} />
-        <AnimatedStat label="War chest" value={s.funds} format={(v) => fundsLabel(state, v)} quiet={running} step={200} popFormat={(d) => `${d > 0 ? '+' : '−'}${fundsLabel(state, Math.abs(d))}`} />
-        <AnimatedStat label="Integrity" value={s.integrity} format={(v) => v.toFixed(0)} meter quiet={running} step={1} />
+        <AnimatedStat icon={Gem} label="Political capital" value={s.pc} format={(v) => v.toFixed(0)} meter quiet={running} step={2} />
+        <AnimatedStat icon={BatteryMedium} label="Energy" value={s.energy} format={(v) => v.toFixed(0)} meter quiet={running} step={3} />
+        <AnimatedStat icon={Wallet} label="War chest" value={s.funds} format={(v) => fundsLabel(state, v)} quiet={running} step={200} popFormat={(d) => `${d > 0 ? '+' : '−'}${fundsLabel(state, Math.abs(d))}`} />
+        <AnimatedStat icon={ShieldCheck} label="Integrity" value={s.integrity} format={(v) => v.toFixed(0)} meter quiet={running} step={1} />
       </div>
 
       <nav className="sidenav">
         {tabs.map((t) => (
           <button key={t.id} className={shown === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+            <t.icon className="nav-icon" size={18} strokeWidth={2.2} aria-hidden="true" />
             <span>{t.name}</span>
             {t.id === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
             {t.id === 'hall' && agenda > 0 && <span className="badge" title="Votes coming up">{agenda}</span>}
@@ -210,16 +244,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         {shown === 'campaign' && <CampaignView state={state} update={update} />}
         {shown === 'calendar' && <CalendarView state={state} update={update} />}
         {shown === 'team' && <TeamView state={state} update={update} />}
-        {shown === 'legacy' && (
-          <section className="panel legacy-panel">
-            <div className="eyebrow">If you left office today</div>
-            <h2>How you will be remembered</h2>
-            <p className="muted">Judged on what changed while you held the job, not only on whether you kept it.</p>
-            <LegacyCard state={state} />
-            {state.seat === 'mayor' && <TermTable state={state} />}
-            <Timeline state={state} />
-          </section>
-        )}
+        {shown === 'legacy' && <LegacyView state={state} />}
       </main>
 
       <aside className="rail">

@@ -76,6 +76,7 @@ try {
     if (await page.locator('[aria-modal="true"]').count()) fail(`${w}: the approval dialog did not close with Escape`);
     // A promise for the term, from the briefing.
     if (exec) {
+      await page.getByRole('tab', { name: /^Program/ }).click();
       await page.getByRole('button', { name: 'Make a promise' }).click();
       await page.screenshot({ path: `${OUT}/promises-${w}.png` });
     }
@@ -121,7 +122,8 @@ try {
     }
     // Plan a week from the calendar.
     await page.keyboard.press('3');
-    await page.getByRole('button', { name: 'A week with the voters' }).click();
+    await page.getByRole('tab', { name: /^Plan the week/ }).click();
+    await page.getByRole('button', { name: /A week with the voters/ }).click();
     await page.waitForSelector('.week-result');
     // Standing orders for the staff: recommending works without a chief of staff.
     await page.getByRole('button', { name: 'Recommend', exact: true }).click();

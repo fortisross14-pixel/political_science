@@ -398,3 +398,11 @@ have starting numbers that look right next to their neighbors, but nobody has pl
 - **Platform, more specific:** each core or secondary item can say how: one part of the area (bike lanes rather than roads). Measures done that way count in full; others get half the extra. At judgement, acting only some other way earns half credit for acting. The briefing shows each item's "as promised" count.
 - **City Hall → Promises:** your program, your term promises, deals with interest groups and campaign pledges to lobbies (open, done, kept, broken), and the votes you and other lawmakers owe each other.
 - **Meet a stakeholder** (campaign move, also "Meet…" on each endorser): coffee, dinner with their leaders, a seat on your stage, or a visit to their people. Costs time and capital (you pay for the meal, never them). Raises the odds of their endorsement, less each time, up to +30 points; a group that said no will hear a new ask.
+
+### 1.11 "Campaign HQ" — tabs on every page, a new look
+- **Tabs everywhere:** Briefing (Now, Program, On your desk, What changed), Inbox (filters with unread counts), Calendar (Month, Plan the week, Booked), Bills (Being written, Before the body, Earlier), People (Districts map, Who approves, Six groups, Asking for, Trend), You (Skills, Record, What skills do, Courses), Legacy (Verdict, Terms, Timeline), plus Campaign, My team and City Hall. Each page remembers its tab.
+- **New look:** a navy campaign-HQ theme with a gold Continue button, the Archivo typeface, icons on every tab, stat and button, and pill-shaped tabs and toggles.
+- **Art:** each page opens over a drawn skyline of the place you serve (houses and a steeple for a town, towers for a city, a capitol dome for state and nation) with seasonal skies and drifting clouds; your initials appear on a campaign button.
+- **Motion:** tabs slide in, numbers count up, the Continue button shimmers while days pass. Reduced-motion settings turn it off.
+- **Less text:** explanations are folded behind "How this works".
+- **Phone:** a one-line top bar; tabs no longer slide under it.

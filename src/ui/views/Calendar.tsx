@@ -13,6 +13,8 @@ import { leverDef } from '../../world/levers';
 import { bodyName, cap, placeWord, unitName } from '../../world/places';
 import { play } from '../audio';
 import type { Update } from '../Game';
+import { CalendarDays, ChevronLeft, ChevronRight, ListChecks, Sparkles, Wand2 } from 'lucide-react';
+import { PageTabs, usePageTab } from '../kit';
 import { lightest, PLAY_OF_DEF, PlayWindow } from '../PlayWindow';
 import { clearWeek, MANDATE_CAPS, mandateError, planWeek, plansFor, recommendPlan, WEEK_PLANS, type MandateLevel, type PlanResult } from '../../engine/delegate';
 
@@ -40,6 +42,7 @@ export function CalendarView({ state, update }: { state: GameState; update: Upda
   /** The slot being filled, while the add panel is open. */
   const [adding, setAdding] = useState<number>();
   const [planned, setPlanned] = useState<{ title: string; r: PlanResult }>();
+  const [tab, setTab] = usePageTab<'month' | 'plan' | 'booked'>('calendar', 'month');
   const apply = (title: string, r: PlanResult) => {
     play('click');
     setPlanned({ title, r });
@@ -76,28 +79,59 @@ export function CalendarView({ state, update }: { state: GameState; update: Upda
   };
 
   return (
-    <div className="cal-layout">
+    <>
+    <PageTabs label="Calendar" value={tab} onChange={setTab} tabs={[
+      { id: 'month', name: 'Month', icon: CalendarDays },
+      { id: 'plan', name: 'Plan the week', icon: Wand2 },
+      { id: 'booked', name: 'Booked', icon: ListChecks, count: mine.length || undefined },
+    ]} />
+    {tab === 'plan' && (
+      <div className="tab-body" key="plan">
+        <section className="panel">
+          <div className="week-plans" aria-label="Plan the week for me">
+            <h2>Plan the next 7 days</h2>
+            <div className="plan-cards">
+              {WEEK_PLANS.filter((p) => plansFor(state).includes(p.id)).map((p) => (
+                <button key={p.id} className="plan-card" onClick={() => apply(p.name, planWeek(state, p.id))}>
+                  <Sparkles size={18} aria-hidden="true" />
+                  <b>{p.name}</b>
+                  <span className="muted small">{p.line}</span>
+                </button>
+              ))}
+            </div>
+            <button className="btn small ghost" title="Cancel what you booked for the coming week that has not started; what it cost comes back" onClick={() => apply('Week cleared', clearWeek(state))}>Clear the week</button>
+            {planned && (
+              <p className="small week-result" role="status">
+                <b>{planned.title}:</b> {planned.r.booked.length ? planned.r.booked.join(', ') : 'nothing booked'}.
+                {planned.r.skipped.length > 0 && <span className="muted"> Left out: {planned.r.skipped.join('; ')}.</span>}
+              </p>
+            )}
+          </div>
+        </section>
+        <section className="panel"><Mandate state={state} update={update} /></section>
+      </div>
+    )}
+    {tab === 'booked' && (
+      <section className="panel tab-body" key="booked">
+        <h2>Booked ahead</h2>
+        {!mine.length && <p className="muted small">Nothing yet. You rest in the slots you keep free.</p>}
+        {mine.map((a) => (
+          <button key={a.slot} className="booked-row" onClick={() => { pick(slotDay(a.slot)); setTab('month'); }}>
+            <strong>{actionDef(a.defId).name}</strong>
+            <span className="muted small">{formatDay(slotDay(a.slot), false)}{a.slots < 3 ? `, ${PARTS[a.slot % 3]!.toLowerCase()}` : a.slots > 3 ? ` to ${formatDay(actionEndDay(a), false)}` : ''}</span>
+          </button>
+        ))}
+      </section>
+    )}
+    {tab === 'month' && (
+    <div className="cal-layout tab-body" key="month">
       <div className="calendar">
         <div className="cal-head">
-          <button className="btn ghost" onClick={() => shift(-1)} aria-label="Previous month">←</button>
+          <button className="btn ghost" onClick={() => shift(-1)} aria-label="Previous month"><ChevronLeft size={18} aria-hidden="true" /></button>
           <h2>{MONTH_NAMES[cursor.m]} {cursor.y}</h2>
-          <button className="btn ghost" onClick={() => shift(1)} aria-label="Next month">→</button>
+          <button className="btn ghost" onClick={() => shift(1)} aria-label="Next month"><ChevronRight size={18} aria-hidden="true" /></button>
           <button className="btn ghost" onClick={() => { setCursor({ y: now.y, m: now.m }); pick(state.day + 1); }}>Today</button>
           <span className="muted small cal-energy">Energy {state.stats.energy.toFixed(0)}{committed > 0 && ` · ${committed} promised to what is booked`}</span>
-        </div>
-        <div className="week-plans" aria-label="Plan the week for me">
-          <span className="small muted">Plan the next 7 days:</span>
-          {WEEK_PLANS.filter((p) => plansFor(state).includes(p.id)).map((p) => (
-            <button key={p.id} className="btn small" title={p.line} onClick={() => apply(p.name, planWeek(state, p.id))}>{p.name}</button>
-          ))}
-          <button className="btn small ghost" title="Cancel what you booked for the coming week that has not started; what it cost comes back" onClick={() => apply('Week cleared', clearWeek(state))}>Clear the week</button>
-          {planned && (
-            <p className="small week-result" role="status">
-              <b>{planned.title}:</b> {planned.r.booked.length ? planned.r.booked.join(', ') : 'nothing booked'}.
-              {planned.r.skipped.length > 0 && <span className="muted"> Left out: {planned.r.skipped.join('; ')}.</span>}
-            </p>
-          )}
-          <Mandate state={state} update={update} />
         </div>
         <div className="cal-grid">
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="cal-dow">{d}</div>)}
@@ -116,7 +150,7 @@ export function CalendarView({ state, update }: { state: GameState; update: Upda
             );
           })}
         </div>
-        <p className="muted small">Pick a day, then a free slot, to book something. To change a policy, open an area from the tab below this one.</p>
+
       </div>
 
       <aside className="panel day-panel">
@@ -168,18 +202,12 @@ export function CalendarView({ state, update }: { state: GameState; update: Upda
             {state.schedule.filter((a) => a.background && actionEndDay(a) === selDay).map((a) => (
               <p key={a.slot} className="small">Your staff finishes drafting the change to {leverDef(a.leverId!).name.toLowerCase()}. It goes on the agenda.</p>
             ))}
-            <h3>Booked ahead</h3>
-            {!mine.length && <p className="muted small">Nothing yet. You rest in the slots you keep free.</p>}
-            {mine.map((a) => (
-              <button key={a.slot} className="booked-row" onClick={() => pick(slotDay(a.slot))}>
-                <strong>{actionDef(a.defId).name}</strong>
-                <span className="muted small">{formatDay(slotDay(a.slot), false)}{a.slots < 3 ? `, ${PARTS[a.slot % 3]!.toLowerCase()}` : a.slots > 3 ? ` to ${formatDay(actionEndDay(a), false)}` : ''}</span>
-              </button>
-            ))}
           </>
         )}
       </aside>
     </div>
+    )}
+    </>
   );
 }
 

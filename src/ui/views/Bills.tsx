@@ -22,6 +22,8 @@ import { play } from '../audio';
 import { WhipBar } from '../bits';
 import { DistrictArrows } from '../DistrictArrows';
 import type { Update } from '../Game';
+import { Gavel, History, PenLine, Plus } from 'lucide-react';
+import { Hint, PageTabs, usePageTab } from '../kit';
 import { Heat, HeatLegend } from '../viz';
 
 const fromOf = (state: GameState, leverId: string) => state.city.settings[leverId] ?? leverDef(leverId).def;
@@ -32,43 +34,57 @@ export function BillsView({ state, update, openArea }: { state: GameState; updat
   const live = state.proposals.filter((p) => p.sponsor === 'player' && p.clauses && ['study', 'agenda', 'vote', 'waiting'].includes(proposalStage(state, p)));
   const past = state.proposals.filter((p) => p.sponsor === 'player' && p.clauses && ['law', 'failed'].includes(proposalStage(state, p))).slice(-8).reverse();
   const [selRaw, setSel] = useState<number>();
-  const sel = selRaw !== undefined && (bills.some((b) => b.uid === selRaw) || state.proposals.some((p) => p.uid === selRaw)) ? selRaw : (bills[bills.length - 1]?.uid ?? live[0]?.uid);
+  const [tab, setTabRaw] = usePageTab<'writing' | 'live' | 'past'>('bills', bills.length || !live.length ? 'writing' : 'live');
+  const setTab = (t: 'writing' | 'live' | 'past') => { setTabRaw(t); setSel(undefined); };
+  const firstOf = tab === 'writing' ? bills[bills.length - 1]?.uid : tab === 'live' ? live[0]?.uid : past[0]?.uid;
+  const sel = selRaw !== undefined && (bills.some((b) => b.uid === selRaw) || state.proposals.some((p) => p.uid === selRaw)) ? selRaw : firstOf;
   const bill = bills.find((b) => b.uid === sel);
   const prop = !bill ? state.proposals.find((p) => p.uid === sel) : undefined;
   const add = () => {
     play('click');
     const next = newBill(state);
     update(next);
+    setTabRaw('writing');
     setSel(next.bills![next.bills!.length - 1]!.uid);
   };
 
   return (
-    <div className="bills">
+    <>
+    <PageTabs label="Bills" value={tab} onChange={setTab} tabs={[
+      { id: 'writing', name: 'Being written', icon: PenLine, count: bills.length || undefined },
+      { id: 'live', name: `Before ${theBody(placeOf(state))}`, icon: Gavel, count: live.length || undefined },
+      { id: 'past', name: 'Earlier', icon: History, count: past.length || undefined },
+    ]} />
+    <div className="bills tab-body" key={tab}>
       <aside className="bill-list">
         <div className="bill-list-head">
-          <h2>Bills</h2>
-          <button className="btn small primary" onClick={add}>New bill</button>
+          <button className="btn small primary" onClick={add}><Plus size={15} aria-hidden="true" /> New bill</button>
         </div>
-        <p className="muted small">Put pieces into a bill from any area of {placeOf(state).name}: open an area, pick a measure, and choose <b>Add to bill</b>.</p>
-        <h3>Being written</h3>
-        {!bills.length && <p className="muted small">None yet.</p>}
-        {bills.map((b) => (
-          <button key={b.uid} className={`bill-item ${b.uid === sel ? 'on' : ''}`} onClick={() => setSel(b.uid)}>
-            <strong>{b.title}</strong>
-            <span className="small muted">{b.clauses.length} piece{b.clauses.length === 1 ? '' : 's'} · {stageWord(state, b)}</span>
-          </button>
-        ))}
-        <h3>Before {theBody(placeOf(state))}</h3>
-        {!live.length && <p className="muted small">None.</p>}
-        {live.map((p) => (
-          <button key={p.uid} className={`bill-item ${p.uid === sel ? 'on' : ''}`} onClick={() => setSel(p.uid)}>
-            <strong>{proposalTitle(p)}</strong>
-            <span className="small muted">{STAGE_NAME[proposalStage(state, p)]} · vote {formatDay(p.voteDay, false)}</span>
-          </button>
-        ))}
-        {past.length > 0 && (
+        {tab === 'writing' && (
           <>
-            <h3>Earlier</h3>
+            {!bills.length && <p className="muted small">None yet. Open an area, pick a measure, and choose <b>Add to bill</b>.</p>}
+            {bills.map((b) => (
+              <button key={b.uid} className={`bill-item ${b.uid === sel ? 'on' : ''}`} onClick={() => setSel(b.uid)}>
+                <strong>{b.title}</strong>
+                <span className="small muted">{b.clauses.length} piece{b.clauses.length === 1 ? '' : 's'} · {stageWord(state, b)}</span>
+              </button>
+            ))}
+          </>
+        )}
+        {tab === 'live' && (
+          <>
+            {!live.length && <p className="muted small">None.</p>}
+            {live.map((p) => (
+              <button key={p.uid} className={`bill-item ${p.uid === sel ? 'on' : ''}`} onClick={() => setSel(p.uid)}>
+                <strong>{proposalTitle(p)}</strong>
+                <span className="small muted">{STAGE_NAME[proposalStage(state, p)]} · vote {formatDay(p.voteDay, false)}</span>
+              </button>
+            ))}
+          </>
+        )}
+        {tab === 'past' && (
+          <>
+            {!past.length && <p className="muted small">None.</p>}
             {past.map((p) => (
               <button key={p.uid} className={`bill-item ${p.uid === sel ? 'on' : ''}`} onClick={() => setSel(p.uid)}>
                 <strong>{proposalTitle(p)}</strong>
@@ -84,19 +100,20 @@ export function BillsView({ state, update, openArea }: { state: GameState; updat
           : (
             <div className="bill-empty">
               <h2>Write a bill</h2>
-              <p className="muted">A bill bundles changes from any area into one vote: a tax cut with the service it pays for, a program with the rule that makes it work. Members judge it as a whole.</p>
-              <ol className="small">
+              <p className="muted">One vote for several changes from any area. Members judge it as a whole.</p>
+              <Hint label="The five steps"><ol className="small">
                 <li><b>Write</b>: add up to {BILL_MAX} pieces, and the groups of residents you are writing it for.</li>
                 <li><b>Draft</b>: the lawyers take two weeks for a small bill, up to three months for a big one.</li>
                 <li><b>Release</b>: to the council only, or to the press as well. A popular bill gains from going public; an unpopular one loses.</li>
                 <li><b>Study</b>: members get two weeks. It goes on the agenda the week before the vote. Lobby them and make your case meanwhile.</li>
                 <li><b>Vote</b>, and if it passes, it takes effect a week later.</li>
-              </ol>
+              </ol></Hint>
               <button className="btn primary" onClick={add}>Start a bill</button>
             </div>
           )}
       </section>
     </div>
+    </>
   );
 }
 

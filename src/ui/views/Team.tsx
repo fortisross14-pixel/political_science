@@ -13,25 +13,27 @@ import { isState, theBody } from '../../world/places';
 import { play } from '../audio';
 import type { Update } from '../Game';
 import { PartyTab } from './Party';
+import { Briefcase, Flag } from 'lucide-react';
+import { PageTabs, usePageTab } from '../kit';
 
 const loyaltyWord = (l: number) => (l >= 0.75 ? 'Loyal' : l >= 0.5 ? 'Steady' : 'Restless');
 
 export function TeamView({ state, update }: { state: GameState; update: Update }) {
-  const [tab, setTab] = useState<'staff' | 'party'>('staff');
+  const [tab, setTab] = usePageTab<'staff' | 'party'>('team', 'staff');
   const st = staffOf(state);
   return (
     <>
-      <nav className="area-views page-tabs" role="tablist" aria-label="My team">
-        <button role="tab" aria-selected={tab === 'staff'} className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Staff{st.hired.length ? <span className="count">{st.hired.length}</span> : null}</button>
-        <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'on' : ''} onClick={() => setTab('party')}>Party</button>
-      </nav>
+      <PageTabs label="My team" value={tab} onChange={setTab} tabs={[
+        { id: 'staff', name: 'Staff', icon: Briefcase, count: st.hired.length || undefined },
+        { id: 'party', name: 'Party', icon: Flag },
+      ]} />
       {tab === 'staff' ? (
-        <div className="team-page">
+        <div className="team-page tab-body" key="staff">
           <Staff state={state} update={update} />
           <Contacts state={state} update={update} />
           {state.team && <Appointees state={state} update={update} />}
         </div>
-      ) : <PartyTab state={state} update={update} />}
+      ) : <div className="tab-body" key="party"><PartyTab state={state} update={update} /></div>}
     </>
   );
 }

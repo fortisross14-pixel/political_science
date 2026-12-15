@@ -9,8 +9,9 @@ import { RaceExtras } from './Program';
 import { placeMap, ShapeMap } from '../Maps';
 import { approvalStyle } from '../viz';
 import { primaryLine } from '../../engine/party';
+import { BarChart3, Flag, Handshake, Megaphone, Rocket, type LucideIcon } from 'lucide-react';
+import { PageTabs, usePageTab } from '../kit';
 import { BackersStats, EndorsementsTab, LobbiesTab } from './Backers';
-import { useState } from 'react';
 import { MovesPanel } from './Moves';
 
 // You write in pen blue; your main opponent is stamp red.
@@ -51,9 +52,10 @@ export function EvBar({ ev, need, total = 538, names }: { ev: number[]; need: nu
 }
 
 type CampaignTab = 'polls' | 'moves' | 'endorse' | 'lobbies' | 'platform';
+const CAMP_ICON: Record<CampaignTab, LucideIcon> = { polls: BarChart3, moves: Rocket, endorse: Megaphone, lobbies: Handshake, platform: Flag };
 
 export function CampaignView({ state, update }: { state: GameState; update: Update }) {
-  const [tab, setTab] = useState<CampaignTab>('polls');
+  const [tab, setTab] = usePageTab<CampaignTab>('campaign', 'polls');
   const race = state.race;
   const tabs: { id: CampaignTab; name: string; count?: number }[] = [
     { id: 'polls', name: race ? 'Polls' : 'Standing' },
@@ -67,18 +69,14 @@ export function CampaignView({ state, update }: { state: GameState; update: Upda
     <>
       <BackersStats state={state} />
       {primaryLine(state) && <p className={`primary-note ${state.race?.primary?.result === 'lost' ? 'bad-text' : ''}`}><b>Primary.</b> {primaryLine(state)}{!state.race?.primary?.result ? ' Build connections on My team → Party.' : ''}</p>}
-      <nav className="area-views page-tabs" role="tablist" aria-label="Campaign">
-        {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={cur === t.id} className={cur === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
-            {t.name}{t.count ? <span className="count">{t.count}</span> : null}
-          </button>
-        ))}
-      </nav>
+      <PageTabs label="Campaign" value={cur} onChange={setTab} tabs={tabs.map((t) => ({ ...t, icon: CAMP_ICON[t.id] }))} />
+      <div className="tab-body" key={cur}>
       {cur === 'polls' && (race ? <RaceView state={state} race={race} /> : <Standing state={state} />)}
       {cur === 'moves' && <MovesPanel state={state} update={update} />}
       {cur === 'endorse' && <EndorsementsTab state={state} update={update} />}
       {cur === 'lobbies' && <LobbiesTab state={state} update={update} />}
       {cur === 'platform' && <RaceExtras state={state} update={update} />}
+      </div>
     </>
   );
 }

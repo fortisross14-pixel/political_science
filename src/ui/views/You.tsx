@@ -13,6 +13,9 @@ import type { GameState } from '../../engine/types';
 import { memberTitle } from '../../world/places';
 import { play } from '../audio';
 import type { Update } from '../Game';
+import { ClipboardList, Gauge, GraduationCap, Sparkles } from 'lucide-react';
+import { Hint, PageTabs, TabBody, usePageTab } from '../kit';
+import { Badge } from '../art';
 
 const pctOf = (m: number) => `${m >= 1 ? '+' : '−'}${Math.abs(Math.round((m - 1) * 100))}%`;
 const dollars = (n: number) => `$${n.toLocaleString()}`;
@@ -43,13 +46,26 @@ export function YouView({ state, update }: { state: GameState; update: Update })
     ['Deals with interest groups', dealMult(state), 'What they pay for the same promise. Intelligence and negotiation.'],
     ['On stage', stageMult(state), 'Press conferences, interviews, fewer gaffes. Oratory and charisma.'],
   ];
+  const [tab, setTab] = usePageTab<'skills' | 'record' | 'effects' | 'train'>('you', 'skills');
   return (
     <div className="you">
+      <section className="panel you-card">
+        <Badge name={p.name} party={p.party} size={72} />
+        <div>
+          <h2>{p.name}</h2>
+          <p className="muted">{state.seat === 'mayor' ? place.title : memberTitle(place)} · {p.party === 'D' ? 'Democrat' : p.party === 'R' ? 'Republican' : 'Independent'}</p>
+          <p className="small">{ageOn(state, state.day)} years old{p.gender ? ` · ${GENDERS.find((g) => g.id === p.gender)?.name.toLowerCase()}` : ''}{prof ? ` · ${prof.name.toLowerCase()} before politics` : ''}</p>
+        </div>
+      </section>
+      <PageTabs label="You" value={tab} onChange={setTab} tabs={[
+        { id: 'skills', name: 'Skills', icon: Sparkles },
+        { id: 'record', name: 'Your record', icon: ClipboardList },
+        { id: 'effects', name: 'What skills do', icon: Gauge },
+        { id: 'train', name: 'Courses', icon: GraduationCap, alert: !!tr },
+      ]} />
+      <TabBody id={tab}>
+      {tab === 'skills' && (
       <section className="panel">
-        <div className="eyebrow">{state.seat === 'mayor' ? place.title : memberTitle(place)} · {p.party === 'D' ? 'Democrat' : p.party === 'R' ? 'Republican' : 'Independent'}</div>
-        <h2>{p.name}</h2>
-        <p className="lead">{ageOn(state, state.day)} years old{p.gender ? ` · ${GENDERS.find((g) => g.id === p.gender)?.name.toLowerCase()}` : ''}{prof ? ` · ${prof.name.toLowerCase()} before politics` : ''}</p>
-        {prof && <p className="muted small">{prof.note}</p>}
         <div className="skills">
           {SKILLS.map((s) => (
             <div key={s.id} className="skill-row" title={s.note}>
@@ -63,20 +79,21 @@ export function YouView({ state, update }: { state: GameState; update: Update })
             </div>
           ))}
         </div>
-        <p className="muted small">
+        <Hint label="How skills work"><p className="small">
           Skills run from 1 to 20. Your office expects about <b>{par}</b> (the blue mark), and every office above it expects three more: each point over or under moves the things that skill touches.
           You get better by doing the work and by taking courses, slowly once you are past 14. Your {STRENGTHS} best skills are your strengths and can reach 20; the rest learn at half speed, and no
           course takes them past {COURSE_CAP}. What you lack, your staff can add (in blue).
-        </p>
+        </p></Hint>
       </section>
+      )}
 
+      {tab === 'record' && (
       <section className="panel record-table">
-        <div className="eyebrow">Your record, area by area</div>
         <h2>What you are known for</h2>
-        <p className="muted small">
+        <Hint><p className="small">
           It starts blank. Proposing something moves it a little; getting it passed, and delivered on time and as promised, moves it a lot. Failures and broken promises pull it down. Where you stand comes from
           the side your measures take. Voters who care about an area and lean your way like you more for it, and the record follows you to every office you run for.
-        </p>
+        </p></Hint>
         <table className="tbl">
           <thead><tr><th>Area</th><th>Grade</th><th>Progressive ← → Conservative</th><th>Where you stand</th><th>So far</th></tr></thead>
           <tbody>
@@ -99,8 +116,9 @@ export function YouView({ state, update }: { state: GameState; update: Update })
           </tbody>
         </table>
       </section>
+      )}
 
-      <div className="two">
+      {tab === 'effects' && (
         <section className="panel">
           <h2>What your skills are doing</h2>
           {effects.map(([name, m, line]) => (
@@ -117,7 +135,9 @@ export function YouView({ state, update }: { state: GameState; update: Update })
             <div className="effect-row"><span>Decrees in court<span className="muted small"> · legal knowledge</span></span><b className={courtShield(state) > 0 ? 'good-text' : 'bad-text'}>{courtShield(state) > 0 ? 'struck down less often' : 'struck down more often'}</b></div>
           )}
         </section>
+      )}
 
+      {tab === 'train' && (
         <section className="panel">
           <h2>Improve yourself</h2>
           {tr ? (
@@ -143,7 +163,8 @@ export function YouView({ state, update }: { state: GameState; update: Update })
             })}
           </div>
         </section>
-      </div>
+      )}
+      </TabBody>
     </div>
   );
 }

@@ -118,8 +118,9 @@ export function AnimatedStat(props: {
   /** Smallest change worth showing. */
   step?: number;
   popFormat?: (d: number) => string;
+  icon?: import('lucide-react').LucideIcon;
 }) {
-  const { label, value, format, big, meter, tone, quiet, step = 0.5, popFormat } = props;
+  const { label, value, format, big, meter, tone, quiet, step = 0.5, popFormat, icon: Icon } = props;
   const [shown, setShown] = useState(value);
   const [pop, setPop] = useState<{ id: number; delta: number } | undefined>();
   const prev = useRef(value);
@@ -151,7 +152,7 @@ export function AnimatedStat(props: {
   const mag = Math.abs(pop?.delta ?? 0);
   return (
     <div className={`stat ${big ? 'stat-big' : ''} ${tone ?? ''}`}>
-      <div className="stat-label">{label}</div>
+      <div className="stat-label">{Icon && <Icon size={13} strokeWidth={2.4} aria-hidden="true" />}{label}</div>
       <div className="stat-value">
         {format(shown)}
         {pop && (
