@@ -6,7 +6,10 @@ import type { GameState, Race } from '../../engine/types';
 import { isNation, placeDef, unitName } from '../../world/places';
 import type { Update } from '../Game';
 import { RaceExtras } from './Program';
-import { BackersPanel } from './Backers';
+import { placeMap, ShapeMap } from '../Maps';
+import { approvalStyle } from '../viz';
+import { BackersStats, EndorsementsTab, LobbiesTab } from './Backers';
+import { useState } from 'react';
 import { MovesPanel } from './Moves';
 
 // You write in pen blue; your main opponent is stamp red.
@@ -46,13 +49,34 @@ export function EvBar({ ev, need, total = 538, names }: { ev: number[]; need: nu
   );
 }
 
+type CampaignTab = 'polls' | 'moves' | 'endorse' | 'lobbies' | 'platform';
+
 export function CampaignView({ state, update }: { state: GameState; update: Update }) {
+  const [tab, setTab] = useState<CampaignTab>('polls');
+  const race = state.race;
+  const tabs: { id: CampaignTab; name: string; count?: number }[] = [
+    { id: 'polls', name: race ? 'Polls' : 'Standing' },
+    ...(race ? [{ id: 'moves' as const, name: 'Moves', count: state.schedule.filter((a) => a.play).length + (race.running?.length ?? 0) || undefined }] : []),
+    ...(race ? [{ id: 'endorse' as const, name: 'Endorsements' }] : []),
+    { id: 'lobbies', name: 'Lobbies', count: (state.lobbyPledges ?? []).filter((p) => p.status === 'open').length || undefined },
+    { id: 'platform', name: 'Platform' },
+  ];
+  const cur = tabs.some((t) => t.id === tab) ? tab : 'polls';
   return (
     <>
-      {state.race ? <RaceView state={state} race={state.race} /> : <Standing state={state} />}
-      <MovesPanel state={state} update={update} />
-      <BackersPanel state={state} update={update} />
-      <RaceExtras state={state} update={update} />
+      <BackersStats state={state} />
+      <nav className="area-views page-tabs" role="tablist" aria-label="Campaign">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" aria-selected={cur === t.id} className={cur === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+            {t.name}{t.count ? <span className="count">{t.count}</span> : null}
+          </button>
+        ))}
+      </nav>
+      {cur === 'polls' && (race ? <RaceView state={state} race={race} /> : <Standing state={state} />)}
+      {cur === 'moves' && <MovesPanel state={state} update={update} />}
+      {cur === 'endorse' && <EndorsementsTab state={state} update={update} />}
+      {cur === 'lobbies' && <LobbiesTab state={state} update={update} />}
+      {cur === 'platform' && <RaceExtras state={state} update={update} />}
     </>
   );
 }
@@ -69,29 +93,14 @@ function Standing({ state }: { state: GameState }) {
       <section className="panel">
         <div className="eyebrow">Across {place.name}</div>
         <h2>How each {unitName(place)} sees you</h2>
-        <div className={`wardmap ${compact ? 'compact' : ''}`}>
-          {place.districts.map((d) => {
-            const o = state.opinion[d.id]!;
-            const a = districtApproval(state, d.id);
-            if (compact) {
-              const v = exec ? a : o.rec * 100;
-              return (
-                <div key={d.id} className={`wtile mini ${d.id === state.player.districtId && !exec ? 'home' : ''}`} title={`${d.name}: ${v.toFixed(0)}% ${exec ? 'approve of you' : 'know you'} · ${d.ev} electoral votes`} style={{ ...tilePos(d.id), background: `color-mix(in srgb, ${exec ? (a >= 50 ? 'var(--good)' : 'var(--bad)') : 'var(--gold)'} ${Math.round(exec ? Math.min(45, Math.abs(a - 50) * 2.5) : o.rec * 45)}%, var(--panel))` }}>
-                  <strong>{postal(d.id)}</strong>
-                  <span>{v.toFixed(0)}%</span>
-                </div>
-              );
-            }
-            return (
-              <div key={d.id} className={`wtile ${d.id === state.player.districtId && state.seat === 'council' ? 'home' : ''}`}>
-                <strong>{d.name}</strong>
-                <div className="wtile-big">{state.seat === 'mayor' ? `${a.toFixed(0)}%` : `${Math.round(o.rec * 100)}%`}</div>
-                <div className="muted small">{state.seat === 'mayor' ? 'approve of you' : 'know you'}</div>
-                <div className={`small ${o.fav > 0.08 ? 'good-text' : o.fav < -0.05 ? 'bad-text' : ''}`}>{o.fav > 0.08 ? 'Like you' : o.fav < -0.05 ? 'Cool on you' : 'Neutral'}</div>
-              </div>
-            );
-          })}
-        </div>
+        {placeMap(place.id) && (
+          <ShapeMap ariaLabel={`How each ${unitName(place)} sees you`} className="race-map" {...placeMap(place.id)!} labelSize={compact ? 1 / 70 : 1 / 34}
+            fill={(id) => (place.districts.some((d) => d.id === id) ? (exec ? approvalStyle(districtApproval(state, id)).background : `color-mix(in srgb, var(--pen) ${Math.round(8 + state.opinion[id]!.rec * 70)}%, var(--panel))`) : undefined)}
+            selected={exec ? undefined : state.player.districtId}
+            title={(id) => { const d = place.districts.find((x) => x.id === id); return d ? `${d.name}: ${districtApproval(state, id).toFixed(0)}% approve · ${Math.round(state.opinion[id]!.rec * 100)}% know you` : id; }}
+            label={(id) => (place.districts.some((d) => d.id === id) && !compact ? `${(exec ? districtApproval(state, id) : state.opinion[id]!.rec * 100).toFixed(0)}%` : '')} />
+        )}
+        <p className="muted small">{exec ? 'Approval: green above half, red below, darker the further.' : 'How well each area knows you: darker is better known. Yours is outlined.'}</p>
       </section>
       <section className="panel">
         <h2>Your career</h2>
@@ -137,30 +146,28 @@ function RaceView({ state, race }: { state: GameState; race: Race }) {
         <section className="panel">
           <h2>{ec ? 'If the election were today' : race.districts.length > 1 ? 'Where you stand' : 'Your seat'}</h2>
           {ec && <EvBar ev={ec.ev} need={ec.need} total={ec.total} names={race.candidates.map((c) => (c.player ? 'You' : last(c.name)))} />}
-          <div className={`wardmap ${ec ? 'compact' : ''}`}>
-            {race.districts.map((id) => {
-              const d = decided(districtIntention(state, race, id).shares);
-              const lead = d.indexOf(Math.max(...d));
-              const margin = Math.max(...d) - [...d].sort((a, b) => b - a)[1]!;
-              if (ec) {
-                return (
-                  <div key={id} className={`wtile mini ${margin < 0.04 ? 'tossup' : ''}`} title={`${districtName(state, id)}: you ${(d[0]! * 100).toFixed(0)}%, ${last(race.candidates[1]!.name)} ${(d[1]! * 100).toFixed(0)}% · ${Math.round(state.opinion[id]!.rec * 100)}% know you`} style={{ ...tilePos(id), borderColor: CAND_COLORS[lead], background: `color-mix(in srgb, ${CAND_COLORS[lead]} ${Math.round(Math.min(45, 6 + margin * 260))}%, var(--panel))` }}>
-                    <strong>{postal(id)}</strong>
-                    <span>{evOf(state, id)}</span>
-                  </div>
-                );
-              }
-              return (
-                <div key={id} className="wtile" style={{ borderColor: CAND_COLORS[lead], background: `color-mix(in srgb, ${CAND_COLORS[lead]} ${Math.round(6 + margin * 100)}%, var(--panel))` }}>
-                  <strong>{districtName(state, id)}</strong>
-                  <div className="wtile-big">{(d[0]! * 100).toFixed(0)}%</div>
-                  <div className="small">{lead === 0 ? 'You lead' : `${race.candidates[lead]!.name.split(' ').pop()} leads`}</div>
-                  <div className="muted small">know you {Math.round(state.opinion[id]!.rec * 100)}%</div>
-                </div>
-              );
-            })}
-          </div>
-          {ec && <p className="muted small">Each tile is a state and its electoral votes, in the color of whoever leads. A dashed edge means it is within four points. Hover for the numbers.</p>}
+          {placeMap(race.placeId) ? (
+            <ShapeMap ariaLabel="Who leads where" className="race-map" {...placeMap(race.placeId)!} labelSize={ec ? 1 / 70 : 1 / 34}
+              fill={(id) => {
+                if (!race.districts.includes(id)) return undefined;
+                const d = decided(districtIntention(state, race, id).shares);
+                const lead = d.indexOf(Math.max(...d));
+                const margin = Math.max(...d) - [...d].sort((x, y) => y - x)[1]!;
+                return `color-mix(in srgb, ${CAND_COLORS[lead]} ${Math.round(Math.min(85, 18 + margin * 260))}%, var(--panel))`;
+              }}
+              title={(id) => {
+                if (!race.districts.includes(id)) return districtName(state, id);
+                const d = decided(districtIntention(state, race, id).shares);
+                return `${districtName(state, id)}: ${race.candidates.map((c, i) => `${c.player ? 'you' : last(c.name)} ${(d[i]! * 100).toFixed(0)}%`).join(', ')}${ec ? ` · ${evOf(state, id)} electoral votes` : ''} · ${Math.round(state.opinion[id]!.rec * 100)}% know you`;
+              }}
+              label={(id) => {
+                if (!race.districts.includes(id)) return '';
+                if (ec) return evOf(state, id) >= 10 ? String(evOf(state, id)) : '';
+                const d = decided(districtIntention(state, race, id).shares);
+                return `${(d[0]! * 100).toFixed(0)}%`;
+              }} />
+          ) : null}
+          <p className="muted small">{ec ? 'Each state in the color of whoever leads there, darker the wider the lead; big states show their electoral votes.' : 'Each area in the color of whoever leads, darker the wider the lead; the number is your share. Hover for everyone’s.'}</p>
         </section>
         <section className="panel">
           <h2>Polls</h2>

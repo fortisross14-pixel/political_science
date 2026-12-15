@@ -10,7 +10,8 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "measure": "vitest run --config scripts/vitest.perf.config.ts",
-    "e2e": "vite build && node scripts/e2e.mjs"
+    "e2e": "vite build && node scripts/e2e.mjs",
+    "maps": "vite-node scripts/maps.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -24,8 +25,14 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "d3-delaunay": "^6.0.6",
+    "d3-geo": "^3.1.2",
+    "topojson-client": "^3.1.0",
+    "topojson-simplify": "^3.0.3",
     "typescript": "~5.9",
+    "us-atlas": "^3.0.1",
     "vite": "^7.3.8",
+    "vite-node": "^6.0.0",
     "vitest": "^5.1.2"
   }
 }

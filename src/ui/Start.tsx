@@ -6,6 +6,12 @@ import { GROUP_IDS, GROUPS } from '../world/groups';
 import { leverDef } from '../world/levers';
 import { startSettings } from '../world/model';
 import { isNation, isState, nationPlace, PLACES, statePlace, STATES } from '../world/places';
+import { STATE_MAPS, US_MAP } from '../world/geometry';
+import { placeMap, ShapeMap, mapName } from './Maps';
+import { STATES_51 } from '../world/nation';
+
+const PLAYABLE = STATES.map((s) => s.id);
+const US_NAMES: Record<string, string> = Object.fromEntries(STATES_51.map(([code, name]) => [code, name]));
 import type { PlaceDef } from '../world/types';
 import { Character } from './Character';
 import { startLock, stateOpen, STARTER_STATES } from '../engine/unlocks';
@@ -30,6 +36,7 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
   const nation = isNation(place);
   const [districtId, setDistrictId] = useState(place.districts[0]!.id);
   const [unlocks, setUnlocks] = useState(loadUnlocks);
+  const [zoom, setZoom] = useState<'US' | 'state'>('state');
   const lockOf = (p: PlaceDef, st: Seat) => startLock(unlocks, p, st);
   const seatLock = lockOf(place, seat);
   const anyOpen = (p: PlaceDef) => !lockOf(p, 'council') || !lockOf(p, 'mayor');
@@ -72,31 +79,41 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
       <div className="start-cols">
         <section className="panel">
           <h2>1 · Where</h2>
-          <div className="state-row">
-            {STATES.map((s) => (
-              <button key={s.id} className={`state-btn ${stateId === s.id ? 'on' : ''} ${stateOpen(unlocks, s.id) ? '' : 'locked'}`} disabled={!stateOpen(unlocks, s.id)}
-                title={stateOpen(unlocks, s.id) ? undefined : 'Win the top job of any town to open every state'} onClick={() => pickState(s.id)}>
-                <strong>{stateOpen(unlocks, s.id) ? '' : '🔒 '}{s.name}</strong>
-                <small>{s.region}</small>
-              </button>
-            ))}
-            <button className={`state-btn ${national ? 'on' : ''} ${stateOpen(unlocks, 'US') ? '' : 'locked'}`} disabled={!stateOpen(unlocks, 'US')}
-              title={stateOpen(unlocks, 'US') ? undefined : 'Win the presidency to start here'} onClick={() => pickState('US')}>
-              <strong>{stateOpen(unlocks, 'US') ? '' : '🔒 '}The nation</strong>
-              <small>Washington, D.C.</small>
-            </button>
-          </div>
+          {zoom === 'US' || national ? (
+            <>
+              <p className="muted small">Pick a state on the map.</p>
+              <ShapeMap ariaLabel="The United States: the five states you can play are colored" className="start-map" labelSize={1 / 60} {...US_MAP}
+                fill={(id) => { const c = id.slice(3).toUpperCase(); return !PLAYABLE.includes(c) ? undefined : stateOpen(unlocks, c) ? (stateId === c ? 'var(--pen)' : 'color-mix(in srgb, var(--pen) 38%, var(--panel))') : 'color-mix(in srgb, var(--ink) 18%, var(--panel))'; }}
+                disabled={(id) => !PLAYABLE.includes(id.slice(3).toUpperCase()) || !stateOpen(unlocks, id.slice(3).toUpperCase())}
+                onSelect={(id) => { pickState(id.slice(3).toUpperCase()); setZoom('state'); }}
+                selected={national ? undefined : `us-${stateId.toLowerCase()}`}
+                title={(id) => { const c = id.slice(3).toUpperCase(); const s = STATES.find((x) => x.id === c); return s ? `${s.name}${stateOpen(unlocks, c) ? '' : ' (locked: win the top job of any town to open every state)'}` : US_NAMES[c] ?? c; }}
+                label={(id) => (PLAYABLE.includes(id.slice(3).toUpperCase()) ? id.slice(3).toUpperCase() : '')} />
+              <div className="state-row compact">
+                {STATES.map((s) => (
+                  <button key={s.id} className={`state-btn ${stateId === s.id && !national ? 'on' : ''} ${stateOpen(unlocks, s.id) ? '' : 'locked'}`} disabled={!stateOpen(unlocks, s.id)}
+                    title={stateOpen(unlocks, s.id) ? s.line : 'Win the top job of any town to open every state'} onClick={() => { pickState(s.id); setZoom('state'); }}>
+                    <strong>{stateOpen(unlocks, s.id) ? '' : '🔒 '}{s.name}</strong>
+                  </button>
+                ))}
+                <button className={`state-btn ${national ? 'on' : ''} ${stateOpen(unlocks, 'US') ? '' : 'locked'}`} disabled={!stateOpen(unlocks, 'US')}
+                  title={stateOpen(unlocks, 'US') ? undefined : 'Win the presidency to start here'} onClick={() => pickState('US')}>
+                  <strong>{stateOpen(unlocks, 'US') ? '' : '🔒 '}The nation</strong>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="map-crumb"><button className="link" onClick={() => setZoom('US')}>‹ All states</button> <b>{st?.name}</b> <span className="muted small">{st?.region}</span></div>
+              <ShapeMap ariaLabel={`${st?.name}: its regions and the towns you can start in`} className="start-map" viewBox={STATE_MAPS[stateId]!.viewBox} outline={STATE_MAPS[stateId]!.outline} shapes={STATE_MAPS[stateId]!.regions}
+                fill={(id) => `color-mix(in srgb, var(--pen) ${big ? 26 : 6 + 5 * (Object.keys(STATE_MAPS[stateId]!.regions).indexOf(id) % 3)}%, var(--panel))`}
+                title={(id) => statePlace(stateId).districts.find((d) => d.id === id)?.name ?? id}
+                label={(id) => mapName(statePlace(stateId).districts.find((d) => d.id === id)?.name ?? '')} labelSize={1 / 48}
+                dots={PLACES.filter((p) => p.state === stateId).map((p) => ({ id: p.id, at: STATE_MAPS[stateId]!.towns[p.id]!, label: p.name, on: placeId === p.id, locked: !anyOpen(p), onClick: anyOpen(p) ? () => pickPlace(p) : undefined }))} />
+            </>
+          )}
           <div className="place-list">
-            {!national && PLACES.filter((p) => p.state === stateId).map((p) => (
-              <button key={p.id} className={`place-card ${placeId === p.id ? 'on' : ''} ${anyOpen(p) ? '' : 'locked'}`} disabled={!anyOpen(p)} onClick={() => pickPlace(p)}>
-                <div className="place-top">
-                  <strong>{p.name}</strong>
-                  <span className="stars" title={`Difficulty ${p.difficulty} of 3`}>{stars(p.difficulty)}</span>
-                </div>
-                <small>{p.archetype} · {people(p.pop)} people</small>
-                {!anyOpen(p) && <small className="lock-note">🔒 {lockOf(p, 'council')}</small>}
-              </button>
-            ))}
+            {!national && placeId !== whole.id && <div className="map-picked"><b>{place.name}</b> <span className="stars">{stars(place.difficulty)}</span> <span className="muted small">{place.archetype} · {people(place.pop)} people</span></div>}
             <button className={`place-card whole ${big ? 'on' : ''} ${anyOpen(whole) ? '' : 'locked'}`} disabled={!anyOpen(whole)} onClick={() => pickPlace(whole)}>
               <div className="place-top">
                 <strong>{national ? 'The United States' : `The whole state of ${whole.name}`}</strong>
@@ -132,17 +149,20 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
                   {place.districts.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.ev} electoral votes</option>)}
                 </select>
               ) : (
-                <div className="district-list">
-                  {place.districts.map((d) => {
-                    const lead = GROUP_IDS.slice().sort((a, b) => place.shares[b] * (d.skew[b] ?? 1) - place.shares[a] * (d.skew[a] ?? 1))[0]!;
-                    return (
-                      <button key={d.id} className={`district-btn ${districtId === d.id ? 'on' : ''}`} onClick={() => setDistrictId(d.id)}>
-                        <strong>{d.name}</strong>
-                        <small>mostly {GROUPS[lead].short.toLowerCase()}{d.seats ? ` · ${d.seats} seats` : ''}</small>
-                      </button>
-                    );
-                  })}
-                </div>
+                <>
+                {placeMap(place.id) && (
+                  <ShapeMap ariaLabel={`Pick your ${big ? 'region' : 'district'}`} className="start-map small" {...placeMap(place.id)!}
+                    fill={(id) => (id === districtId ? 'var(--pen)' : 'color-mix(in srgb, var(--pen) 14%, var(--panel))')}
+                    selected={districtId} onSelect={setDistrictId}
+                    title={(id) => place.districts.find((d) => d.id === id)?.name ?? id}
+                    label={(id) => mapName(place.districts.find((d) => d.id === id)?.name ?? '')} labelSize={big ? 1 / 44 : 1 / 30} />
+                )}
+                {(() => {
+                  const d = place.districts.find((x) => x.id === districtId) ?? place.districts[0]!;
+                  const lead = GROUP_IDS.slice().sort((a, b) => place.shares[b] * (d.skew[b] ?? 1) - place.shares[a] * (d.skew[a] ?? 1))[0]!;
+                  return <p className="map-picked"><b>{d.name}</b> <span className="muted small">mostly {GROUPS[lead].short.toLowerCase()}{d.seats ? ` · ${d.seats} seats` : ''} · tap the map to change</span></p>;
+                })()}
+                </>
               )}
             </>
           )}

@@ -27,6 +27,8 @@ export const FOCUS: Record<Focus, { name: string; line: string }> = {
 };
 
 export const BACKING = {
+  /** Reaching out to a lobby: a meeting to get better terms. They may improve the offer, or walk away. */
+  reach: { pc: 5, energy: 5, better: 1.35, base: 0.5 },
   /** Political capital to ask for an endorsement: an interest group, your party, the paper. */
   cost: { lobby: 12, party: 20, paper: 8 },
   energy: 6,
@@ -314,10 +316,10 @@ export function pledgeOffers(state: GameState): PledgeOffer[] {
   const trust = 0.5 + lobbyTrust(state) / 100;
   const out: PledgeOffer[] = [];
   for (const L of raceLobbies(state)) {
-    if (taken.has(L.id) || race.backers?.[L.id] === 'against' || lobbyState(state, L.id).rel <= -30) continue;
+    if (taken.has(L.id) || race.backers?.[L.id] === 'against' || race.talks?.[L.id] === 'walked' || lobbyState(state, L.id).rel <= -30) continue;
     const ask = pledgeAsk(state, L.id);
     if (!ask || taken.has(ask.leverId)) continue;
-    const size = trust * dealMult(state) * (focusOf(state) === 'money' ? 1.2 : 1);
+    const size = trust * dealMult(state) * (focusOf(state) === 'money' ? 1.2 : 1) * (race.talks?.[L.id] === 'better' ? BACKING.reach.better : 1);
     const funds = Math.round(((500 + 1000 * L.purse) * size) / 50) * 50;
     const pc = Math.round(clamp((L.kind === 'union' || L.kind === 'civic' ? 14 : 8) * size, 3, 24));
     out.push({
@@ -459,4 +461,33 @@ export function rivalVolunteerWeek(race: Race) {
       c.fav[w] = clamp((c.fav[w] ?? 0) + BACKING.weekFav * per, -1, 1);
     }
   }
+}
+
+// ---------- reaching out to a lobby ----------
+
+export function reachError(state: GameState, lobbyId: string): string | undefined {
+  const race = state.race;
+  if (!race) return 'Only during a campaign';
+  if (race.talks?.[lobbyId]) return race.talks[lobbyId] === 'better' ? 'Terms already improved' : 'They walked away';
+  if (!pledgeOffers(state).some((o) => o.lobbyId === lobbyId)) return 'Not offering';
+  if (state.stats.pc < BACKING.reach.pc) return 'Not enough political capital';
+  if (state.stats.energy < BACKING.reach.energy) return 'Not enough energy';
+  return undefined;
+}
+
+/** Chance a lobby improves its terms when you meet them: your negotiating, their trust in your word. */
+export const reachChance = (state: GameState) => clamp(BACKING.reach.base + 0.3 * edge(state, 'negotiation') + (lobbyTrust(state) - BACKING.trust0) / 200, 0.15, 0.85);
+
+/** Meet a lobby to negotiate: better terms (×1.35), or they walk away for this race. */
+export function reachOut(prev: GameState, lobbyId: string): GameState {
+  if (reachError(prev, lobbyId)) return prev;
+  const state = structuredClone(prev);
+  const rng = makeRng(state.seed);
+  const won = rng.next() < reachChance(state);
+  state.seed = rng.seed();
+  gain(state, { pc: -BACKING.reach.pc, energy: -BACKING.reach.energy });
+  state.race!.talks = { ...(state.race!.talks ?? {}), [lobbyId]: won ? 'better' : 'walked' };
+  const name = lobbyName(placeDef(state.race!.placeId), lobbyId);
+  message(state, { title: won ? `${name}: better terms` : `${name} walked away`, line: won ? 'You talked them up: their offer is about a third bigger.' : 'You pushed too hard. They will not deal with you this race.', kind: 'result' });
+  return state;
 }

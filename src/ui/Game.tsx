@@ -138,7 +138,8 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         </div>
         <div className="continue-wrap">
           <button className="btn ghost icon" title="Settings" aria-label="Settings" onClick={() => setShowSettings(!showSettings)}>⚙</button>
-          <button className="btn ghost" title="Advance one day (Shift+Space)" disabled={running || blocked} onClick={onStep}>+1 day</button>
+          <button className="btn ghost" aria-label="+1 day" title="Advance one day (Shift+Space)" disabled={running || blocked} onClick={onStep}>+1<span className="wide-only"> day</span></button>
+          <button className="btn ghost step7" aria-label="+7 days" title="Run seven days; it stops sooner if something needs you" disabled={running || blocked} onClick={() => onContinue({ untilDay: state.day + 7, untilLabel: 'A week later' })}>+7<span className="wide-only"> days</span></button>
           <div className="continue-split">
             <button className={`btn primary continue ${running ? 'running' : ''}`} disabled={blocked} onClick={() => { setRunMenu(false); onContinue(); }}>
               <span>{running ? 'Pause' : 'Continue'}</span>

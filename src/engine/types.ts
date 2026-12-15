@@ -325,6 +325,8 @@ export interface Race {
   /** Volunteers working for you, and who has endorsed you, passed or turned against you. */
   volunteers?: number;
   backers?: Record<string, 'backing' | 'against' | 'declined'>;
+  /** Lobbies you reached out to this race: they improved their offer, or walked away. */
+  talks?: Record<string, 'better' | 'walked'>;
   /** Ad campaigns on the air: what runs, days left, its luck and what it has moved so far (plays.ts). */
   running?: { design: Extract<import('./plays').PlayDesign, { kind: 'ad' }>; days: number; left: number; luck: number; moved: Record<string, number>; forecast: Record<string, number> }[];
   /** Weeks of ads bought so far, by medium: each new week in the same medium is worth a little less. */

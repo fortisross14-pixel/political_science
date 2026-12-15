@@ -12,7 +12,7 @@ const SKEW: Record<Kind, Partial<Record<GroupId, number>>> = {
 };
 
 /** code, name, electoral votes, tilt (-1 left .. +1 right), kind. */
-const STATES_51: [string, string, number, number, Kind][] = [
+export const STATES_51: [string, string, number, number, Kind][] = [
   ['AL', 'Alabama', 9, 0.45, 'r'], ['AK', 'Alaska', 3, 0.25, 'r'], ['AZ', 'Arizona', 11, 0.05, 'y'], ['AR', 'Arkansas', 6, 0.5, 'r'],
   ['CA', 'California', 54, -0.45, 'u'], ['CO', 'Colorado', 10, -0.2, 'y'], ['CT', 'Connecticut', 7, -0.3, 's'], ['DE', 'Delaware', 3, -0.3, 's'],
   ['DC', 'Washington, D.C.', 3, -0.9, 'u'], ['FL', 'Florida', 30, 0.15, 'o'], ['GA', 'Georgia', 16, 0.03, 'y'], ['HI', 'Hawaii', 4, -0.5, 's'],

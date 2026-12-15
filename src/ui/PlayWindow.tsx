@@ -7,7 +7,8 @@ import { districtName } from '../engine/campaign';
 import { fundsLabel } from '../engine/core';
 import { BUDGETS, HOMES, MEDIA, MEDIA_IDS, nextDebate, PLAY_DEF, playArrows, playCost, playForecast, RAISES, SIZES, type Media, type PlayDesign } from '../engine/plays';
 import { programAreas } from '../engine/program';
-import { PARTS, slotDay } from '../engine/calendar';
+import { formatDay as fmtDay, MONTH_NAMES, PARTS, slotDay, slotOf, weekday, ymd } from '../engine/calendar';
+import { bookingAt, CALENDAR, slotBlock, slotsUsedOn } from '../engine/schedule';
 import { actionError, bookPlay } from '../engine/sim';
 import type { GameState } from '../engine/types';
 import type { Update } from './Game';
@@ -88,8 +89,9 @@ function Where({ state, value, onChange, single }: { state: GameState; value: st
   );
 }
 
-export function PlayWindow({ state, update, kind, slot, onClose }: { state: GameState; update: Update; kind: PlayKind; slot?: number; onClose: () => void }) {
+export function PlayWindow({ state, update, kind, slot: slot0, onClose }: { state: GameState; update: Update; kind: PlayKind; slot?: number; onClose: () => void }) {
   const [d, setD] = useState<PlayDesign>(() => defaultPlay(state, kind));
+  const [slot, setSlot] = useState<number | undefined>(slot0);
   const set = (patch: Partial<PlayDesign>) => setD((x) => ({ ...x, ...patch }) as PlayDesign);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -225,6 +227,8 @@ export function PlayWindow({ state, update, kind, slot, onClose }: { state: Game
             )}
           </div>
           <aside className="mw-verdict">
+            <div className="eyebrow">When</div>
+            <SlotPicker state={state} design={d} value={slot} onChange={setSlot} />
             <div className="eyebrow">What it takes</div>
             <div className="chips">
               {cost.funds > 0 && <span className="chip down">−{fundsLabel(state, cost.funds)}</span>}
@@ -257,6 +261,59 @@ export function PlayWindow({ state, update, kind, slot, onClose }: { state: Game
           </aside>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A month at a glance: pick a day (busy days show dots, election and debate days a mark), then a part of the day. */
+function SlotPicker({ state, design, value, onChange }: { state: GameState; design: PlayDesign; value?: number; onChange: (v: number | undefined) => void }) {
+  const defId = PLAY_DEF[design.kind];
+  const first = state.day + 1;
+  const last = Math.min(state.day + CALENDAR.horizon, (state.race?.electionDay ?? Infinity) - 1);
+  const [page, setPage] = useState(() => (value === undefined ? 0 : Math.floor((slotDay(value) - first + ((weekday(first) + 6) % 7)) / 28)));
+  const start = first - ((weekday(first) + 6) % 7) + page * 28;
+  const days = Array.from({ length: 28 }, (_, i) => start + i);
+  const day = value === undefined ? undefined : slotDay(value);
+  const okSlot = (x: number) => !actionError(state, defId, x, design);
+  const openDay = (n: number) => n >= first && n <= last && [0, 1, 2].some((p) => okSlot(slotOf(n, p)));
+  const mark = (n: number) => (state.race?.electionDay === n ? 'Election' : state.race?.debates?.some((x) => x.day === n && x.status === 'accepted') || state.race?.debateDay === n ? 'Debate' : undefined);
+  const m = ymd(days[0]!);
+  const m2 = ymd(days[27]!);
+  return (
+    <div className="slot-pick">
+      <div className="slot-head">
+        <button className={`btn small ${value === undefined ? '' : 'ghost'}`} onClick={() => onChange(undefined)}>First free time</button>
+        <span className="row-gap">
+          <button className="btn ghost small" aria-label="Earlier weeks" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
+          <b className="small">{MONTH_NAMES[m.m]}{m2.m !== m.m ? ` – ${MONTH_NAMES[m2.m]}` : ''}</b>
+          <button className="btn ghost small" aria-label="Later weeks" disabled={start + 28 > last} onClick={() => setPage(page + 1)}>›</button>
+        </span>
+      </div>
+      <div className="slot-grid" role="grid" aria-label="Pick a day">
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w, i) => <span key={i} className="slot-dow muted small">{w}</span>)}
+        {days.map((n) => {
+          const open = openDay(n);
+          const used = n >= first ? slotsUsedOn(state, n) : 0;
+          const mk = mark(n);
+          return (
+            <button key={n} className={`slot-day ${day === n ? 'on' : ''} ${mk ? 'mark' : ''}`} disabled={!open} title={`${fmtDay(n, false)}${mk ? ` · ${mk}` : ''}${used ? ` · ${used} of 3 parts booked` : ''}`}
+              onClick={() => { const p = [0, 1, 2].find((q) => okSlot(slotOf(n, q))); if (p !== undefined) onChange(slotOf(n, p)); }}>
+              <span>{ymd(n).d}</span>
+              <i>{mk ? mk[0] : '•'.repeat(used)}</i>
+            </button>
+          );
+        })}
+      </div>
+      {day !== undefined && (
+        <div className="seg slot-parts" role="radiogroup" aria-label="Part of the day">
+          {[0, 1, 2].map((p) => {
+            const x = slotOf(day, p);
+            const why = actionError(state, defId, x, design);
+            const busy = bookingAt(state, x) || slotBlock(state, x);
+            return <button key={p} role="radio" aria-checked={value === x} className={value === x ? 'on' : ''} disabled={!!why} title={why ?? (typeof busy === 'string' ? busy : undefined)} onClick={() => onChange(x)}>{PARTS[p]}</button>;
+          })}
+        </div>
+      )}
     </div>
   );
 }

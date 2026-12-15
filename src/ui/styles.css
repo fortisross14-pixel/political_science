@@ -1339,3 +1339,49 @@ button.chip.toggle.on { background: var(--ink); color: #fff; border-color: var(-
 }
 .move-row { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .move-row > span:last-child { text-align: right; margin-left: auto; }
+
+/* Maps (Maps.tsx) */
+.map { display: block; width: 100%; height: auto; max-height: 62vh; }
+.map-outline { fill: var(--panel); stroke: var(--ink); stroke-width: 1.2; }
+.map-shape { fill: color-mix(in srgb, var(--ink) 6%, var(--panel)); stroke: var(--panel); stroke-width: 0.8; transition: fill 160ms, stroke 160ms; vector-effect: non-scaling-stroke; }
+.map-shape.pick { cursor: pointer; }
+.map-shape.pick:hover, .map-shape.pick:focus-visible { stroke: var(--ink); stroke-width: 2; outline: none; }
+.map-shape.on { stroke: var(--ink); stroke-width: 2.4; }
+.map-label { fill: var(--ink); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+.map-dot circle { fill: var(--panel); stroke: var(--pen); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.map-dot.on circle { fill: var(--pen); }
+.map-dot.locked circle { stroke: var(--muted, #777); stroke-dasharray: 3 2; }
+.map-dot text { fill: var(--ink); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+.map-dot.locked text { fill: var(--muted, #777); font-weight: 500; }
+.map-dot.pick { cursor: pointer; }
+.map-dot.pick:hover circle, .map-dot.pick:focus-visible circle { stroke-width: 5; }
+.map-dot:focus-visible { outline: none; }
+.start-map { margin: 6px 0 10px; }
+.start-map.small { max-height: 260px; }
+.map-crumb { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
+.map-picked { padding: 8px 10px; border: 1.5px solid var(--pen); background: var(--wash); margin-bottom: 8px; }
+.state-row.compact { gap: 6px; }
+.state-row.compact .state-btn { padding: 5px 9px; }
+.state-row.compact { display: flex; flex-wrap: wrap; }
+.state-row.compact .state-btn strong { white-space: nowrap; }
+.map-label.on { fill: #fff; stroke: var(--pen); }
+
+/* Date picker in the move designer */
+.slot-pick { display: grid; gap: 8px; margin-bottom: 12px; }
+.slot-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.slot-head .row-gap { display: inline-flex; align-items: center; gap: 6px; }
+.slot-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.slot-dow { text-align: center; }
+.slot-day { display: grid; place-items: center; min-height: 40px; padding: 2px; border: 1px solid var(--line, #ddd); border-radius: 6px; background: var(--paper, #fff); font: inherit; cursor: pointer; line-height: 1.1; }
+.slot-day i { font-style: normal; font-size: 10px; color: var(--muted, #888); min-height: 11px; }
+.slot-day.mark i { color: var(--pen, #234); font-weight: 700; }
+.slot-day.on { background: var(--pen, #234); color: #fff; border-color: var(--pen, #234); }
+.slot-day.on i { color: #fff; }
+.slot-day:disabled { opacity: .35; cursor: default; }
+.slot-parts { margin-top: 2px; }
+
+/* Page tabs (Campaign and others): never squashed by the scrolling column, and stay in reach while scrolling. */
+.main > * { flex-shrink: 0; }
+.page-tabs { position: sticky; top: -20px; z-index: 3; margin: -4px 0 0; }
+@media (max-width: 760px) { .page-tabs { top: 0; } }
+@media (max-width: 760px) { .wide-only { display: none; } .topbar .btn.ghost { padding-left: 8px; padding-right: 8px; } }

@@ -44,7 +44,12 @@ try {
     // A new player starts on a small town's council: the top job is locked until it is won.
     if (!(await page.locator('.choice-row .choice').last().isDisabled())) fail(`${w}: the mayor's start is open to a new player`);
     if (await page.locator('.choice-row .choice').first().isDisabled()) fail(`${w}: a new player cannot start as a candidate`);
+    // The start is a map: zoom out to the country, where locked states are greyed; back into the state.
+    if (!(await page.locator('.start-map .map-dot').count())) fail(`${w}: the state map shows no towns`);
+    await page.getByRole('button', { name: '‹ All states' }).click();
     if (!(await page.locator('.state-btn.locked').count())) fail(`${w}: no state is locked for a new player`);
+    await page.screenshot({ path: `${OUT}/usmap-${w}.png` });
+    await page.locator('.state-btn:not(.locked)').first().click();
     if (exec) {
       await page.getByRole('button', { name: 'Open every start' }).click();
       await page.locator('.choice-row .choice').last().click();
@@ -179,20 +184,24 @@ try {
     if (await page.getByRole('button', { name: /Skip the guide/ }).count()) await page.getByRole('button', { name: /Skip the guide/ }).click();
     if (!(await page.getByText(/Candidate/).count())) fail(`candidate ${w}: the top bar does not say you are a candidate`);
     await page.keyboard.press('8');
+    await page.getByRole('tab', { name: /^Platform/ }).click();
     if (!(await page.getByRole('heading', { name: 'Your platform' }).count())) fail(`candidate ${w}: no platform to set while campaigning`);
     await page.locator('.platform-row').first().getByRole('radio', { name: 'Core' }).click();
     await page.locator('.platform-row').nth(1).getByRole('radio', { name: 'Secondary' }).click();
     await page.getByRole('button', { name: 'Set your platform' }).click();
     if (!(await page.getByText(/You can still change it/).count())) fail(`candidate ${w}: the platform was not set`);
     // Backers: ask for an endorsement with capital, take a lobby's pledge.
-    if (!(await page.locator('.backers-head').count())) fail(`candidate ${w}: no endorsements panel`);
+    await page.getByRole('tab', { name: /^Endorsements/ }).click();
+    if (!(await page.getByRole('heading', { name: /Backing your opponents/ }).count())) fail(`candidate ${w}: the endorsements tab has no opponents column`);
     await page.getByRole('button', { name: /^Ask · / }).first().click();
-    await page.locator('.bk-act.col').first().getByRole('button', { name: /^Core · |^Secondary · / }).last().click();
-    if (!(await page.getByRole('heading', { name: 'Your pledges to lobbies' }).count())) fail(`candidate ${w}: the pledge did not show`);
+    await page.getByRole('tab', { name: /^Lobbies/ }).click();
+    await page.locator('.bk-act.wrap').first().getByRole('button', { name: /^Core · |^Secondary · / }).last().click();
+    if (!(await page.getByRole('heading', { name: 'Your pledges' }).count())) fail(`candidate ${w}: the pledge did not show`);
     await page.screenshot({ path: `${OUT}/candidate-${w}.png`, fullPage: true });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (over > 1) fail(`candidate ${w}: the campaign page scrolls sideways by ${over}px`);
     // Design an ad campaign: two media, about the core item, a medium budget for two weeks; arrows, then book it.
+    await page.getByRole('tab', { name: /^Moves/ }).click();
     await page.locator('.move-grid .pick-action', { hasText: 'Ad campaign' }).click();
     if (!(await page.locator('.play-win').count())) fail(`candidate ${w}: the ad designer did not open`);
     await page.locator('.pw-card', { hasText: 'Radio' }).click();
@@ -201,6 +210,11 @@ try {
     await win.locator('.seg button', { hasText: /^Medium$/ }).click();
     await win.locator('.seg button', { hasText: /^2 weeks$/ }).click();
     if (!(await page.locator('.pw-arrow-row .arrows').count())) fail(`candidate ${w}: no arrows in the ad designer`);
+    // Pick a day on the calendar instead of the first free time.
+    const days = win.locator('.slot-day:not([disabled])');
+    if ((await days.count()) < 3) fail(`candidate ${w}: the date picker offers too few days`);
+    await days.nth(2).click();
+    if (!(await win.locator('.slot-parts button[aria-checked="true"]').count())) fail(`candidate ${w}: picking a day chose no part of it`);
     await page.screenshot({ path: `${OUT}/play-${w}.png` });
     const pw = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (pw > 1) fail(`candidate ${w}: the ad designer scrolls sideways by ${pw}px`);
