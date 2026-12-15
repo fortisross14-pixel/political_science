@@ -8,12 +8,13 @@ let master: GainNode | undefined;
 let sfx: GainNode | undefined;
 let ui: GainNode | undefined;
 let volume = 0.6;
+let limiter: DynamicsCompressorNode | undefined;
 
 function ensure(): AudioContext | undefined {
   if (typeof window === 'undefined' || !('AudioContext' in window)) return undefined;
   if (!ctx) {
     ctx = new AudioContext();
-    const limiter = ctx.createDynamicsCompressor(); // safety net against summed peaks
+    limiter = ctx.createDynamicsCompressor(); // safety net against summed peaks
     limiter.threshold.value = -6;
     limiter.ratio.value = 12;
     master = ctx.createGain();
@@ -70,7 +71,20 @@ function noise(c: AudioContext, bus: GainNode, start: number, dur: number, gain:
   src.start(start);
 }
 
+/** The context and the final limiter, for the music module (its own buses, own slider). */
+export function audioOut(): { c: AudioContext; out: AudioNode } | undefined {
+  const c = ensure();
+  return c && limiter ? { c, out: limiter } : undefined;
+}
+
+let duckHook: ((secs: number) => void) | undefined;
+/** Music registers here so loud stingers dip it. */
+export function onDuck(fn: (secs: number) => void) {
+  duckHook = fn;
+}
+
 export function play(sound: Sound) {
+  if (sound === 'pass' || sound === 'fail' || sound === 'gavel') duckHook?.(1.4);
   if (volume <= 0) return;
   const c = ensure();
   if (!c || !sfx || !ui) return;

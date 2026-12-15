@@ -20,6 +20,8 @@ import { councilForecast, support } from '../world/politics';
 import { standing, type Place } from '../world/rivals';
 import type { AreaId, Lever, PlanSpec } from '../world/types';
 import { play } from './audio';
+import { areaIcon } from './kit';
+import { X } from 'lucide-react';
 import { Bar, money, pct, signed, WhipBar } from './bits';
 import type { Update } from './Game';
 import { TrendChart } from './TrendChart';
@@ -141,11 +143,12 @@ export function AreaWindow({ state, update, area, first, onClose, onArea, onBill
       <div className="modal area-window pop-in" role="dialog" aria-modal="true" aria-label={a.name}>
         <header className="area-head">
           <div className="area-tabs-mini" role="tablist">
-            {areasOf(place).map((x) => (
-              <button key={x.id} role="tab" aria-selected={x.id === area} className={x.id === area ? 'on' : ''} onClick={() => onArea(x.id)}>{x.name}</button>
-            ))}
+            {areasOf(place).map((x) => {
+              const Ic = areaIcon(x.id);
+              return <button key={x.id} role="tab" aria-selected={x.id === area} className={x.id === area ? 'on' : ''} onClick={() => onArea(x.id)}><Ic size={15} aria-hidden />{x.name}</button>;
+            })}
           </div>
-          <button className="btn ghost" onClick={onClose} title="Close (Esc)">Close</button>
+          <button className="btn ghost area-close" onClick={onClose} title="Close (Esc)"><X size={18} aria-hidden />Close</button>
         </header>
 
         <nav className="area-views" role="tablist" aria-label="Views of this area">

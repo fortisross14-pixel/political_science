@@ -1,7 +1,7 @@
 // Shared pieces for every page: tabs with icons (remembered per page), a page header with art,
 // and a fold for explanations so pages lead with what matters.
 import { useState, type ReactNode } from 'react';
-import { Info, type LucideIcon } from 'lucide-react';
+import { Bus, Construction, Factory, Folder, GraduationCap, HandHeart, HeartPulse, House, Info, Leaf, Receipt, Scale, ShieldCheck, Trees, type LucideIcon } from 'lucide-react';
 import { Skyline } from './art';
 
 export interface TabDef<T extends string> {
@@ -73,4 +73,15 @@ export function Hint({ children, label = 'How this works' }: { children: ReactNo
       {open && <div className="hint-body">{children}</div>}
     </div>
   );
+}
+
+const AREA_ICONS: Record<string, LucideIcon> = {
+  taxes: Receipt, safety: ShieldCheck, health: HeartPulse, social: HandHeart, housing: House,
+  education: GraduationCap, parks: Trees, streets: Construction, transit: Bus, economy: Factory,
+  environment: Leaf, civic: Scale,
+};
+/** The icon for a policy area (any level), by id or id prefix. */
+export function areaIcon(id: string): LucideIcon {
+  const key = Object.keys(AREA_ICONS).find((k) => id === k || id.startsWith(k));
+  return key ? AREA_ICONS[key]! : Folder;
 }

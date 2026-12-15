@@ -39,6 +39,7 @@ import { Award, Banknote, BatteryMedium, Briefcase, CalendarDays, Eye, Flame, Ge
 import { Badge, Skyline } from './art';
 import { History, Table2 } from 'lucide-react';
 import { PageTabs, usePageTab } from './kit';
+import { setMood } from './music';
 
 export type Update = (s: GameState) => void;
 type Tab = 'briefing' | 'inbox' | 'calendar' | 'hall' | 'bills' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
@@ -98,6 +99,8 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   const [runMenu, setRunMenu] = useState(false);
   const [why, setWhy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const mood = state.pending?.kind === 'night' ? 'night' : state.race ? 'campaign' : 'office';
+  useEffect(() => setMood(mood), [mood]);
   const [hallTab, setHallTab] = useState<HallTab>('city');
   const [hallOpen, setHallOpen] = useState<HallOpen | undefined>();
 
@@ -339,6 +342,10 @@ function SettingsPanel({ state, settings, setSettings, onClose }: { state: GameS
       <label className="settings-row">
         <span>Sound {Math.round(settings.volume * 100)}%</span>
         <input type="range" min={0} max={1} step={0.05} value={settings.volume} onChange={(e) => setSettings({ volume: Number(e.target.value) })} />
+      </label>
+      <label className="settings-row">
+        <span>Music {Math.round(settings.music * 100)}%</span>
+        <input type="range" min={0} max={1} step={0.05} value={settings.music} onChange={(e) => setSettings({ music: Number(e.target.value) })} />
       </label>
       <label className="settings-row check">
         <input type="checkbox" checked={settings.reduceMotion} onChange={(e) => setSettings({ reduceMotion: e.target.checked })} />

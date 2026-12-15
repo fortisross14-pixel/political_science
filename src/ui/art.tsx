@@ -1,11 +1,32 @@
 // Art drawn in code: the skyline of the place you serve, behind each page's header. A small town
 // gets houses, a steeple and a water tower; a city gets towers with lit windows; a state its
 // capitol dome; the nation the Capitol and the monument. The sky follows the season.
-import { memo } from 'react';
+import { memo, type JSX } from 'react';
 import { ymd } from '../engine/calendar';
 import { anyPlace } from '../world/levers';
 
 const W = 1200;
+
+/** Landmarks of each real place in the game, from its description. */
+type Feature = 'mountains' | 'snow' | 'pines' | 'harbor' | 'river' | 'rail' | 'stacks' | 'college' | 'mesa' | 'dome' | 'lift' | 'blocks' | 'station';
+const FEATURES: Record<string, Feature[]> = {
+  'maple-hollow': ['station', 'rail'],
+  'ashford-heights': ['blocks'],
+  'pine-notch': ['mountains', 'pines'],
+  millhaven: ['stacks', 'river'],
+  oberfield: ['college'],
+  oakmont: ['river'],
+  'twin-forks': ['rail'],
+  'port-sterling': ['harbor', 'rail'],
+  'juniper-flats': ['mesa'],
+  'granite-falls': ['dome', 'river', 'mountains'],
+  'sugar-gap': ['mountains', 'snow', 'lift', 'pines'],
+  'state-WA': ['mountains', 'snow', 'harbor'],
+  'state-VT': ['mountains', 'pines'],
+  'state-NY': ['harbor'],
+  'state-OH': ['river', 'stacks'],
+  'state-GA': ['pines'],
+};
 const H = 160;
 
 function rand(seed: string) {
@@ -34,7 +55,8 @@ function house(x: number, w: number, h: number, roof: number) {
 
 function SkylineInner({ placeId, day, night }: { placeId: string; day: number; night?: boolean }) {
   const place = anyPlace(placeId);
-  const kind = place?.kind ?? 'town';
+  // Under 60,000 people it reads as a town, whatever its charter says.
+  const kind = place && (place.kind === 'state' || place.kind === 'nation' || place.pop >= 60000) ? place.kind : 'town';
   const r = rand(placeId);
   const sky = night ? (['#14213d', '#1f2f55', '#f6e7b0'] as [string, string, string]) : SKIES[season(ymd(day).m)]!;
   const g = H - 18;
@@ -91,6 +113,87 @@ function SkylineInner({ placeId, day, night }: { placeId: string; day: number; n
     }
     for (let i = 0; i < 10; i++) trees.push({ x: r() * W, s: 0.6 + r() * 0.5 });
   }
+  const feat = new Set(FEATURES[placeId] ?? []);
+  const far: { d: string; cls: string }[] = [];
+  const extra: JSX.Element[] = [];
+  if (feat.has('mountains')) {
+    for (let i = 0; i < 4; i++) {
+      const cx = W * (0.1 + i * 0.27) + r() * 60;
+      const hgt = 70 + r() * 50;
+      const half = 130 + r() * 80;
+      far.push({ d: `M${cx - half} ${g} L${cx} ${g - hgt} L${cx + half} ${g} Z`, cls: 'sk-mtn' });
+      if (feat.has('snow')) far.push({ d: `M${cx - half * 0.28} ${g - hgt * 0.72} L${cx} ${g - hgt} L${cx + half * 0.28} ${g - hgt * 0.72} L${cx + 10} ${g - hgt * 0.78} L${cx - 8} ${g - hgt * 0.7} Z`, cls: 'sk-snow' });
+    }
+  }
+  if (feat.has('mesa')) {
+    for (let i = 0; i < 3; i++) {
+      const x = W * (0.05 + i * 0.33) + r() * 80;
+      const w = 160 + r() * 120;
+      const hgt = 36 + r() * 26;
+      far.push({ d: `M${x} ${g} L${x + 24} ${g - hgt} H${x + w - 24} L${x + w} ${g} Z`, cls: 'sk-mesa' });
+    }
+  }
+  if (feat.has('pines')) {
+    for (let i = 0; i < 16; i++) {
+      const x = r() * W;
+      const sz = 14 + r() * 16;
+      extra.push(<path key={`p${i}`} d={`M${x} ${g - sz * 2.6} L${x + sz * 0.7} ${g - sz * 0.4} H${x - sz * 0.7} Z`} className="sk-tree" />);
+    }
+  }
+  if (feat.has('college')) {
+    // A hill with the college tower and its clock.
+    const cx = W * 0.62;
+    far.push({ d: `M${cx - 260} ${g} Q ${cx} ${g - 70} ${cx + 260} ${g} Z`, cls: 'sk-hill' });
+    front.push(`M${cx - 70} ${g - 30} V${g - 50} H${cx + 70} V${g - 30} Z`);
+    front.push(`M${cx - 11} ${g - 50} V${g - 96} L${cx} ${g - 112} L${cx + 11} ${g - 96} V${g - 50} Z`);
+    extra.push(<circle key="clock" cx={cx} cy={g - 84} r={5} className="sk-win" />);
+  }
+  if (feat.has('dome')) {
+    const cx = W * 0.5;
+    front.push(`M${cx - 60} ${g} V${g - 22} H${cx + 60} V${g} Z`);
+    extra.push(<path key="gold" d={`M${cx - 28} ${g - 22} Q ${cx} ${g - 74} ${cx + 28} ${g - 22} Z`} className="sk-gold" />);
+  }
+  if (feat.has('blocks')) {
+    for (let i = 0; i < 4; i++) {
+      const x = W * (0.12 + i * 0.22) + r() * 40;
+      front.push(`M${x} ${g} V${g - 64} H${x + 60} V${g} Z`);
+      for (let y = g - 56; y < g - 6; y += 12) for (let wx = x + 6; wx < x + 54; wx += 10) if (r() < 0.4) windows.push({ x: wx, y });
+    }
+  }
+  if (feat.has('stacks')) {
+    for (let i = 0; i < 3; i++) {
+      const x = W * (0.18 + i * 0.26) + r() * 50;
+      front.push(`M${x - 40} ${g} V${g - 34} L${x - 20} ${g - 46} V${g - 34} L${x} ${g - 46} V${g - 34} L${x + 20} ${g - 46} V${g} Z`);
+      front.push(`M${x + 26} ${g} V${g - 96} H${x + 36} V${g} Z`);
+      if (i !== 1) extra.push(<g key={`s${i}`} className="sk-smoke"><circle cx={x + 31} cy={g - 104} r={7} /><circle cx={x + 40} cy={g - 116} r={9} /><circle cx={x + 52} cy={g - 128} r={11} /></g>);
+    }
+  }
+  if (feat.has('lift')) {
+    const x0 = W * 0.36;
+    const x1 = W * 0.5;
+    extra.push(<line key="lift" x1={x0} y1={g - 4} x2={x1} y2={g - 104} className="sk-cable" />);
+    for (let k = 1; k < 6; k++) extra.push(<rect key={`ch${k}`} x={x0 + ((x1 - x0) * k) / 6 - 3} y={g - 4 - (100 * k) / 6 + 3} width="6" height="6" className="sk-front" />);
+  }
+  const ground: JSX.Element[] = [];
+  if (feat.has('river')) {
+    const x = W * (0.42 + r() * 0.12);
+    ground.push(<path key="river" d={`M${x} ${H} Q ${x + 30} ${g + 8} ${x + 90} ${g} H${x + 150} Q ${x + 120} ${g + 8} ${x + 140} ${H} Z`} className="sk-water" />);
+    ground.push(<path key="bridge" d={`M${x + 40} ${g - 2} Q ${x + 115} ${g - 30} ${x + 190} ${g - 2}`} className="sk-bridge" />);
+  }
+  if (feat.has('harbor')) {
+    ground.push(<rect key="sea" x={W * 0.62} y={g - 1} width={W * 0.38} height={H - g + 1} className="sk-water" />);
+    ground.push(<path key="ship" d={`M${W * 0.74} ${g - 2} H${W * 0.86} L${W * 0.84} ${g + 6} H${W * 0.76} Z M${W * 0.78} ${g - 2} V${g - 14} H${W * 0.82} V${g - 2} Z`} className="sk-front" />);
+    ground.push(<path key="crane" d={`M${W * 0.64} ${g} V${g - 70} H${W * 0.7} M${W * 0.64} ${g - 70} L${W * 0.61} ${g - 66}`} className="sk-bridge" />);
+  }
+  if (feat.has('rail') || feat.has('station')) {
+    ground.push(<line key="rail" x1={0} y1={g + 5} x2={W} y2={g + 5} className="sk-rail" />);
+    ground.push(<g key="train" className="sk-train"><rect x={-180} y={g - 9} width={54} height={13} rx={3} /><rect x={-122} y={g - 9} width={54} height={13} rx={3} /><rect x={-64} y={g - 11} width={58} height={15} rx={5} /></g>);
+  }
+  if (feat.has('station')) {
+    const x = W * 0.2;
+    front.push(`M${x} ${g} V${g - 28} L${x + 40} ${g - 44} L${x + 80} ${g - 28} V${g} Z`);
+    windows.push({ x: x + 18, y: g - 20 }, { x: x + 58, y: g - 20 });
+  }
   const clouds = [0.15, 0.55, 0.85].map((x, i) => ({ x: W * x + r() * 60, y: 22 + r() * 26, s: 0.7 + r() * 0.6, i }));
  const id = `sky-${placeId}${night ? '-n' : ''}`;
   return (
@@ -108,11 +211,14 @@ function SkylineInner({ placeId, day, night }: { placeId: string; day: number; n
           <ellipse cx="0" cy="0" rx="34" ry="11" /><ellipse cx="18" cy="-7" rx="20" ry="11" /><ellipse cx="-16" cy="-4" rx="16" ry="9" />
         </g>
       ))}
+      {far.map((f, i) => <path key={`f${i}`} d={f.d} className={f.cls} />)}
       {back.map((d, i) => <path key={i} d={d} className="sk-back" />)}
       {trees.map((t, i) => <g key={i} transform={`translate(${t.x} ${g}) scale(${t.s})`} className="sk-tree"><circle cy="-22" r="13" /><rect x="-2" y="-12" width="4" height="12" /></g>)}
       {front.map((d, i) => <path key={i} d={d} className="sk-front" />)}
       {windows.map((w, i) => <rect key={i} x={w.x} y={w.y} width="4" height="5" className="sk-win" />)}
+      {extra}
       <rect y={g} width={W} height={H - g} className="sk-ground" />
+      {ground}
     </svg>
   );
 }

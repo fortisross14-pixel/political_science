@@ -406,3 +406,8 @@ have starting numbers that look right next to their neighbors, but nobody has pl
 - **Motion:** tabs slide in, numbers count up, the Continue button shimmers while days pass. Reduced-motion settings turn it off.
 - **Less text:** explanations are folded behind "How this works".
 - **Phone:** a one-line top bar; tabs no longer slide under it.
+
+### 1.12 "Sights and sounds" — music, landmarks, restyled windows
+- **Music, generated as you play (no files):** calm while you govern, a pulse under it while you campaign, tense on election night. Changes on the bar, dips under big moments (a vote result, the gavel), stops when the tab is hidden. Its own Music slider in Settings.
+- **Every place has its own skyline:** mountains and pines in Pine Notch, ski slopes and a lift in Sugar Gap, the harbor and ships in Port Sterling, smoking stacks in Millhaven, the college on the hill in Oberfield, the railroad through Twin Forks, desert mesas in Juniper Flats, the gold dome and river in Granite Falls, a river bridge in Oakmont, a train past Maple Hollow's station. States get theirs too. Trains roll and smoke drifts (off with reduced motion).
+- **Windows restyled:** the policy-area window (dark header, icons on each area, gold for the open one), the measure designer (dark header, numbered steps, pill toggles, rounded choices, a dark cost card) and the decision pop-ups (rounded cards that lift on hover, round check marks).
