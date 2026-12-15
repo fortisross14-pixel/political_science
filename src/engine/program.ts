@@ -2,11 +2,12 @@
 // program and a few more as secondary. In office, what you get done there counts for more;
 // at the end of the term each item is judged on two things: did you act, and did it get
 // better? Core items are judged hard, even when the cause was out of your hands.
-import { areaScore } from '../world/areas';
-import { areasOf } from '../world/levers';
+import { areaScore, metricsOf } from '../world/areas';
+import { EXTRA_TOPICS, subOf } from '../world/topics';
+import { areasOf, leverDef } from '../world/levers';
 import { driversOf, viewOf } from '../world/model';
 import { placeDef } from '../world/places';
-import type { AreaId } from '../world/types';
+import type { AreaId, Lever } from '../world/types';
 import { chronicle } from './chronicle';
 import { addRecord, message, placeOf } from './core';
 import type { GameState } from './types';
@@ -19,6 +20,8 @@ export interface Platform {
   core: AreaId[];
   second: AreaId[];
   set: number;
+  /** 1.10: how you will do it, per item: one part of the area (bike lanes rather than roads). Optional. */
+  how?: Partial<Record<AreaId, string>>;
 }
 
 /** The platform you won on, being carried out this term. */
@@ -28,6 +31,8 @@ export interface Program extends Platform {
   base: Partial<Record<AreaId, number>>;
   /** Measures of yours put in force in each area this term. */
   acted: Partial<Record<AreaId, number>>;
+  /** Of those, the ones done the way you promised. */
+  actedHow?: Partial<Record<AreaId, number>>;
   judged?: boolean;
 }
 
@@ -55,10 +60,34 @@ export function weightOf(state: GameState, area: AreaId): Weight | undefined {
   if (!p || p.judged || p.placeId !== state.placeId) return undefined;
   return p.core.includes(area) ? 'core' : p.second.includes(area) ? 'second' : undefined;
 }
-export const boostOf = (state: GameState, area: AreaId) => {
+/** How much more a measure counts because you ran on it. Done another way than you promised, half the extra. */
+export const boostOf = (state: GameState, area: AreaId, leverId?: string) => {
   const w = weightOf(state, area);
-  return w ? PROGRAM.boost[w] : 1;
+  if (!w) return 1;
+  const how = state.program?.how?.[area];
+  const full = PROGRAM.boost[w];
+  return how && leverId && partOfLever(state.program!.placeId, leverId) !== how ? 1 + (full - 1) / 2 : full;
 };
+
+// ---------- approaches: the parts of an area ----------
+
+const baseOf = (id: string): Lever => {
+  const l = leverDef(id);
+  return l.change ? leverDef(l.change.base) : l.base ? leverDef(l.base) : l.plan ? leverDef(l.plan.base) : l;
+};
+/** The parts an area splits into (the same as in its window): the ways a promise there can be kept. */
+export function approachesOf(placeId: string, area: AreaId): { id: string; name: string; line: string }[] {
+  const place = placeDef(placeId);
+  const out = metricsOf(area, place.level ?? 'local').map((k) => ({ id: k.id, name: k.name, line: k.line }));
+  if (!place.level) for (const t of EXTRA_TOPICS[area] ?? []) out.push({ id: t.id, name: t.name, line: t.line });
+  return out;
+}
+/** Which part of its area a measure belongs to. */
+export function partOfLever(placeId: string, leverId: string): string {
+  const b = baseOf(leverId);
+  return subOf(b, metricsOf(b.area, placeDef(placeId).level ?? 'local'));
+}
+export const approachName = (placeId: string, area: AreaId, id?: string) => (id ? approachesOf(placeId, area).find((x) => x.id === id)?.name : undefined);
 
 /** Where a platform can be chosen now, and for which place: a race you are in, or the first months of a term begun without one. */
 export function platformPlace(state: GameState): string | undefined {
@@ -84,11 +113,12 @@ export function platformError(state: GameState, core: AreaId[], second: AreaId[]
 }
 
 /** Choose (or change) your platform. During a race it is what you will be judged on if you win; early in a term it starts now. */
-export function setPlatform(prev: GameState, core: AreaId[], second: AreaId[]): GameState {
+export function setPlatform(prev: GameState, core: AreaId[], second: AreaId[], how: Platform['how'] = {}): GameState {
   if (platformError(prev, core, second)) return prev;
   const state = structuredClone(prev);
   const placeId = platformPlace(state)!;
-  const pf: Platform = { placeId, core: [...core], second: [...second], set: state.day };
+  const keep = Object.fromEntries(Object.entries(how).filter(([a, v]) => v && [...core, ...second].includes(a as AreaId) && approachesOf(placeId, a as AreaId).some((x) => x.id === v)));
+  const pf: Platform = { placeId, core: [...core], second: [...second], set: state.day, how: keep };
   if (state.race && state.race.placeId === placeId && state.day < state.race.electionDay) {
     state.platform = pf;
     message(state, { title: 'Your platform is set', line: platformLine(state, pf), kind: 'info' });
@@ -101,8 +131,9 @@ export function setPlatform(prev: GameState, core: AreaId[], second: AreaId[]): 
 
 export function platformLine(_state: GameState, pf: Platform): string {
   const names = Object.fromEntries(programAreas(pf.placeId).map((a) => [a.id, a.name]));
-  const core = pf.core.map((a) => names[a]).join(' and ');
-  const second = pf.second.map((a) => names[a]).join(', ');
+  const nm = (a: AreaId) => names[a] + (pf.how?.[a] ? ` (through ${approachName(pf.placeId, a, pf.how[a])?.toLowerCase()})` : '');
+  const core = pf.core.map(nm).join(' and ');
+  const second = pf.second.map(nm).join(', ');
   return `Core: ${core}.${second ? ` Also: ${second}.` : ''} What you get done there counts double (one and a half times for the rest); if they get worse, it is on you.`;
 }
 
@@ -117,17 +148,23 @@ export function beginProgram(state: GameState, pf: Platform | undefined = state.
 }
 
 /** A measure of yours went into force: if it is in your program, it counts as acting on it. */
-export function noteActed(state: GameState, area: AreaId) {
+export function noteActed(state: GameState, area: AreaId, leverId?: string) {
   const p = state.program;
   if (!p || p.judged || !weightOf(state, area)) return;
   p.acted[area] = (p.acted[area] ?? 0) + 1;
+  if (p.how?.[area] && leverId && partOfLever(p.placeId, leverId) === p.how[area]) (p.actedHow ??= {})[area] = (p.actedHow[area] ?? 0) + 1;
 }
 
 export type Outcome = 'up' | 'flat' | 'down';
-export function itemStatus(state: GameState, area: AreaId): { change: number; outcome: Outcome; acted: number } {
+export function itemStatus(state: GameState, area: AreaId): { change: number; outcome: Outcome; acted: number; how?: string; actedHow: number } {
   const p = state.program!;
   const change = areaNow(state, area) - (p.base[area] ?? areaNow(state, area));
-  return { change, outcome: change >= PROGRAM.band ? 'up' : change <= -PROGRAM.band ? 'down' : 'flat', acted: p.acted[area] ?? 0 };
+  return { change, outcome: change >= PROGRAM.band ? 'up' : change <= -PROGRAM.band ? 'down' : 'flat', acted: p.acted[area] ?? 0, how: p.how?.[area], actedHow: p.actedHow?.[area] ?? 0 };
+}
+/** The verdict for an item, today. Promised a way and acted only some other way: halfway between acting and not. */
+export function itemScore(w: Weight, s: ReturnType<typeof itemStatus>): number {
+  if (s.how && s.acted > 0 && s.actedHow === 0) return (itemVerdict(w, true, s.outcome) + itemVerdict(w, false, s.outcome)) / 2;
+  return itemVerdict(w, s.acted > 0, s.outcome);
 }
 export function itemVerdict(w: Weight, acted: boolean, o: Outcome): number {
   return PROGRAM.verdict[w][acted ? 'acted' : 'idle'][o];
@@ -149,9 +186,10 @@ export function judgeProgram(state: GameState) {
   for (const w of ['core', 'second'] as Weight[]) {
     for (const a of p[w]) {
       const s = itemStatus(state, a);
-      const v = itemVerdict(w, s.acted > 0, s.outcome);
+      const v = itemScore(w, s);
       total += v;
-      lines.push(`${names[a]} (${w === 'core' ? 'core' : 'secondary'}): ${s.change >= 0 ? '+' : ''}${s.change.toFixed(1)} points, ${s.acted} measure${s.acted === 1 ? '' : 's'} of yours. ${VERDICT_LINE[s.acted > 0 ? 'acted' : 'idle'][s.outcome]} (${v >= 0 ? '+' : ''}${v.toFixed(1)})`);
+      const other = s.how && s.acted > 0 && s.actedHow === 0 ? ` Not the way you promised (${approachName(p.placeId, a, s.how)?.toLowerCase()}): half credit for acting.` : '';
+      lines.push(`${names[a]}${other} (${w === 'core' ? 'core' : 'secondary'}): ${s.change >= 0 ? '+' : ''}${s.change.toFixed(1)} points, ${s.acted} measure${s.acted === 1 ? '' : 's'} of yours. ${VERDICT_LINE[s.acted > 0 ? 'acted' : 'idle'][s.outcome]} (${v >= 0 ? '+' : ''}${v.toFixed(1)})`);
     }
   }
   addRecord(state, { all: total });

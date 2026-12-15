@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { formatDay } from '../engine/calendar';
 import { districtName } from '../engine/campaign';
 import { fundsLabel } from '../engine/core';
-import { BUDGETS, HOMES, MEDIA, MEDIA_IDS, nextDebate, PLAY_DEF, playArrows, playCost, playForecast, RAISES, SIZES, type Media, type PlayDesign } from '../engine/plays';
+import { prospects } from '../engine/backing';
+import { BUDGETS, HOMES, MEDIA, MEDIA_IDS, MEETS, meetGain, nextDebate, PLAY_DEF, type MeetHow, playArrows, playCost, playForecast, RAISES, SIZES, type Media, type PlayDesign } from '../engine/plays';
 import { programAreas } from '../engine/program';
 import { formatDay as fmtDay, MONTH_NAMES, PARTS, slotDay, slotOf, weekday, ymd } from '../engine/calendar';
 import { bookingAt, CALENDAR, slotBlock, slotsUsedOn } from '../engine/schedule';
@@ -21,6 +22,7 @@ export const PLAY_KINDS: { kind: PlayKind; name: string; line: string }[] = [
   { kind: 'fundraiser', name: 'Fundraiser', line: 'Small donors, big donors or online.' },
   { kind: 'gotv', name: 'Get out the vote', line: 'Phone banks and rides in the last three weeks.' },
   { kind: 'prep', name: 'Debate prep', line: 'Mock debates before one you accepted.' },
+  { kind: 'meet', name: 'Meet a stakeholder', line: 'Coffee, dinner, your stage or a visit: warm up an endorser.' },
 ];
 /** Calendar actions that open this window instead of booking straight away. */
 export const PLAY_OF_DEF: Record<string, PlayKind> = Object.fromEntries(Object.entries(PLAY_DEF).map(([k, v]) => [v, k as PlayKind]));
@@ -34,6 +36,7 @@ export function defaultPlay(state: GameState, kind: PlayKind): PlayDesign {
     case 'fundraiser': return { kind, type: 'small' };
     case 'gotv': return { kind, districts: [], effort: 1 };
     case 'prep': return { kind };
+    case 'meet': return { kind, who: prospects(state).find((p) => p.status !== 'backing' && p.status !== 'against')?.id ?? '', how: 'dinner' };
   }
 }
 
@@ -43,6 +46,7 @@ export function lightest(state: GameState, kind: PlayKind): PlayDesign {
   if (d.kind === 'doors') return { ...d, homes: 300 };
   if (d.kind === 'ad') return { ...d, media: ['social'], budget: 1, districts: state.race?.districts.slice(0, 1) ?? [] };
   if (d.kind === 'rally') return { ...d, size: 'hall' };
+  if (d.kind === 'meet') return { ...d, how: 'coffee' };
   return d;
 }
 
@@ -89,8 +93,8 @@ function Where({ state, value, onChange, single }: { state: GameState; value: st
   );
 }
 
-export function PlayWindow({ state, update, kind, slot: slot0, onClose }: { state: GameState; update: Update; kind: PlayKind; slot?: number; onClose: () => void }) {
-  const [d, setD] = useState<PlayDesign>(() => defaultPlay(state, kind));
+export function PlayWindow({ state, update, kind, slot: slot0, who, onClose }: { state: GameState; update: Update; kind: PlayKind; slot?: number; who?: string; onClose: () => void }) {
+  const [d, setD] = useState<PlayDesign>(() => { const x = defaultPlay(state, kind); return x.kind === 'meet' && who ? { ...x, who } : x; });
   const [slot, setSlot] = useState<number | undefined>(slot0);
   const set = (patch: Partial<PlayDesign>) => setD((x) => ({ ...x, ...patch }) as PlayDesign);
   useEffect(() => {
@@ -219,6 +223,21 @@ export function PlayWindow({ state, update, kind, slot: slot0, onClose }: { stat
                 </Field>
               </>
             )}
+            {d.kind === 'meet' && (() => {
+              const open = prospects(state).filter((p) => p.status !== 'backing' && p.status !== 'against');
+              return (
+                <>
+                  <Field label="Who" note="Their current odds of endorsing you. Someone who said no will hear a new ask after you meet.">
+                    <select value={d.who} onChange={(e) => set({ who: e.target.value })} aria-label="Who to meet">
+                      {open.map((p) => <option key={p.id} value={p.id}>{p.name} · {Math.round(p.chance * 100)}%{p.status === 'declined' ? ' · said no' : ''}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="How" note={`${MEETS[d.how].line} Never money for them: paying for an endorsement is illegal.`}>
+                    <Seg value={d.how} onChange={(v) => set({ how: v as MeetHow })} options={(Object.keys(MEETS) as MeetHow[]).map((k) => ({ v: k, label: MEETS[k].name }))} />
+                  </Field>
+                </>
+              );
+            })()}
             {d.kind === 'prep' && (
               <Field label="For">
                 <p>{nextDebate(state) ? `${nextDebate(state)!.host}, ${formatDay(nextDebate(state)!.day, false)}. Ready level ${race?.prep ?? 0} of 3.` : 'Accept a debate on the Campaign page first.'}</p>
@@ -253,6 +272,11 @@ export function PlayWindow({ state, update, kind, slot: slot0, onClose }: { stat
                 <p className="muted small">An estimate. The exact points come in a message afterwards{d.kind === 'ad' ? ', when the ads finish' : ''}, and they are never quite what was forecast.</p>
               </>
             )}
+            {d.kind === 'meet' && d.who && (() => {
+              const p = prospects(state).find((x) => x.id === d.who);
+              const g = meetGain(state, d);
+              return p ? <p className="small"><b>{p.name}</b>: odds of an endorsement {Math.round(p.chance * 100)}% now, about {Math.round(Math.min(0.95, p.chance + g) * 100)}% after.{(state.race?.met?.[d.who] ?? 0) > 0 ? ' Each meeting with the same people adds less.' : ''} Then ask on the Endorsements tab.</p> : null;
+            })()}
             {d.kind === 'fundraiser' && <p className="small">Money for ads, rallies and leaflets. Donors who just gave are slower to give again.</p>}
             <div className="row-gap pw-book">
               <button className="btn primary" disabled={!!err} title={err} onClick={book}>{err ?? `Book it for ${when}`}</button>

@@ -22,13 +22,14 @@ import type { AreaId } from '../../world/types';
 import { isCommander } from '../../engine/wars';
 import { AreaWindow, rankLabel } from '../AreaWindow';
 import { NumbersPanel, WorldTab } from './Numbers';
+import { PromiseBook } from './PromiseBook';
 import { Bar, leanWord, money, signed, WhipBar } from '../bits';
 import type { Update } from '../Game';
 
 const PARTY: Record<string, string> = { D: 'Dem', R: 'Rep', I: 'Ind' };
 const stance = (m: Member) => `${m.econ < -0.25 ? 'spends' : m.econ > 0.25 ? 'saves' : 'moderate'} · ${m.soc < -0.25 ? 'progressive' : m.soc > 0.25 ? 'conservative' : 'centrist'}`;
 
-export type HallTab = 'city' | 'law' | 'lobbies' | 'world';
+export type HallTab = 'city' | 'law' | 'lobbies' | 'promises' | 'world';
 export interface HallOpen { area: AreaId; leverId?: string; to?: number }
 
 export function CityHallView({ state, update, tab, setTab, open, setOpen, onBills }: { state: GameState; update: Update; tab: HallTab; setTab: (t: HallTab) => void; open?: HallOpen; setOpen: (o?: HallOpen) => void; onBills?: () => void }) {
@@ -45,11 +46,13 @@ export function CityHallView({ state, update, tab, setTab, open, setOpen, onBill
         <button role="tab" aria-selected={tab === 'city'} className={tab === 'city' ? 'on' : ''} onClick={() => setTab('city')}>{nation ? 'The nation' : st ? 'The state' : 'The city'}</button>
         <button role="tab" aria-selected={tab === 'law'} className={tab === 'law' ? 'on' : ''} onClick={() => setTab('law')}>Legislation{agenda > 0 && <span className="dot vote" />}</button>
         <button role="tab" aria-selected={tab === 'lobbies'} className={tab === 'lobbies' ? 'on' : ''} onClick={() => setTab('lobbies')}>Interest groups{offers > 0 && <span className="dot ask" />}</button>
+        <button role="tab" aria-selected={tab === 'promises'} className={tab === 'promises' ? 'on' : ''} onClick={() => setTab('promises')}>Promises</button>
         {commander && <button role="tab" aria-selected={tab === 'world'} className={tab === 'world' ? 'on' : ''} onClick={() => setTab('world')}>War and peace{(state.world?.wars.length ?? 0) > 0 && <span className="dot vote" />}</button>}
       </div>
       {tab === 'city' && <CityTab state={state} openArea={(area) => setOpen({ area })} />}
       {tab === 'law' && <LawTab state={state} update={update} jump={jump} />}
       {tab === 'lobbies' && <LobbyTab state={state} update={update} jump={jump} />}
+      {tab === 'promises' && <PromiseBook state={state} update={update} />}
       {tab === 'world' && commander && <WorldTab state={state} update={update} />}
       {open && (
         <AreaWindow state={state} update={update} area={open.area} first={open.leverId !== undefined && open.to !== undefined ? { leverId: open.leverId, to: open.to } : undefined}

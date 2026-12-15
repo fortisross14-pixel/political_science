@@ -127,6 +127,21 @@ try {
     await page.getByRole('button', { name: 'Recommend', exact: true }).click();
     if (!(await page.getByText(/They recommend/).count())) fail(`${w}: no staff recommendation`);
     await page.screenshot({ path: `${OUT}/calendar-${w}.png` });
+    // City Hall → Promises; My team → Party, with one night of party work.
+    {
+      await page.keyboard.press('4');
+      await page.getByRole('tab', { name: 'Promises' }).click();
+      if (!(await page.getByRole('heading', { name: 'Votes owed' }).count())) fail(`${w}: City Hall has no promises tab`);
+      await page.screenshot({ path: `${OUT}/promisebook-${w}.png`, fullPage: true });
+      await page.keyboard.press('7');
+      await page.getByRole('tab', { name: 'Party' }).click();
+      const before = Number(await page.locator('.party-meter b').textContent());
+      await page.locator('.bk-row', { hasText: 'County committee meeting' }).getByRole('button').click();
+      const after = Number(await page.locator('.party-meter b').textContent());
+      if (!(after > before)) fail(`${w}: party work did not raise connections (${before} → ${after})`);
+      await page.screenshot({ path: `${OUT}/party-${w}.png`, fullPage: true });
+    }
+
     await page.keyboard.press('1');
     await page.getByRole('button', { name: 'More ways to continue' }).click();
     await page.screenshot({ path: `${OUT}/continue-menu-${w}.png` });
@@ -223,6 +238,17 @@ try {
     await bookBtn.click();
     if (await page.locator('.play-win').count()) fail(`candidate ${w}: booking the ad did not close the designer`);
     if (!(await page.locator('.booked-play', { hasText: 'Radio' }).count())) fail(`candidate ${w}: the booked ad is not listed`);
+    // Meet a stakeholder from the Endorsements tab: a dinner, booked on the calendar.
+    await page.getByRole('tab', { name: /^Endorsements/ }).click();
+    await page.getByRole('button', { name: 'Meet…' }).first().click();
+    const mw = page.locator('.play-win');
+    if (!(await mw.getByRole('combobox', { name: 'Who to meet' }).count())) fail(`candidate ${w}: the meeting window has no one to meet`);
+    await mw.locator('.seg button', { hasText: /^Dinner/ }).click();
+    if (!(await mw.getByText(/odds of an endorsement/).count())) fail(`candidate ${w}: the meeting window shows no odds`);
+    await page.screenshot({ path: `${OUT}/meet-${w}.png` });
+    const meetBtn = mw.locator('.pw-book .btn.primary');
+    if (await meetBtn.isDisabled()) fail(`candidate ${w}: cannot book the meeting: ${await meetBtn.innerText()}`);
+    await meetBtn.click();
     await ctx.close();
   }
   if (errors.length) fail(`console errors:\n${errors.join('\n')}`);

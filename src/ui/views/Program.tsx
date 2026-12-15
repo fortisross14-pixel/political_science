@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { formatDay } from '../../engine/calendar';
 import { placeOf } from '../../engine/core';
-import { itemStatus, itemVerdict, platformError, platformPlace, PROGRAM, programAreas, setPlatform, type Weight } from '../../engine/program';
+import { approachesOf, approachName, itemScore, itemStatus, platformError, platformPlace, PROGRAM, programAreas, setPlatform, type Weight } from '../../engine/program';
 import { resignError, resignToRun } from '../../engine/sim';
 import type { GameState } from '../../engine/types';
 import type { AreaId } from '../../world/types';
@@ -36,7 +36,7 @@ export function ProgramPanel({ state, update }: { state: GameState; update: Upda
   const rows = (['core', 'second'] as Weight[]).flatMap((w) =>
     p[w].map((a) => {
       const s = itemStatus(state, a);
-      const v = itemVerdict(w, s.acted > 0, s.outcome);
+      const v = itemScore(w, s);
       total += v;
       return { a, w, s, v };
     }),
@@ -52,9 +52,9 @@ export function ProgramPanel({ state, update }: { state: GameState; update: Upda
         {rows.map(({ a, w, s, v }) => (
           <div key={a} className="program-row">
             <span className={`tag ${w === 'core' ? 'gold' : ''}`}>{w === 'core' ? 'Core' : 'Also'}</span>
-            <strong className="small">{names[a]}</strong>
+            <strong className="small">{names[a]}{s.how && <span className="muted"> · through {approachName(p.placeId, a, s.how)?.toLowerCase()}</span>}</strong>
             <span className={`small ${s.outcome === 'up' ? 'good-text' : s.outcome === 'down' ? 'bad-text' : 'muted'}`}>{sign(s.change)} pts</span>
-            <span className="muted small">{s.acted ? `${s.acted} measure${s.acted > 1 ? 's' : ''}` : 'nothing done'}</span>
+            <span className={`small ${s.how && s.acted && !s.actedHow ? 'bad-text' : 'muted'}`} title={s.how ? 'Measures in force, and how many were the way you promised' : undefined}>{s.acted ? `${s.acted} measure${s.acted > 1 ? 's' : ''}${s.how ? `, ${s.actedHow} as promised` : ''}` : 'nothing done'}</span>
             <span className={`small ${v >= 0 ? 'good-text' : 'bad-text'}`}>{sign(v)}</span>
           </div>
         ))}
@@ -75,6 +75,7 @@ export function PlatformPicker({ state, update }: { state: GameState; update: Up
     }
     return o;
   });
+  const [how, setHow] = useState<Partial<Record<AreaId, string>>>(() => ({ ...(current?.placeId === placeId ? current?.how ?? {} : {}) }));
   if (!placeId) return null;
   const place = placeDef(placeId);
   const areas = programAreas(placeId);
@@ -87,7 +88,7 @@ export function PlatformPicker({ state, update }: { state: GameState; update: Up
   const set = (id: string, w: Weight | undefined) => setPick({ ...pick, [id]: pick[id] === w ? undefined : w });
   return (
     <div className="platform">
-      <p className="muted small">Up to {PROGRAM.core} core items and {PROGRAM.second} secondary for {place.name}. Core: what you do there counts {PROGRAM.boost.core}×, and so does the judgement. Secondary: {PROGRAM.boost.second}×, judged half as hard.</p>
+      <p className="muted small">Up to {PROGRAM.core} core items and {PROGRAM.second} secondary for {place.name}. Core: what you do there counts {PROGRAM.boost.core}×, and so does the judgement. Secondary: {PROGRAM.boost.second}×, judged half as hard. Say how, if you like: measures done that way count in full, others only half the extra, and the judgement asks whether you kept to it.</p>
       <div className="platform-grid">
         {areas.map((a) => (
           <div key={a.id} className={`platform-row ${pick[a.id] ?? ''}`}>
@@ -99,10 +100,19 @@ export function PlatformPicker({ state, update }: { state: GameState; update: Up
               <button role="radio" aria-checked={pick[a.id] === 'core'} className={pick[a.id] === 'core' ? 'on' : ''} onClick={() => set(a.id, 'core')}>Core</button>
               <button role="radio" aria-checked={pick[a.id] === 'second'} className={pick[a.id] === 'second' ? 'on' : ''} onClick={() => set(a.id, 'second')}>Secondary</button>
             </div>
+            {pick[a.id] && approachesOf(placeId, a.id as AreaId).length > 1 && (
+              <label className="platform-how small">
+                <span className="muted">How:</span>
+                <select value={how[a.id as AreaId] ?? ''} onChange={(e) => setHow({ ...how, [a.id]: e.target.value || undefined })}>
+                  <option value="">Any way that works</option>
+                  {approachesOf(placeId, a.id as AreaId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </label>
+            )}
           </div>
         ))}
       </div>
-      <button className="btn primary" disabled={!!err} title={err} onClick={() => update(setPlatform(state, core, second))}>
+      <button className="btn primary" disabled={!!err} title={err} onClick={() => update(setPlatform(state, core, second, how))}>
         {current ? 'Update your platform' : 'Set your platform'}
       </button>
       {err && core.length + second.length > 0 && <span className="muted small"> {err}</span>}

@@ -23,6 +23,7 @@ import {
   syncApproval, syncRecognition, fundsLabel, fundsScale, dollars } from './core';
 import { closeOffice, officeTitle, setBaseline } from './legacy';
 import { monthlyInsight, trailPoint } from './insight';
+import { PARTY, partyMonth, runPrimary } from './party';
 import { approach, hearProposal, lobbiesOnChange, lobbyDay, wantsOf } from './lobby';
 import { appealMult, courseGain, courtShield, craftOf, fundraiseMult, learnedImpact, lobbyMult, marked, ownSkill, practiceFrom, practicePolicy, profileOf, raiseSkill, rankFor, SKILL_MAX, skillLabel, skillName, stageMult, startSkills, trainingDef, type Gender, type Skills } from './skills';
 import { actionEndDay, booked, bookingAt, CALENDAR, LOBBY, nextFreeSlot, slotBlock, slotError, slotsUsedOn } from './schedule';
@@ -223,6 +224,7 @@ export function newGame(o: NewGame): GameState {
   queueMissions(state);
   chronicle(state, 'office', mayor ? `Took office as ${place.title.toLowerCase()} of ${place.name}` : `Took a seat in ${theBody(place)} of ${place.name}`, 'good');
   state.seed = rng.seed();
+  if (state.player.party !== 'I') { state.partyTies = cand ? PARTY.start.candidate : PARTY.start.official; state.partyStart = state.day; }
   return state;
 }
 
@@ -571,8 +573,8 @@ function enact(state: GameState, leverId: string, to: number, credit: number, su
   if (state.seat === 'mayor') noteTaxChange(state, leverId, from, to);
   city.churn += TUNING.churnPerStep * Math.abs(to - from);
   // What you ran on counts for more: the people it pleases are pleased more.
-  if (credit) addRecord(state, boostViews(scaleViews(s, credit), mine ? boostOf(state, l.area) : 1));
-  if (mine) noteActed(state, l.area);
+  if (credit) addRecord(state, boostViews(scaleViews(s, credit), mine ? boostOf(state, l.area, leverId) : 1));
+  if (mine) noteActed(state, l.area, leverId);
   lobbiesOnChange(state, leverId, from, to, wants, mine);
   noteEnacted(state, leverId, from, to, mine);
   if (mine && !l.months) chronicle(state, 'law', changeLabel(leverId, from, to));
@@ -820,9 +822,9 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
     }
     if (council) {
       // Your district judges your vote.
-      const boost = Math.max(...piecesOf(p).map((k) => boostOf(state, leverDef(k.leverId).area)));
+      const boost = Math.max(...piecesOf(p).map((k) => boostOf(state, leverDef(k.leverId).area, k.leverId)));
       if (pv === 'yes') addRecord(state, boostViews(scaleViews(sup, 0.5), boost));
-      if (pv === 'yes' && passed) for (const k of piecesOf(p)) noteActed(state, leverDef(k.leverId).area);
+      if (pv === 'yes' && passed) for (const k of piecesOf(p)) noteActed(state, leverDef(k.leverId).area, k.leverId);
       if (pv === 'no') addRecord(state, scaleViews(sup, -0.35));
       if (pv === 'abstain') addRecord(state, { all: -TUNING.abstain });
       if (p.sponsor === 'player' && passed) {
@@ -1750,6 +1752,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   s.energy = clamp(s.energy + (TUNING.energyPerDay * modeOf(state).energy * (state.candidate ? CAMPAIGN.fullTimeEnergy : 1) * (3 - slotsUsedOn(state, state.day))) / 3, 0, 100);
   decayOpinion(state);
   tickPlays(state, rng);
+  runPrimary(state, rng);
   syncApproval(state);
 
   // Mondays: polls, donations, the weekly summary.
@@ -1854,6 +1857,7 @@ function tick(state: GameState, rng: Rng, quiet = false): string | undefined {
   }
   if (ymd(state.day).d === 1) {
     monthlyInsight(state);
+    partyMonth(state);
     checkFormer(state);
     checkPledges(state);
     // A new year: each district's beliefs and schooling drift a little; good schools pull schooling up.

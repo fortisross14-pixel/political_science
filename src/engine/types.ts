@@ -338,6 +338,11 @@ export interface Race {
   debates?: import('./plays').Debate[];
   /** The debate on stage right now: how much it matters and how prepared you are. */
   debateNow?: { weight: number; prep: number };
+  /** 1.10: your party's primary in a race for a bigger office. */
+  primary?: { day: number; rival: string; party: 'D' | 'R'; result?: 'won' | 'lost' };
+  /** Stakeholders you met this race: how much warmer they are to endorsing you, and how often you met. */
+  warm?: Record<string, number>;
+  met?: Record<string, number>;
 }
 
 export interface NightDistrict {
@@ -492,6 +497,10 @@ export interface GameState {
   /** Pledges to lobbies made on the trail, and the one memory all lobbies share of whether you keep them (0..100). */
   lobbyPledges?: import('./backing').LobbyPledge[];
   lobbyTrust?: number;
+  /** 1.10: connections in your party, 0..100; when you last did each kind of party work; when you joined. */
+  partyTies?: number;
+  partyDone?: Partial<Record<import('./party').PartyAct, number>>;
+  partyStart?: number;
 }
 
 export interface ArcState {

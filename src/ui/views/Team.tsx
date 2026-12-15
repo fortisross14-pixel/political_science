@@ -12,16 +12,27 @@ import { GROUPS, INDICATORS } from '../../world/groups';
 import { isState, theBody } from '../../world/places';
 import { play } from '../audio';
 import type { Update } from '../Game';
+import { PartyTab } from './Party';
 
 const loyaltyWord = (l: number) => (l >= 0.75 ? 'Loyal' : l >= 0.5 ? 'Steady' : 'Restless');
 
 export function TeamView({ state, update }: { state: GameState; update: Update }) {
+  const [tab, setTab] = useState<'staff' | 'party'>('staff');
+  const st = staffOf(state);
   return (
-    <div className="team-page">
-      <Staff state={state} update={update} />
-      <Contacts state={state} update={update} />
-      {state.team && <Appointees state={state} update={update} />}
-    </div>
+    <>
+      <nav className="area-views page-tabs" role="tablist" aria-label="My team">
+        <button role="tab" aria-selected={tab === 'staff'} className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Staff{st.hired.length ? <span className="count">{st.hired.length}</span> : null}</button>
+        <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'on' : ''} onClick={() => setTab('party')}>Party</button>
+      </nav>
+      {tab === 'staff' ? (
+        <div className="team-page">
+          <Staff state={state} update={update} />
+          <Contacts state={state} update={update} />
+          {state.team && <Appointees state={state} update={update} />}
+        </div>
+      ) : <PartyTab state={state} update={update} />}
+    </>
   );
 }
 

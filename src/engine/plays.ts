@@ -8,7 +8,8 @@ import { DIMS, peopleOf } from '../world/people';
 import { placeDef } from '../world/places';
 import { CAMPAIGN, decided, districtIntention, districtName, reach, strongest, weightOf } from './campaign';
 import { gain, message, nudgeFav, nudgeRec, ownerOf, syncRecognition } from './core';
-import { addVolunteers, focusOf } from './backing';
+import { addVolunteers, focusOf, liftWithBacker, prospects } from './backing';
+import { staffCampaign } from './staff';
 import { noteAttack } from './rivalry';
 import { edge } from './skills';
 import type { Rng } from './rng';
@@ -26,7 +27,20 @@ export type PlayDesign =
   | { kind: 'rally'; district: string; size: Size; pitch: Pitch }
   | { kind: 'fundraiser'; type: Raise }
   | { kind: 'gotv'; districts: string[]; effort: 1 | 2 }
-  | { kind: 'prep' };
+  | { kind: 'prep' }
+  | { kind: 'meet'; who: string; how: MeetHow };
+
+export type MeetHow = 'coffee' | 'dinner' | 'stage' | 'tour';
+/** 1.10: meeting the people who could endorse you. Time and capital, never money for them: buying an endorsement is illegal. */
+export const MEETS: Record<MeetHow, { name: string; line: string; energy: number; pc: number; funds: number; slots: number; warm: number; lift: number }> = {
+  coffee: { name: 'Coffee with their director', line: 'An hour, one on one. Cheap, and a small step.', energy: 3, pc: 2, funds: 0, slots: 1, warm: 0.05, lift: 0 },
+  dinner: { name: 'Dinner with their leaders', line: 'Their board at your table: you hear them out, they size you up. You pay for the meal.', energy: 5, pc: 5, funds: 300, slots: 1, warm: 0.11, lift: 0 },
+  stage: { name: 'Invite them on stage at a rally', line: 'A seat and a word at your next rally: their people see you together.', energy: 5, pc: 4, funds: 200, slots: 1, warm: 0.08, lift: 0.02 },
+  tour: { name: 'Visit their people', line: 'Walk the shop floor, the ward, the union hall. Their members meet you.', energy: 9, pc: 3, funds: 0, slots: 2, warm: 0.08, lift: 0.015 },
+};
+/** Most a run of meetings can add to the odds of one endorsement; each new meeting with the same people adds less. */
+export const MEET_CAP = 0.3;
+export const MEET_REPEAT = 0.6;
 
 export interface PlayCost {
   funds: number;
@@ -36,7 +50,7 @@ export interface PlayCost {
 }
 
 /** The action on the calendar each design books as (so the calendar, delegation and saves keep working). */
-export const PLAY_DEF: Record<PlayDesign['kind'], string> = { ad: 'tv-ad', doors: 'doors', rally: 'rally', fundraiser: 'fundraiser', gotv: 'gotv', prep: 'debate-prep' };
+export const PLAY_DEF: Record<PlayDesign['kind'], string> = { ad: 'tv-ad', doors: 'doors', rally: 'rally', fundraiser: 'fundraiser', gotv: 'gotv', prep: 'debate-prep', meet: 'stakeholder' };
 
 type Aud = Partial<Record<string, number>>;
 export const MEDIA: Record<Media, { name: string; line: string; cost: number; rec: number; fav: number; local: boolean; swing: number; aud: Aud }> = {
@@ -104,6 +118,10 @@ export function playCost(state: GameState, d: PlayDesign): PlayCost {
       return { funds: (d.effort === 2 ? 500 : 200) * Math.max(1, d.districts.length || raceDistricts(state).length), energy: 5, pc: 0, slots: 1 };
     case 'prep':
       return { funds: 0, energy: 6, pc: 0, slots: 2 };
+    case 'meet': {
+      const m = MEETS[d.how];
+      return { funds: m.funds, energy: m.energy, pc: m.pc, slots: m.slots };
+    }
   }
 }
 
@@ -137,6 +155,15 @@ export function playRuleError(state: GameState, d: PlayDesign): string | undefin
       if (!nextDebate(state)) return 'No debate accepted';
       if ((race!.prep ?? 0) >= PLAYS.prepMax) return 'As ready as you can be';
       return undefined;
+    case 'meet': {
+      const p = prospects(state).find((x) => x.id === d.who);
+      if (!p) return 'Pick who to meet';
+      if (p.status === 'backing') return 'Already backing you';
+      if (p.status === 'against') return 'Backing someone else';
+      if ((race!.warm?.[d.who] ?? 0) >= MEET_CAP) return 'They have heard all you can say';
+      if (state.schedule.some((a) => a.play?.kind === 'meet' && a.play.who === d.who)) return 'A meeting with them is already booked';
+      return undefined;
+    }
   }
   return undefined;
 }
@@ -250,6 +277,8 @@ function applyNow(state: GameState, d: PlayDesign, k: number, rng?: Rng): string
       race.prep = Math.min(PLAYS.prepMax, (race.prep ?? 0) + 1);
       return `Mock debates with your staff. Ready level ${race.prep} of ${PLAYS.prepMax}.`;
     }
+    case 'meet':
+      return race ? meetNow(state, d) : '';
   }
   return '';
 }
@@ -266,7 +295,7 @@ const diff = (a: Record<string, number>, b: Record<string, number>) => Object.fr
 
 /** Arrows for a design: what it should move, by district, in points of your vote share. */
 export function playForecast(state: GameState, d: PlayDesign): Record<string, number> {
-  if (!state.race || d.kind === 'fundraiser' || d.kind === 'prep') return {};
+  if (!state.race || d.kind === 'fundraiser' || d.kind === 'prep' || d.kind === 'meet') return {};
   const s = structuredClone(state);
   const before = shares(s);
   // Ads land day by day while opinion fades a little, so a long run lands below its sum.
@@ -308,8 +337,8 @@ export function runPlay(state: GameState, rng: Rng, d: PlayDesign): string {
   const before = shares(state);
   const luck = clamp(1 + (rng.next() * 2 - 1) * PLAYS.doorNoise * 1.7, 0.4, 1.6);
   const line = applyNow(state, d, luck, rng);
-  if (d.kind !== 'prep') report(state, d.kind === 'doors' ? 'Door-knocking: how it landed' : d.kind === 'rally' ? 'Rally: how it landed' : 'Get out the vote: how it landed', line, diff(before, shares(state)), forecast);
-  return d.kind === 'prep' ? line : '';
+  if (d.kind !== 'prep' && d.kind !== 'meet') report(state, d.kind === 'doors' ? 'Door-knocking: how it landed' : d.kind === 'rally' ? 'Rally: how it landed' : 'Get out the vote: how it landed', line, diff(before, shares(state)), forecast);
+  return d.kind === 'prep' || d.kind === 'meet' ? line : '';
 }
 
 /** Each day: running ads land a little more; when one ends, the exact result. */
@@ -396,4 +425,34 @@ export function debateToday(state: GameState): boolean {
     x.status = 'held';
   }
   return on;
+}
+
+/** What a meeting adds to the odds that they endorse you: skill and a campaign manager help; the same people again, less. */
+export function meetGain(state: GameState, d: Extract<PlayDesign, { kind: 'meet' }>): number {
+  const m = MEETS[d.how];
+  const n = state.race?.met?.[d.who] ?? 0;
+  const now = state.race?.warm?.[d.who] ?? 0;
+  const k = (1 + 0.5 * edge(state, 'charisma', 'negotiation') + 0.5 * staffCampaign(state)) * MEET_REPEAT ** n;
+  return Math.max(0, Math.min(MEET_CAP - now, m.warm * k));
+}
+
+function meetNow(state: GameState, d: Extract<PlayDesign, { kind: 'meet' }>): string {
+  const race = state.race!;
+  const p = prospects(state).find((x) => x.id === d.who);
+  if (!p) return '';
+  const got = meetGain(state, d);
+  race.warm = { ...(race.warm ?? {}), [d.who]: (race.warm?.[d.who] ?? 0) + got };
+  race.met = { ...(race.met ?? {}), [d.who]: (race.met?.[d.who] ?? 0) + 1 };
+  // Someone who said no hears you out again: you may ask once more.
+  let reopened = '';
+  if (race.backers?.[d.who] === 'declined') {
+    delete race.backers[d.who];
+    reopened = ' They will hear a new ask.';
+  }
+  const m = MEETS[d.how];
+  if (m.lift && p.kind === 'lobby') liftWithBacker(state, d.who, m.lift);
+  if (d.who.startsWith('party-') && state.player.party === d.who.slice(6)) state.partyTies = Math.min(100, (state.partyTies ?? 0) + 3);
+  const after = prospects(state).find((x) => x.id === d.who)!;
+  message(state, { title: `${m.name}: ${p.name}`, line: `Their odds of endorsing you rose ${Math.round(got * 100)} points, to ${Math.round(after.chance * 100)}%.${reopened}`, kind: 'result' });
+  return `${p.name}: +${Math.round(got * 100)} points.`;
 }

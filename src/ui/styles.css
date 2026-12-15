@@ -1385,3 +1385,18 @@ button.chip.toggle.on { background: var(--ink); color: #fff; border-color: var(-
 .page-tabs { position: sticky; top: -20px; z-index: 3; margin: -4px 0 0; }
 @media (max-width: 760px) { .page-tabs { top: 0; } }
 @media (max-width: 760px) { .wide-only { display: none; } .topbar .btn.ghost { padding-left: 8px; padding-right: 8px; } }
+
+/* Party connections */
+.party-meter { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; margin: 8px 0 12px; }
+.party-bar { height: 10px; background: var(--wash, #eee); border-radius: 5px; overflow: hidden; }
+.party-bar span { display: block; height: 100%; background: var(--pen, #234); border-radius: 5px; }
+.party-meter b { font-size: 22px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0 0 10px; font-size: 14px; }
+.kv dt { color: var(--muted, #666); }
+.kv dd { margin: 0; text-align: right; }
+.row-gap.wrap { flex-wrap: wrap; }
+.platform-row { flex-wrap: wrap; }
+.platform-how { flex-basis: 100%; display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.platform-how select { flex: 1; min-width: 0; }
+.promise-book { display: flex; flex-direction: column; gap: 16px; }
+.primary-note { margin: 0; padding: 8px 12px; background: var(--panel); border-left: 3px solid var(--pen); font-size: 14px; }

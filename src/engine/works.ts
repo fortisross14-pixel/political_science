@@ -205,7 +205,7 @@ export function deliveryFactor(w: Work): { k: number; why: string[] } {
 /** Credit for a finished work: what it was worth, cut for delays, overruns and a smaller scope, raised if it was a promise. Never negative. */
 function deliveryCredit(state: GameState, area: AreaId, w: Work, full: number) {
   const { k, why } = deliveryFactor(w);
-  const boost = boostOf(state, area);
+  const boost = boostOf(state, area, w.leverId);
   const most = full * boost;
   const got = most * k;
   addRecord(state, { all: got });

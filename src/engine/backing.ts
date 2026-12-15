@@ -12,6 +12,7 @@ import { chronicle } from './chronicle';
 import { fundsLabel, gain, message, nudgeFav, nudgeRec, placeOf, sharesIn } from './core';
 import { lobbiesOf, lobbyDef, lobbyName, lobbyState, type LobbyDef } from './lobby';
 import { PROGRAM } from './program';
+import { partyTies } from './party';
 import { dealMult, edge } from './skills';
 import { staffCampaign, staffer } from './staff';
 import { makeRng, type Rng } from './rng';
@@ -141,7 +142,12 @@ function partyChance(state: GameState, partyId: 'D' | 'R'): number {
   const lean = state.race ? state.race.districts.reduce((a, d) => a + districtLean(state, d), 0) / state.race.districts.length : 0;
   // A party bets on candidates who can win where they run.
   const ground = partyId === 'D' ? -lean : lean;
-  return clamp((own ? 0.62 : state.player.party === 'I' ? 0.3 : 0) + 0.2 * ground + 0.1 * edge(state, 'negotiation') + 0.3 * mgr(state) + (state.stats.integrity - 60) / 200, 0, 0.92);
+  // 1.10: a party backs those it knows: no connections, no endorsement. Winning its primary seals it.
+  const pr = state.race?.primary;
+  if (own && pr?.result === 'lost') return 0;
+  const known = own ? (pr?.result === 'won' ? 0.3 : 0) + 0.12 + (0.7 * partyTies(state)) / 100 : state.player.party === 'I' ? 0.3 : 0;
+  if (own && partyTies(state) < 5) return 0;
+  return clamp(known + 0.2 * ground + 0.1 * edge(state, 'negotiation') + 0.3 * mgr(state) + (state.stats.integrity - 60) / 200, 0, 0.92);
 }
 
 function paperChance(state: GameState): number {
@@ -175,7 +181,16 @@ export function prospects(state: GameState): Prospect[] {
       pleases: Object.keys(L.voice) as GroupId[], angers: Object.keys(FOES[L.kind]) as GroupId[],
     });
   }
+  // 1.10: meetings warm them up.
+  const warm = race.warm ?? {};
+  for (const p of out) if (warm[p.id] && p.chance > 0) p.chance = clamp(p.chance + warm[p.id]!, 0, 0.95);
   return out;
+}
+
+/** A lobby's people see you with their leaders: those groups warm a little, their foes cool a little. */
+export function liftWithBacker(state: GameState, lobbyId: string, k: number) {
+  const L = lobbyDef(lobbyId);
+  groupLift(state, L.voice, FOES[L.kind], k);
 }
 
 export function seekError(state: GameState, id: string): string | undefined {

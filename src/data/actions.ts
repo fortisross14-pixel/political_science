@@ -8,6 +8,7 @@ export const ACTIONS: ActionDef[] = [
   { id: 'tv-ad', name: 'Ad campaign', line: 'Choose the media, the message, where, how much and for how long.', slots: 1, energy: 4, pc: 0, funds: 5000, seat: 'any', group: 'Campaign', campaign: true },
   { id: 'gotv', name: 'Get out the vote', line: 'Phone banks and rides to the polls in the last three weeks: more teams for Election Day.', slots: 1, energy: 5, pc: 0, funds: 200, seat: 'any', group: 'Campaign', campaign: true },
   { id: 'debate-prep', name: 'Debate prep', line: 'Mock debates with your staff before a debate you accepted.', slots: 2, energy: 6, pc: 0, funds: 0, seat: 'any', group: 'Campaign', campaign: true },
+  { id: 'stakeholder', name: 'Meet a stakeholder', line: 'Coffee, a dinner, a seat on your stage or a visit: warm up someone whose endorsement you want.', slots: 1, energy: 5, pc: 4, funds: 0, seat: 'any', group: 'Campaign', campaign: true },
   { id: 'attack-ad', name: 'Attack ad', line: 'Hit your strongest opponent. Costs some integrity.', slots: 1, energy: 4, pc: 0, funds: 4000, seat: 'any', group: 'Campaign', campaign: true },
 
   { id: 'office-hours', name: 'Office hours', line: 'Hear out the people you represent.', slots: 1, energy: 9, pc: 0, funds: 0, seat: 'council', group: 'Your district' },

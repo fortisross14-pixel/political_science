@@ -10,6 +10,7 @@ import { GROUPS } from '../../world/groups';
 import { placeDef } from '../../world/places';
 import { changeLabel } from '../../world/politics';
 import type { Update } from '../Game';
+import { PlayWindow } from '../PlayWindow';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const inRace = (state: GameState) => !!state.race && state.race.candidates.some((c) => c.player);
@@ -33,6 +34,7 @@ export function BackersStats({ state }: { state: GameState }) {
 }
 
 export function EndorsementsTab({ state, update }: { state: GameState; update: Update }) {
+  const [meet, setMeet] = useState<string | undefined>();
   const race = state.race;
   if (!race || !inRace(state)) return <section className="panel"><p className="muted">Endorsements open when a race does.</p></section>;
   const pros = prospects(state);
@@ -42,9 +44,10 @@ export function EndorsementsTab({ state, update }: { state: GameState; update: U
   const rivals = race.candidates.filter((c) => !c.player);
   return (
     <div className="tab-cols three">
+      {meet && <PlayWindow state={state} update={update} kind="meet" who={meet} onClose={() => setMeet(undefined)} />}
       <section className="panel">
         <h2>Ask</h2>
-        <p className="muted small">Costs political capital; one ask each per race. Hover a name for what they bring.</p>
+        <p className="muted small">Costs political capital; one ask each per race. Meet them first to raise the odds: coffee, a dinner, your stage, a visit. Hover a name for what they bring.</p>
         {!open.length && <p className="muted small">Nobody left to ask.</p>}
         {open.map((p) => {
           const err = seekError(state, p.id);
@@ -54,6 +57,7 @@ export function EndorsementsTab({ state, update }: { state: GameState; update: U
               <div className="bk-main"><strong className="small">{p.name}</strong><span className="muted small">{brings || p.line}</span></div>
               <div className="bk-act">
                 <span className="bk-odds" title="Chance they say yes">{pct(p.chance)}</span>
+                <button className="btn ghost small" onClick={() => setMeet(p.id)}>Meet…</button>
                 <button className="btn small" disabled={!!err} title={err} onClick={() => update(askEndorsement(state, p.id))}>Ask · {p.cost}</button>
               </div>
             </div>
@@ -66,7 +70,7 @@ export function EndorsementsTab({ state, update }: { state: GameState; update: U
         {yours.map((p) => (
           <div key={p.id} className="bk-row tight"><div className="bk-main"><strong className="small">{p.name}</strong><span className="muted small">{[p.funds ? fundsLabel(state, p.funds) : '', p.volunteers ? `${p.volunteers} volunteers` : ''].filter(Boolean).join(' · ') || 'Their name and their readers'}</span></div><span className="tag good">Backing</span></div>
         ))}
-        {shut.length > 0 && <p className="muted small">Said no this race: {shut.map((p) => p.name).join(', ')}.</p>}
+        {shut.length > 0 && <p className="muted small">Said no: {shut.map((p) => <span key={p.id}>{p.name} <button className="link" onClick={() => setMeet(p.id)}>meet to ask again</button>; </span>)}</p>}
       </section>
       <section className="panel">
         <h2>Backing your opponents</h2>

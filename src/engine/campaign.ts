@@ -11,6 +11,7 @@ import { dayOf, electionDay, formatDay, weekday, ymd } from './calendar';
 import { addRecord, districtApproval, dollars, finish, gain, message, moneyScale, nudgeFav, nudgeRec, ownerOf, placeOf, push, recognizeAll, sharesIn, syncRecognition } from './core';
 import { endorsements } from './lobby';
 import { ageOn, minAgeFor } from './skills';
+import { schedulePrimary } from './party';
 import { makeRng, pick, type Rng } from './rng';
 import type { Candidate, GameState, Night, NightDistrict, Party, Race, Seat } from './types';
 import { closePledges } from './pledges';
@@ -311,6 +312,9 @@ export function startMayorRace(state: GameState, rng: Rng) {
     national
       ? 'It takes 270 electoral votes. Campaign state by state: rallies and door-knocking where the race is close, TV everywhere. If you lose, you keep the job you have.'
       : `Campaign actions are in Actions: rallies and door-knocking in any ${up || p.level === 'state' ? 'region' : 'district'}, TV ads, attack ads. The Campaign tab has the polls. If you lose, you keep the job you have.`);
+  // An open race for a bigger office: a party member first has to win the primary.
+  schedulePrimary(state, rng);
+  if (state.race?.primary) message(state, { title: `A primary first, on ${formatDay(state.race.primary.day, false)}`, line: `${state.race.primary.rival} wants the nomination too. Your connections in the party decide most of it: build them on My team → Party.`, kind: 'info' });
 }
 
 export function startCouncilRace(state: GameState, rng: Rng) {

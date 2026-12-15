@@ -8,6 +8,7 @@ import type { Update } from '../Game';
 import { RaceExtras } from './Program';
 import { placeMap, ShapeMap } from '../Maps';
 import { approvalStyle } from '../viz';
+import { primaryLine } from '../../engine/party';
 import { BackersStats, EndorsementsTab, LobbiesTab } from './Backers';
 import { useState } from 'react';
 import { MovesPanel } from './Moves';
@@ -65,6 +66,7 @@ export function CampaignView({ state, update }: { state: GameState; update: Upda
   return (
     <>
       <BackersStats state={state} />
+      {primaryLine(state) && <p className={`primary-note ${state.race?.primary?.result === 'lost' ? 'bad-text' : ''}`}><b>Primary.</b> {primaryLine(state)}{!state.race?.primary?.result ? ' Build connections on My team → Party.' : ''}</p>}
       <nav className="area-views page-tabs" role="tablist" aria-label="Campaign">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={cur === t.id} className={cur === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
