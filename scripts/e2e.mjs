@@ -83,13 +83,22 @@ try {
     // An area's four views, then design a measure (body cameras), put it in a bill, and aim the bill at a group.
     {
       await page.keyboard.press('4');
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${OUT}/city-${w}.png` });
       await page.locator('.area-card', { hasText: 'Public safety' }).first().click();
       if (!(await page.getByRole('tab', { name: 'Overview' }).count())) fail(`${w}: the area window has no views`);
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${OUT}/area-overview-${w}.png` });
       await page.getByRole('tab', { name: 'Voter opinion' }).click();
       if (!(await page.locator('.bubbles').count())) fail(`${w}: no opinion chart`);
+      await page.waitForTimeout(450);
       await page.screenshot({ path: `${OUT}/area-opinion-${w}.png` });
       await page.getByRole('tab', { name: 'Proposal history' }).click();
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${OUT}/area-history-${w}.png` });
       await page.getByRole('tab', { name: 'New proposals' }).click();
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${OUT}/area-new-${w}.png` });
       await page.locator('.system-card', { hasText: 'Trust in the police' }).getByRole('button', { name: 'See details' }).click();
       await page.locator('.lever', { hasText: 'Body cameras' }).first().getByRole('button', { name: 'Design it' }).click();
       if (!(await page.getByText('who wears one', { exact: false }).count())) fail(`${w}: the designer has no choices`);

@@ -1676,3 +1676,55 @@ input:focus, select:focus { border-color: var(--pen); }
 .skyline.night .sk-smoke { fill: #3a4a72; }
 .reduce-motion .sk-train, .reduce-motion .sk-smoke { animation: none; }
 @media (prefers-reduced-motion: reduce) { .sk-train, .sk-smoke { animation: none; } }
+
+/* ---------- 1.13: city tiles with icons ---------- */
+.area-cards { border: 0; gap: 10px; }
+.area-card { border: 1px solid var(--edge) !important; border-radius: var(--r-lg); padding: 14px 16px; transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms; }
+.area-card:hover, .area-card:focus-visible { background: var(--panel); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(20, 33, 61, 0.12); border-color: var(--pen) !important; }
+.area-card.prio, .area-card.prio:hover { box-shadow: inset 0 3px 0 var(--gold); }
+.area-card.prio:hover { box-shadow: inset 0 3px 0 var(--gold), 0 10px 24px rgba(20, 33, 61, 0.12); }
+.area-card-top { justify-content: flex-start; align-items: center; }
+.area-card-top .tag { margin-left: auto; }
+.area-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #e5e9f2; color: var(--night); flex: none; }
+.area-card.tone-good .area-icon { background: #dcf3e7; color: var(--good); }
+.area-card.tone-bad .area-icon { background: #fde3e3; color: var(--bad); }
+.area-card .ind-name { font-weight: 700; }
+.area-card .meter { border-radius: 999px; overflow: hidden; }
+.area-card .meter i { border-radius: 999px; }
+.area-card.tone-good .meter i { background: var(--good); }
+.area-card.tone-bad .meter i { background: var(--bad); }
+@media (max-width: 760px) { .area-cards { grid-template-columns: 1fr 1fr; gap: 8px; } .area-card { padding: 10px 12px; } .area-icon { width: 28px; height: 28px; } }
+/* voter opinion */
+.op-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; margin-bottom: 14px; }
+.op-start { background: var(--night); color: #fff; border-radius: var(--r-lg); padding: 14px 14px 16px; display: grid; gap: 8px; }
+.op-start h3 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; color: var(--gold); border: 0; font-size: 15px; }
+.op-start .muted { color: #aeb9d6; }
+.op-card { background: var(--night2); border-radius: var(--r-md); padding: 10px 12px; display: grid; gap: 6px; animation: opIn 260ms ease both; }
+.op-card:nth-child(3) { animation-delay: 60ms; } .op-card:nth-child(4) { animation-delay: 120ms; } .op-card:nth-child(5) { animation-delay: 180ms; }
+.op-card-name { font-weight: 700; font-size: 14px; line-height: 1.25; }
+.op-card-nums { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #c8d1e8; }
+.op-card-nums span:first-child { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
+.op-card .btn { justify-self: start; }
+.op-start .good-text { color: #7be0ad; }
+@keyframes opIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.area-opinion .heat { border-radius: 6px; }
+.opinion-table { border-collapse: separate; border-spacing: 0; }
+.opinion-table tbody tr:hover { background: #f6f8fd; }
+@media (max-width: 900px) { .op-grid { grid-template-columns: 1fr; } }
+.op-start { align-content: start; }
+.system-card { border-radius: var(--r-lg); transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms; }
+.system-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(20, 33, 61, 0.1); border-color: var(--pen); }
+.system-card .meter, .system-card .meter i { border-radius: 999px; }
+.area-page .empty-state { margin: 40px auto; max-width: 420px; }
+.area-page .empty-state { flex-direction: column; text-align: center; gap: 6px; }
+.area-overview > section, .area-page > .active-votes, .area-page > section { padding: 14px 16px; border: 1px solid var(--edge); }
+.active-votes { margin-bottom: 14px; }
+.area-overview .eyebrow, .active-votes .eyebrow { color: var(--muted); }
+.area-overview .meter, .area-overview .meter i, .area-overview .bar, .area-overview .bar i { border-radius: 999px; }
+@media (max-width: 760px) {
+  .area-card { min-width: 0; overflow: hidden; }
+  .area-card-top { flex-wrap: wrap; gap: 4px 8px; }
+  .area-card-top .tag { margin-left: 0; order: 3; font-size: 10.5px; }
+  .area-card-mid .small { font-size: 11px; white-space: nowrap; }
+  .area-card .ind-name { font-size: 13px; line-height: 1.2; }
+}

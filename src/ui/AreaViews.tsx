@@ -16,6 +16,8 @@ import { cellsOf, DIMS, type DimId } from '../world/people';
 import { theBody, unitName } from '../world/places';
 import type { AreaId } from '../world/types';
 import { play } from './audio';
+import { Hint } from './kit';
+import { Crosshair, Landmark, Users } from 'lucide-react';
 import type { Update } from './Game';
 import { approvalStyle, BubbleChart } from './viz';
 
@@ -55,7 +57,7 @@ export function AreaHistory({ state, area }: { state: GameState; area: AreaId })
   const rows = state.proposals
     .filter((p) => p.status !== 'pending' && piecesOf(p).some((k) => leverDef(k.leverId).area === area))
     .sort((a, b) => b.voteDay - a.voteDay);
-  if (!rows.length) return <p className="muted">Nothing in this area has come to a vote while you have been in office.</p>;
+  if (!rows.length) return <div className="empty-state"><Landmark size={34} aria-hidden /><b>No votes here yet</b><span className="muted small">Bills in this area will be listed here with how each vote went and how you voted.</span></div>;
   return (
     <div className="matrix-wrap">
       <table className="history">
@@ -155,6 +157,7 @@ export function AreaOpinion({ state, area, update }: { state: GameState; area: A
   const [district, setDistrict] = useState<string>();
   const rows = useMemo(() => opinionRows(state, area, dims, district), [state, area, dims, district]);
   const [aimed, setAimed] = useState<string>();
+  const [all, setAll] = useState(false);
   const median = (xs: number[]) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
   const medCare = median(rows.map((r) => r.care)) || 0.1;
   const medMood = median(rows.map((r) => r.mood));
@@ -207,21 +210,41 @@ export function AreaOpinion({ state, area, update }: { state: GameState; area: A
         )}
       </div>
 
-      <BubbleChart
-        xLabel="Matters to them more than to most"
-        yLabel="Happier with it than most"
-        corner="Cares more, likes it less: start here"
-        points={rows.map((r, i) => ({
-          key: r.key,
-          x: rx[i]!,
-          y: ry[i]!,
-          size: r.pop,
-          label: r.name,
-          detail: `${r.pop.toLocaleString()} people · ${careWord(r.care, medCare)} · ${Math.round(r.mood)} of 100 content · ${Math.round(r.approval)}% approve of you`,
-          hot: hot.has(r.key),
-        }))}
-      />
-      <p className="small muted">Each bubble is a kind of resident, sized by how many there are; placed by rank, so the dashed lines are the middle group (content {Math.round(medMood)} of 100). Labeled: the largest groups who care more than most and like it less. Hover or tap a bubble for its numbers.</p>
+      <div className="op-grid">
+        <div className="op-chart">
+          <BubbleChart
+            xLabel="Matters to them more than to most"
+            yLabel="Happier with it than most"
+            corner="Cares more, likes it less: start here"
+            points={rows.map((r, i) => ({
+              key: r.key,
+              x: rx[i]!,
+              y: ry[i]!,
+              size: r.pop,
+              label: r.name,
+              detail: `${r.pop.toLocaleString()} people · ${careWord(r.care, medCare)} · ${Math.round(r.mood)} of 100 content · ${Math.round(r.approval)}% approve of you`,
+              hot: hot.has(r.key),
+            }))}
+          />
+          <Hint label="How to read the chart">Each bubble is a kind of resident, sized by how many there are. Bubbles are placed by rank, so the dashed lines are the middle group (content {Math.round(medMood)} of 100). Labeled: the largest groups who care more than most and like it less. Hover or tap a bubble for its numbers.</Hint>
+        </div>
+        <aside className="op-start">
+          <h3><Crosshair size={16} aria-hidden /> Start here</h3>
+          {rows.filter((r) => hot.has(r.key)).length === 0 && <p className="small muted">No group both cares more than most and likes it less. This area is not where you win people over.</p>}
+          {rows.filter((r) => hot.has(r.key)).map((r) => (
+            <div key={r.key} className="op-card">
+              <div className="op-card-name">{r.name}</div>
+              <div className="op-card-nums">
+                <span><Users size={13} aria-hidden /> {r.pop.toLocaleString()}</span>
+                <span className="heat" style={approvalStyle(r.mood)} title="Content with it, of 100">{Math.round(r.mood)}</span>
+                <span className="heat" style={approvalStyle(r.approval)} title="Approve of you">{Math.round(r.approval)}%</span>
+              </div>
+              <button className="btn small primary" onClick={() => aim(r)}>Aim a bill at them</button>
+            </div>
+          ))}
+          {aimed && <p className="small good-text" role="status">{aimed} Find it in the Bills tab.</p>}
+        </aside>
+      </div>
 
       <div className="matrix-wrap">
         <table className="opinion-table">
@@ -236,21 +259,21 @@ export function AreaOpinion({ state, area, update }: { state: GameState; area: A
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {(all ? rows : rows.slice(0, 8)).map((r) => (
               <tr key={r.key} className={hot.has(r.key) ? 'hot' : ''}>
                 <th scope="row">{r.name}</th>
                 <td className="mx-num small">{r.pop.toLocaleString()}</td>
                 <td><span className="care-dots" title={careWord(r.care, medCare)}>{'●'.repeat(careDots(r.care, medCare))}<span className="faint">{'●'.repeat(3 - careDots(r.care, medCare))}</span></span></td>
                 <td className="mx-num"><span className="heat" style={approvalStyle(r.mood)}>{Math.round(r.mood)}</span></td>
                 <td className="mx-num"><span className="heat" style={approvalStyle(r.approval)}>{Math.round(r.approval)}%</span></td>
-                <td><button className="link small" onClick={() => aim(r)}>Aim a bill at them</button></td>
+                <td><button className="link small" onClick={() => aim(r)}>Aim a bill</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {aimed && <p className="small good-text" role="status">{aimed} Find it in the Bills tab.</p>}
-      <p className="small muted">Sorted by who to look at first: how much it matters to them, how unhappy they are, and how many they are. Scores near 50 are gray; greener is better, redder is worse. In a {unitName(place)}, its own services move its residents’ mood.</p>
+      {rows.length > 8 && <button className="btn small" onClick={() => setAll(!all)}>{all ? 'Show the top 8' : `Show all ${rows.length} groups`}</button>}
+      <Hint label="How the table is sorted">Sorted by who to look at first: how much it matters to them, how unhappy they are, and how many they are. Scores near 50 are gray; greener is better, redder is worse. In a {unitName(place)}, its own services move its residents’ mood.</Hint>
     </section>
   );
 }

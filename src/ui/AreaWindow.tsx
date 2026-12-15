@@ -20,7 +20,7 @@ import { councilForecast, support } from '../world/politics';
 import { standing, type Place } from '../world/rivals';
 import type { AreaId, Lever, PlanSpec } from '../world/types';
 import { play } from './audio';
-import { areaIcon } from './kit';
+import { areaIcon, Hint as Fold } from './kit';
 import { X } from 'lucide-react';
 import { Bar, money, pct, signed, WhipBar } from './bits';
 import type { Update } from './Game';
@@ -377,8 +377,7 @@ function Hint({ state, area, jump }: { state: GameState; area: AreaId; jump: (le
   const pend = state.proposals.filter((p) => (p.status === 'pending' || p.status === 'desk') && baseArea(p.leverId) === area);
   return (
     <>
-      <div className="eyebrow">How to use this</div>
-      <p className="muted small">Open a part of the area with “See details”. Initiatives, facilities and building projects are planned: where, how much, how well and how fast. For the rest, the filled oval is what is in force. Pick another to see who supports it, what it should do and what it costs. Putting it forward earns a little credit with those who want it; getting it passed earns a lot.</p>
+      <Fold label="How to use this"><>Open a part of the area with “See details”. Initiatives, facilities and building projects are planned: where, how much, how well and how fast. For the rest, the filled oval is what is in force. Pick another to see who supports it, what it should do and what it costs. Putting it forward earns a little credit with those who want it; getting it passed earns a lot.</></Fold>
       {pend.length > 0 && <h3>Before {theBody(place)}</h3>}
       {pend.map((p) => (
         <div key={p.uid} className="small hint-row"><strong>{leverDef(p.leverId).name}</strong>{isPlan(p.leverId) ? '' : `: “${leverDef(p.leverId).options[p.to]!.label}”`}, from {sponsorName(state, p.sponsor)}. Vote {formatDay(p.voteDay, false)}.</div>

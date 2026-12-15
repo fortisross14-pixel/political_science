@@ -24,7 +24,7 @@ import { AreaWindow, rankLabel } from '../AreaWindow';
 import { NumbersPanel, WorldTab } from './Numbers';
 import { PromiseBook } from './PromiseBook';
 import { BookMarked, Building2, Gavel, Globe2, Handshake } from 'lucide-react';
-import { PageTabs } from '../kit';
+import { PageTabs, areaIcon } from '../kit';
 import { Bar, leanWord, money, signed, WhipBar } from '../bits';
 import type { Update } from '../Game';
 
@@ -102,9 +102,12 @@ function CityTab({ state, openArea }: { state: GameState; openArea: (a: AreaId) 
             const r = rank?.area[a.id];
             const votes = state.proposals.filter((p) => (p.status === 'pending' || p.status === 'desk') && leverDef(p.leverId).area === a.id).length;
             const asks = state.politics.requests.filter((q) => leverDef(q.leverId).area === a.id).length;
+            const Ic = areaIcon(a.id);
+            const tone = score >= 62 ? 'good' : score < 42 ? 'bad' : 'mid';
             return (
-              <button key={a.id} className={`area-card ${top.has(a.id) ? 'prio' : ''}`} onClick={() => openArea(a.id)} title={a.line}>
+              <button key={a.id} className={`area-card ${top.has(a.id) ? 'prio' : ''} tone-${tone}`} onClick={() => openArea(a.id)} title={a.line}>
                 <span className="area-card-top">
+                  <span className="area-icon"><Ic size={18} aria-hidden /></span>
                   <span className="ind-name">{a.name}</span>
                   {top.has(a.id) && <span className="tag gold" title="One of the three things your voters care most about">matters most</span>}
                 </span>
