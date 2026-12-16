@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Navigator, type Destination } from './Navigator';
+import { selectPageTab } from './kit';
+import { Search } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
 import { actionDef } from '../data/actions';
 import { formatDay, PARTS, slotDay, ymd } from '../engine/calendar';
 import { districtName } from '../engine/campaign';
@@ -42,7 +45,7 @@ import { PageTabs, usePageTab } from './kit';
 import { setMood } from './music';
 
 export type Update = (s: GameState) => void;
-type Tab = 'briefing' | 'inbox' | 'calendar' | 'hall' | 'bills' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
+export type Tab = 'briefing' | 'inbox' | 'calendar' | 'hall' | 'bills' | 'people' | 'you' | 'team' | 'campaign' | 'legacy';
 
 const TABS: { id: Tab; name: string; key: string; icon: LucideIcon }[] = [
   { id: 'briefing', name: 'Briefing', key: '1', icon: LayoutDashboard },
@@ -96,6 +99,9 @@ function LegacyView({ state }: { state: GameState }) {
 
 export function Game({ state, update, running, onContinue, onStep, settings, setSettings, onQuit, saveInfo, toast }: Props) {
   const [tab, setTabRaw] = useState<Tab>('briefing');
+  const [finding, setFinding] = useState(false);
+  const [jumpId, setJumpId] = useState(0);
+  const [agendaOpen, setAgendaOpen] = useState(false);
   const [runMenu, setRunMenu] = useState(false);
   const [why, setWhy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -107,6 +113,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (state.pending || modalOpen() || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
+      if (e.key === '/') { e.preventDefault(); setFinding(true); return; }
       const t = TABS.find((x) => x.key === e.key);
       if (t) setTab(t.id);
     };
@@ -130,6 +137,14 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
   const tabs = TABS.map((t) => (t.id === 'hall' ? { ...t, name: cap(hallName(place)).replace(/^The /, '') } : t));
   const deals = (state.offers ?? []).filter((o) => o.accepted).length;
   const shown: Tab = tab;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const nav = document.querySelector<HTMLElement>('.sidenav');
+    const selected = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && selected && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft = selected.offsetLeft - (nav.clientWidth - selected.offsetWidth) / 2;
+    }
+  }, [shown, jumpId]);
   /** Remember steps of the first-session guide that only the screen can see. */
   const mark = (step: string) => {
     if (state.guide && !state.guide.off && !state.guide.done.includes(step)) update({ ...state, guide: { ...state.guide, done: [...state.guide.done, step] } });
@@ -138,9 +153,18 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
     setTabRaw(t);
     if (t === 'inbox' && state.inbox.some((m) => m.impact?.length)) mark('see');
   }
+  const jump = ([, page, section, hall, area]: Destination) => {
+    setFinding(false);
+    if (section) selectPageTab(page, section);
+    if (hall) setHallTab(hall);
+    setHallOpen(area ? { area } : undefined);
+    setJumpId(n => n + 1);
+    setTab(page);
+  };
   /** Follow a link from the briefing or a message. */
   const go = (g: Go) => {
     mark('brief');
+    if (g.tab === 'briefing') selectPageTab('briefing', 'now');
     setTab(g.tab);
     if (g.hall) setHallTab(g.hall);
     if (g.area) {
@@ -218,10 +242,14 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </div>
 
       <nav className="sidenav">
+        <button className="find-button" onClick={() => setFinding(true)}><Search size={17} /><span>Find action</span><kbd>/</kbd></button>
         {tabs.map((t) => (
-          <button key={t.id} className={shown === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+          <Fragment key={t.id}>
+          {['briefing', 'hall', 'you'].includes(t.id) && <div className="nav-group">{t.id === 'briefing' ? 'Daily desk' : t.id === 'hall' ? 'Government' : 'Career'}</div>}
+          <button aria-current={shown === t.id ? 'page' : undefined} className={shown === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <t.icon className="nav-icon" size={18} strokeWidth={2.2} aria-hidden="true" />
             <span>{t.name}</span>
+            {t.id === 'briefing' && state.spotlight?.invitation !== undefined && <span className="badge ask" title="Spotlight invitation">★</span>}
             {t.id === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
             {t.id === 'hall' && agenda > 0 && <span className="badge" title="Votes coming up">{agenda}</span>}
             {t.id === 'hall' && pol.requests.length + deals > 0 && <span className="badge ask" title="Requests and deals waiting on you">{pol.requests.length + deals}</span>}
@@ -230,15 +258,17 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
             {t.id === 'team' && vacant > 0 && <span className="badge ask">{vacant}</span>}
             <kbd>{t.key}</kbd>
           </button>
-        ))}
+        </Fragment>))}
+        <button className="agenda-launch" aria-expanded={agendaOpen} onClick={() => setAgendaOpen(!agendaOpen)}>Schedule &amp; guide</button>
         <div className="sidenav-foot">
           <SaveMark info={saveInfo} running={running} onExport={() => downloadCareer(state)} />
           <button className="link" title="Your career is saved. Come back to it from the home screen." onClick={onQuit}>Home</button>
         </div>
       </nav>
 
-      <main className="main">
-        {shown === 'briefing' && <BriefingView disabled={blocked || running} state={state} go={go} update={update} />}
+      {finding && !blocked && <Navigator state={state} close={() => setFinding(false)} jump={jump} />}
+      <main className="main" key={shown + jumpId}>
+        {shown === 'briefing' && <BriefingView jump={jump} disabled={blocked || running} state={state} go={go} update={update} />}
         {shown === 'inbox' && <InboxView state={state} update={update} go={go} />}
         {shown === 'hall' && <CityHallView state={state} update={update} tab={hallTab} setTab={setHallTab} open={hallOpen} setOpen={(o) => { setHallOpen(o); if (o) mark('area'); }} onBills={() => { setHallOpen(undefined); setTab('bills'); }} />}
         {shown === 'you' && <YouView state={state} update={update} />}
@@ -250,7 +280,8 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
         {shown === 'legacy' && <LegacyView state={state} />}
       </main>
 
-      <aside className="rail">
+      <aside className={agendaOpen ? 'rail agenda-open' : 'rail'}>
+        <button className="link agenda-launch" onClick={() => setAgendaOpen(false)}>Close schedule</button>
         <Guide state={state} update={update} />
         <section>
           <h3>Coming up</h3>

@@ -1,3 +1,4 @@
+import { earnSpotlight } from './spotlight';
 // The game loop: the daily clock, the council, decrees, the council's and the people's patience,
 // requests, events and actions. The place itself is simulated in world/model.
 import { actionDef } from '../data/actions';
@@ -813,6 +814,7 @@ function holdMeeting(state: GameState, rng: Rng, uids: number[], votes: Record<n
     }
     p.result = { yes, no, votes: record };
     const passed = yes > no;
+    if (passed && p.sponsor === 'player') earnSpotlight(state, 'passed');
     for (const k of piecesOf(p)) {
       if (council) noteVote(state, k.leverId, k.from, k.to, pv, passed);
       else if (p.sponsor === 'player' && !passed) noteFailed(state, k.leverId);
@@ -1181,6 +1183,7 @@ function resolveAction(state: GameState, rng: Rng, a: ScheduledAction): string |
   }
   const before = snapshot(state, a);
   const line = finishAction(state, rng, a);
+  if (!def.campaign || state.race) earnSpotlight(state, a.defId);
   // Doing the work is practice; a skill that reaches a new whole number is worth a line.
   const learned = practiceFrom(state, a.defId);
   if (line) message(state, { title: `${def.name}: done`, line, kind: 'action', impact: learnedImpact(impactOf(state, a, before), learned) });
@@ -1286,8 +1289,9 @@ function finishAction(state: GameState, rng: Rng, a: ScheduledAction): string {
       hearProposal(state, rng, a.targetId!);
       return '';
     case 'rest':
-      gain(state, { energy: 35 });
-      return 'You come back rested.';
+      const recovery = state.stats.energy < 25 && state.mode !== 'expert' ? 45 : 35;
+      gain(state, { energy: recovery });
+      return recovery === 45 ? 'You needed that break. You recovered 10 extra energy.' : 'You come back rested.';
     case 'declare':
       return declareForMayor(state, rng);
     case 'gotv':

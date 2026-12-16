@@ -16,6 +16,7 @@ export interface TabDef<T extends string> {
 
 /** Which tab each page was on, so coming back to a page lands where you left it. */
 const remembered = new Map<string, string>();
+export function selectPageTab(page: string, section: string) { remembered.set(page, section); }
 
 export function usePageTab<T extends string>(page: string, first: T): [T, (t: T) => void] {
   const [t, setT] = useState<T>(() => (remembered.get(page) as T | undefined) ?? first);

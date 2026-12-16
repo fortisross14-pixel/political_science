@@ -1,5 +1,5 @@
 // Choose where to start: a town or city, a whole state, or the country; then a seat and who you are.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { newGame } from '../engine/sim';
 import type { GameState, Seat } from '../engine/types';
 import { GROUP_IDS, GROUPS } from '../world/groups';
@@ -23,6 +23,7 @@ const seatsOf = (p: PlaceDef) => (p.caucuses ?? p.districts).reduce((a, d) => a 
 
 export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; onBack?: () => void }) {
   const [step, setStep] = useState<'where' | 'who'>('where');
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
   const [seat, setSeat] = useState<Seat>('council');
   const [cand, setCand] = useState(false);
   const [stateId, setStateId] = useState('NY');
@@ -71,9 +72,9 @@ export function Start({ onStart, onBack }: { onStart: (s: GameState) => void; on
   return (
     <div className="start">
       <header className="start-head">
-        <div className="eyebrow">{onBack && <><button className="link" onClick={onBack}>Home</button> · </>}New career · January 2027</div>
-        <h1>Political Science</h1>
-        <p>Start on a small town’s council. Own the dials, keep the people and the lawmakers with you, and climb: every top job you win opens a new place to start.</p>
+        <div className="eyebrow">{onBack && <><button className="link" onClick={onBack}>Home</button> · </>}New career · Step 1 of 2</div>
+        <h1>Choose your starting seat</h1>
+        <p>Pick a town, then campaign for a seat or take office right away. Win executive races to unlock new starts.</p>
       </header>
 
       <div className="start-cols">

@@ -4,13 +4,25 @@ A political career game set in the United States. Start as a council member, gov
 campaign well, and climb: mayor, governor, president. Every place is a living system you
 steer with policy dials, answerable to its people and its lawmakers.
 
-Laptop only. Time runs day by day; Continue runs until something needs you.
+Time advances day by day. Press Continue to run until a decision or scheduled stop.
+
+## Your first week
+
+1. Choose **Start playing** and take a council seat. Choose Relaxed for a shorter route to your first invitation.
+2. In **Briefing → Now**, open **Plan your week**. Preview the dates, energy and spending for **Build momentum**. Book the activities and press Continue to play them.
+3. Open **Spotlight** to track your marks. Earn one per kind of completed work. A bill you sponsor earns a mark when it passes. Relaxed needs two kinds, Standard three and Expert four.
+4. Choose how to use your invitation. For example, a campaign can recruit volunteers and an officeholder can build a relationship with a lawmaker. A first response unlocks the unity summit for officeholders. New marks become available after 30 days.
+5. Open **What voters care about** to explore the three top issues and design policies. Use **Find action** or press **/** for a shortcut to a specific task or policy area.
+
+On phones, swipe the bottom navigation to see more screens. On tablets, open **Schedule & guide** for upcoming events and first steps.
 
 - [Design: the game we're building](docs/DESIGN.md)
 
 **Play:** https://fortisross14-pixel.github.io/political_science/
 
-Status: **M5, the policy engine.** Eleven places in five states (New York, Ohio, Georgia,
+## Game systems
+
+**M5, the policy engine.** Eleven places in five states (New York, Ohio, Georgia,
 Washington, Vermont), each a linked simulation of services, housing, money and six groups of
 people. You own 34 policy dials in 11 areas. Every change shows who supports it, among the
 people and on the council, and what it should do. Send it to the council, or decree it and

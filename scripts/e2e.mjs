@@ -67,6 +67,17 @@ try {
     // The guide is there for a new career; the Continue menu opens.
     if (!(await page.getByRole('button', { name: /Skip the guide/ }).count())) fail(`${w}: no first-steps guide in a new career`);
     await page.getByRole('button', { name: /Skip the guide/ }).click();
+    // Previewing a plan must not book it. Search jumps into a page, including on phones.
+    await page.locator('.week-launch').click();
+    if (await page.locator('.week-line').count() !== 2) fail(`${w}: Relaxed should preview two kinds of work`);
+    await page.getByRole('button', { name: 'Close week planner' }).click();
+    if (await page.locator('.sched').count()) fail(`${w}: merely previewing a week booked an activity`);
+    await page.locator('.find-button').click();
+    await page.getByLabel('Search actions').fill('course');
+    await page.keyboard.press('Enter');
+    await page.getByRole('tab', { name: /Courses/, selected: true }).waitFor();
+    await page.keyboard.press('1');
+    await page.locator('.pulse-grid').waitFor();
     // Why approval is where it is: a dialog, closed with Escape.
     await page.getByRole('button', { name: /^Approval .*why\?$/ }).click();
     await page.waitForSelector('[aria-modal="true"]');

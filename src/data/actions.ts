@@ -27,7 +27,7 @@ export const ACTIONS: ActionDef[] = [
 
   { id: 'press', name: 'Newspaper interview', line: 'Get your name out. Some risk of a gaffe.', slots: 1, energy: 9, pc: 0, funds: 0, seat: 'any', group: 'Yourself' },
   { id: 'fundraiser', name: 'Fundraiser', line: 'Call donors and host a dinner for your war chest.', slots: 1, energy: 17, pc: 0, funds: 0, seat: 'any', group: 'Yourself' },
-  { id: 'rest', name: 'Time off', line: 'Three days with family.', slots: 9, energy: -35, pc: 0, funds: 0, seat: 'any', group: 'Yourself' },
+  { id: 'rest', name: 'Time off', line: 'Three days with family. Below 25 energy, recover an extra 10 on Relaxed or Standard.', slots: 9, energy: -35, pc: 0, funds: 0, seat: 'any', group: 'Yourself' },
 ];
 
 export const actionDef = (id: string): ActionDef => {

@@ -1,4 +1,5 @@
 // The front door: three careers kept side by side.
+import { ArrowRight, Landmark, Vote, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { formatDay } from '../engine/calendar';
 import { exportSlot, importSlot, restoreBackup, SLOTS, slotSummary, type SlotSummary } from '../storage/save';
@@ -50,22 +51,25 @@ export function Home({ note, onContinue, onNew, onDelete }: Props) {
 
   return (
     <div className="home-screen">
-      <header className="start-head">
-        <div className="eyebrow">A political career, one day at a time</div>
-        <h1>Political Science</h1>
-        <p>Start on a town council. Govern well, campaign well, and climb: mayor, governor, president.</p>
+      <header className="campaign-poster">
+        <div className="poster-line"><Landmark size={18} /> A political career simulator</div>
+        <h1>Political<br /><em>Science</em></h1>
+        <p>Knock on doors. Build a coalition. Turn a seat on the town council into a run for president.</p>
+        {latest !== undefined ?
+          <button className="poster-play" onClick={() => onContinue(latest)}>Resume {slots[latest - 1]?.sum?.name} <ArrowRight size={19} /></button> :
+          slots.some(x => !x.sum) && <button className="poster-play" onClick={() => onNew(slots.find(x => !x.sum)!.slot)}>Start playing <ArrowRight size={19} /></button>}
       </header>
-
+      <div className="files-heading"><h2>Your careers</h2><span>{slots.filter(x => x.sum).length} of 3 slots used</span></div>
       <div className="home-slots">
         {slots.map(({ slot, sum }) => {
           if (!sum) {
             return (
               <section key={slot} className="panel home-slot empty">
                 <div className="eyebrow">Career {slot}</div>
-                <h2>Empty</h2>
-                <p className="muted">Nobody holds this file yet.</p>
+                <h2>Open seat</h2>
+                <p className="muted">Start fresh or load a saved career.</p>
                 <div className="home-actions">
-                  <button className="btn primary" autoFocus={latest === undefined && slot === slots.find((x) => !x.sum)?.slot} onClick={() => onNew(slot)}>New career</button>
+                  <button className="btn primary" onClick={() => onNew(slot)}>New career</button>
                   <button className="btn ghost" onClick={() => bring(slot)} title="Open a career file you downloaded earlier">Load a file</button>
                 </div>
               </section>
@@ -113,7 +117,7 @@ export function Home({ note, onContinue, onNew, onDelete }: Props) {
                 </div>
               ) : (
                 <div className="home-actions">
-                  <button className="btn primary" autoFocus={latest === slot} onClick={() => onContinue(slot)}>{sum.over ? 'Look back' : 'Continue'}</button>
+                  <button className="btn primary" onClick={() => onContinue(slot)}>{sum.over ? 'Look back' : 'Continue'}</button>
                   <button className="btn ghost" onClick={() => keep(slot)} title="Download this career as a file">Download</button>
                   <button className="btn ghost" onClick={() => setAsking(slot)}>Delete</button>
                 </div>
@@ -123,6 +127,11 @@ export function Home({ note, onContinue, onNew, onDelete }: Props) {
         })}
       </div>
       {(said ?? note) && <p className="home-note" role="status">{said ?? note}</p>}
+      <div className="play-guide">
+        <div><Vote /><b>Win the seat</b><p>Start as a candidate for a short race, or take office immediately on a council.</p></div>
+        <div><UsersRound /><b>Build momentum</b><p>Mix different kinds of work to unlock special invitations. Relaxed mode needs just two.</p></div>
+        <div><Landmark /><b>Leave a mark</b><p>Find out what voters care about, pass bills and earn a shot at higher office.</p></div>
+      </div>
       <p className="muted small home-foot">Careers are saved in this browser as you play. You can come back here at any time from the game.</p>
       <p className="home-install"><InstallButton /></p>
     </div>

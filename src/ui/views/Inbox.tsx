@@ -9,7 +9,7 @@ import { PageTabs, usePageTab } from '../kit';
 import { goOf, type Go } from '../../engine/briefing';
 
 /** The words on a message's link, by where it goes. */
-const LINK: Record<string, string> = { hall: 'Open in the hall', calendar: 'Open the calendar', people: 'See the people', team: 'Open My team', campaign: 'Open the campaign' };
+const LINK: Record<string, string> = { briefing: 'Open Briefing', hall: 'Open in the hall', calendar: 'Open the calendar', people: 'See the people', team: 'Open My team', campaign: 'Open the campaign' };
 
 type Filter = 'all' | 'results' | 'asks' | 'council' | 'notes';
 const FILTER: Record<Filter, (m: GameState['inbox'][number]) => boolean> = {

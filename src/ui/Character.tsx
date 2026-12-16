@@ -36,7 +36,7 @@ export function Character({ place, seat, seatName, onBack, onDone }: { place: Pl
   return (
     <div className="start character">
       <header className="start-head">
-        <div className="eyebrow"><button className="link" onClick={onBack}>Back to where</button> · New career · {seatName}, {place.name}</div>
+        <div className="eyebrow"><button className="link" onClick={onBack}>Back to where</button> · Step 2 of 2 · {seatName}, {place.name}</div>
         <h1>Who are you?</h1>
       </header>
       <div className="char-cols">
@@ -66,7 +66,7 @@ export function Character({ place, seat, seatName, onBack, onDone }: { place: Pl
             <span>Difficulty</span>
             <div className="seg">{MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} onClick={() => setMode(m.id)}>{m.name}</button>)}</div>
           </div>
-          <p className="muted small">{modeDef.note}{modeTerms(modeDef).length ? ` ${modeTerms(modeDef).join(', ')}.` : ''} It cannot be changed later.</p>
+          <p className="muted small">{modeDef.note}{modeTerms(modeDef).length ? ` ${modeTerms(modeDef).join(', ')}.` : ''} Spotlight needs {mode === 'relaxed' ? 2 : mode === 'expert' ? 4 : 3} kinds of work. Difficulty is fixed for this career.</p>
         </section>
 
         <section className="panel">

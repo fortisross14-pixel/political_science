@@ -1,0 +1,46 @@
+<svg viewBox="0 0 920 440" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1">
+  <stop stop-color="#253e78"/><stop offset=".46" stop-color="#bc839b"/><stop offset=".72" stop-color="#ffb76d"/><stop offset="1" stop-color="#fcda87"/>
+ </linearGradient>
+ <linearGradient id="water" x2="0" y2="1"><stop stop-color="#527593"/><stop offset="1" stop-color="#162848"/></linearGradient>
+ <linearGradient id="stone"><stop stop-color="#fff2ca"/><stop offset=".35" stop-color="#ffda97"/><stop offset=".36" stop-color="#de9676"/><stop offset="1" stop-color="#644f70"/></linearGradient>
+ <linearGradient id="fade"><stop stop-color="#111f40"/><stop offset=".33" stop-color="#111f40" stop-opacity="0"/></linearGradient>
+ <pattern id="windows" width="16" height="23" patternUnits="userSpaceOnUse"><path fill="#ffe6a2" d="M2 3h5v8H2z"/><path fill="#92a9bd" d="M10 3h3v8h-3zM2 14h5v6H2z"/></pattern>
+ <pattern id="pillars" width="18" height="80" patternUnits="userSpaceOnUse" y="264"><path fill="url(#stone)" d="M1 0h16v4h-2v3h-2v53h2v3h2v4H1v-4h2v-3h2V7H3V4H1z"/></pattern>
+ <pattern id="ribs" width="12" height="36" patternUnits="userSpaceOnUse" y="195"><rect width="8" height="36" fill="url(#stone)"/></pattern>
+ <g id="tree"><path fill="#182846" d="M-3 0v-40h6V0z"/><path fill="#233756" d="M-20-26q-15-5-9-23-5-16 9-21 2-20 23-16 19-7 23 22 14 4 8 24-7 19-54 14"/><circle fill="#2f4962" cx="-13" cy="-65" r="15"/></g>
+ <g id="tower"><path d="M0 0v-99h9v-16h26v16h7V0z" fill="#394972"/><path d="M3-93h35v90H3z" fill="url(#windows)"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h920v440H0z"/>
+<circle cx="514" cy="229" r="147" fill="#ffb776" opacity=".26"/><circle cx="514" cy="229" r="112" fill="#ffe39d"/>
+<g fill="#ffcfb3" opacity=".55">
+ <path d="M150 110h220q-9-13-54-12-38-41-88-6-47-7-78 18M680 76h202q-22-18-60-13-36-32-85 2zM344 165h164l-51-8-21-8-30 9z"/>
+ <path d="M666 170h254v-19l-64 8-52-11-53 14zM230 204h306l-210-9z"/>
+</g>
+<path fill="none" stroke="#353858" stroke-width="3" d="M432 66q10-2 16 6 4-7 13-8m-64 20q7-2 13 5 4-6 11-7m61-34q7 0 11 5 3-6 11-7"/>
+<path fill="#9b6b78" d="M0 350v-80l140-28 134 43 130-29 108 11 159-24 92 12 157-31v126"/>
+<path fill="#655377" d="M0 350v-97h84v-63h20v60h68v29h62v-41h33v-31h42v63h36v-42h45v59h58v-40h35v103m253 0V217h42v42h18V149h47v90h30v-43h47v154"/>
+<use href="#tower" transform="translate(326 340) scale(1.2 1.6)"/><use href="#tower" transform="translate(267 340) scale(1.3 1)"/><use href="#tower" transform="translate(805 340) scale(1.4 1.35)"/><use href="#tower" transform="translate(881 340) scale(1 1.9)"/>
+<g fill="#182949">
+ <path d="M440 334v-62h102v-47h33v-34h4q2-56 47-72v-18h18v18q45 16 47 72h4v34h32v47h102v62z"/>
+ <path fill="url(#stone)" d="M577 189q3-55 49-70h18q46 15 49 70zM625 119v-17l10-11 10 11v17z"/>
+ <path fill="none" stroke="#745674" stroke-width="3" d="M591 189q4-55 37-70m-16 70q1-57 19-70m4 70v-70m22 70q-2-55-18-70m40 70q-4-54-37-70"/>
+ <path fill="url(#ribs)" d="M575 195h120v30H575z"/>
+ <path fill="#f4bb80" d="M568 188h134v5H568zm-5 37h144v6H563zm-122 45h390v6H441z"/>
+ <path fill="url(#windows)" d="M449 282h84v46h-84zm287 0h84v46h-84z"/>
+ <path fill="#ffda9e" d="M519 261l116-40 116 40v5H519z"/>
+ <path fill="#a96968" d="M541 258l94-31 94 31z"/>
+ <path fill="#243050" d="M530 264h210v67H530z"/>
+ <path fill="url(#pillars)" d="M540 264h190v67H540z"/>
+ <path fill="#ffd490" d="M635 234l3 7h9l-7 5 3 8-8-5-8 5 3-8-7-5h9zM634 95V45h2v50z"/>
+ <path fill="#ea6c59" d="M636 47c15-9 26 6 52-3l-6 10 6 11c-26 10-37-6-52 3z"/>
+ <path fill="#ffd490" d="M521 331h228v4H521zm-7 7h242v4H514zm-8 7h258v4H506z"/>
+</g>
+<use href="#tree" x="447" y="351"/><use href="#tree" x="793" y="358"/><use href="#tree" x="857" y="355"/>
+<path fill="#132242" d="M0 358v-46l322 9q45-51 73-4 16-18 46 0 51-17 69 33h260q24-30 61-20 32-26 89-12v46H0"/>
+<path fill="url(#water)" d="M0 363h920v77H0z"/>
+<path stroke="#ffd995" opacity=".65" stroke-width="3" d="M443 370h264m-225 7h63m14 1h74m-131 8h100m-131 9h89m-33 10h48m-82 7h31m103-26h44m-65 10h38m77-23h60m-14 8h58"/>
+<path fill="#12203d" d="M0 440V330l200 6 84 45 105 19 69 40zm691 0 88-26 73-10 68-17v53"/>
+<path fill="url(#fade)" d="M0 0h920v440H0z"/>
+</svg>

@@ -406,6 +406,7 @@ export interface OfficeRecord {
 }
 
 export interface GameState {
+  spotlight?: import('./spotlight').Spotlight;
   quarterlyStory?: { quarter: number; outcome: string };
   version: 2;
   /** Counts every change the player's screen commits; a change made from an out-of-date screen is refused. */

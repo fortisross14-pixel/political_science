@@ -1,3 +1,4 @@
+import { credit, progress } from './spotlight';
 // F02, first slice: "plan my week". A template books the coming seven days the way you would by
 // hand: the same activities, the same costs, the same rules (it calls scheduleAction). Better
 // staff choose better targets; nobody books anything you could not have booked yourself.
@@ -9,9 +10,10 @@ import { slotError } from './schedule';
 import { actionError, cancelAction, scheduleAction } from './sim';
 import type { GameState } from './types';
 
-export type WeekPlan = 'district' | 'campaign' | 'relations' | 'rest';
+export type WeekPlan = 'district' | 'campaign' | 'relations' | 'rest' | 'mix';
 
 export const WEEK_PLANS: { id: WeekPlan; name: string; line: string }[] = [
+  { id: 'mix', name: 'Build momentum', line: 'Mix outreach, allies, media and fundraising. Prioritize work that earns a new Spotlight mark.' },
   { id: 'district', name: 'A week with the voters', line: 'Town halls or office hours where you are weakest, a meeting with the unhappiest group, an interview.' },
   { id: 'campaign', name: 'A campaign week', line: 'Rallies and doors where the race is closest, a fundraiser, an ad if the money is there.' },
   { id: 'relations', name: 'A week for colleagues', line: 'Coffee with the members who like you least, and a trade of votes.' },
@@ -39,11 +41,22 @@ function wishes(s: GameState, plan: WeekPlan): { defId: string; target: Record<s
   const cold = [...s.members].sort((a, b) => a.rel - b.rel);
   const exec = s.seat === 'mayor';
   switch (plan) {
+    case 'mix': {
+      const tasks = [
+        s.race ? { defId: 'doors', target: { districtId: weak[0] } } : exec ? { defId: 'town-hall', target: { districtId: weak[0] } } : { defId: 'office-hours', target: {} },
+        { defId: 'coffee', target: { memberId: cold[0]!.id } },
+        { defId: exec ? 'press-conf' : 'press', target: {} },
+        { defId: 'fundraiser', target: {} },
+      ];
+      const p = progress(s);
+      const remaining = tasks.filter(t => !p.earned.includes(credit[t.defId]!) && !s.schedule.some(a => credit[a.defId] === credit[t.defId]));
+      return remaining.slice(0, Math.max(1, p.goal - p.earned.length));
+    }
     case 'district':
       return [
         exec ? { defId: 'town-hall', target: { districtId: weak[0] } } : { defId: 'office-hours', target: {} },
         { defId: 'meet', target: { targetId: angry ? `group:${angry}` : `district:${weak[0]}` } },
-        exec ? { defId: 'press-conf', target: {} } : { defId: 'office-hours', target: {} },
+        ...exec ? [{ defId: 'press-conf', target: {} }] : [],
         { defId: 'press', target: {} },
       ];
     case 'campaign':
