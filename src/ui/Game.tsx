@@ -238,7 +238,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       </nav>
 
       <main className="main">
-        {shown === 'briefing' && <BriefingView state={state} go={go} update={update} />}
+        {shown === 'briefing' && <BriefingView disabled={blocked || running} state={state} go={go} update={update} />}
         {shown === 'inbox' && <InboxView state={state} update={update} go={go} />}
         {shown === 'hall' && <CityHallView state={state} update={update} tab={hallTab} setTab={setHallTab} open={hallOpen} setOpen={(o) => { setHallOpen(o); if (o) mark('area'); }} onBills={() => { setHallOpen(undefined); setTab('bills'); }} />}
         {shown === 'you' && <YouView state={state} update={update} />}

@@ -1,5 +1,6 @@
 // F01: the briefing, the page you land on. The top three things, why, by when, and a button
 // that takes you there. Everything else is one line below, and the inbox keeps the archive.
+import { QuarterlyStory } from '../QuarterlyStory';
 import { briefing, type BriefItem, type Go } from '../../engine/briefing';
 import { formatDay, ymd } from '../../engine/calendar';
 import { placeOf } from '../../engine/core';
@@ -13,7 +14,7 @@ import type { Update } from '../Game';
 import { Activity, Coffee, Flag, Inbox, LayoutDashboard, Target } from 'lucide-react';
 import { PageHead, PageTabs, TabBody, usePageTab } from '../kit';
 
-export function BriefingView({ state, go, update }: { state: GameState; go: (g: Go) => void; update: Update }) {
+export function BriefingView({ state, go, update, disabled }: { disabled: boolean; state: GameState; go: (g: Go) => void; update: Update }) {
   const b = briefing(state);
   const place = placeOf(state);
   const when = (d: number) => formatDay(d, ymd(d).y !== ymd(state.day).y);
@@ -41,6 +42,7 @@ export function BriefingView({ state, go, update }: { state: GameState; go: (g: 
             <ol className="brief-top">
               {b.priorities.map((it, i) => <Priority key={it.id} n={i + 1} it={it} when={when} go={go} />)}
             </ol>
+            <QuarterlyStory state={state} update={update} disabled={disabled} openCalendar={() => go({ tab: 'calendar' })} />
           </>
         )}
         {tab === 'program' && (

@@ -1799,3 +1799,25 @@ input:focus, select:focus { border-color: var(--pen); }
 .staff-who { display: flex; align-items: center; gap: 12px; }
 .staff-who h3 { margin: 0; }
 .cand { display: flex; align-items: center; gap: 8px; }
+
+/* Optional quarterly story below the morning priorities */
+.quarter-story { overflow: hidden; }
+.quarter-story .story-label {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: -1px 0 16px; padding: 16px 24% 16px 16px; border-radius: 8px;
+  background: var(--night) url('./civic.svg') right bottom / auto 100% no-repeat;
+  color: white; font-size: 13px; font-weight: 600;
+}
+.quarter-story .story-label span { color: var(--gold); text-transform: uppercase; letter-spacing: .075em; font-size: 12px; }
+.quarter-story .quarter-action, .quarter-story .quarter-reward {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 12px 0; border-top: 1px solid var(--line);
+}
+.quarter-story .quarter-reward { margin-top: 8px; padding: 12px; width: 100%; text-align: left; white-space: normal; background: var(--panel2); color: var(--ink); }
+.quarter-story .quarter-reward:hover { border-color: var(--pen); }
+.quarter-story small, .quarter-story footer { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+.quarter-story b { color: var(--good); }
+@media (max-width: 720px) {
+  .quarter-story .story-label { background-image: none; padding: 12px; gap: 4px 12px; }
+  .quarter-story .quarter-reward { flex-wrap: wrap; }
+}

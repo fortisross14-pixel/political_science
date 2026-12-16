@@ -1,3 +1,4 @@
+import { benefit, quarterlyStory, resolveStory } from './quarterlyStory';
 // The calendar with times of day, lobbying both ways, impact rows, and the three save slots.
 import { answerWorks } from './works';
 import { answerCrisis } from './wars';
@@ -227,4 +228,54 @@ describe('save slots', () => {
     const later = run(s, (x) => !x.schedule.length && !x.pending);
     expect(later.day).toBeGreaterThan(fresh.day + 5);
   });
+});
+describe('quarterly briefing', () => {
+  for (const seat of ['mayor','council'] as const) {
+    it(`rewards completed work once for the ${seat}`, () => {
+      let s = mk(seat);
+      const listen = quarterlyStory(s).actions[0]!.id;
+      s = scheduleAction(s, listen, seat === 'mayor' ? {districtId: s.player.districtId} : {});
+      s = scheduleAction(s, 'coffee', {memberId: s.members[0]!.id});
+      expect(resolveStory(s, 0)).toBe(s);
+      s = run(s, x => quarterlyStory(x).ready && !x.pending, 10);
+      expect(quarterlyStory(s).ready).toBe(true);
+      const next = resolveStory(s, 0);
+      expect(next.stats.pc).toBe(s.stats.pc + 8);
+      expect(resolveStory(next, 1)).toBe(next);
+      const publicChoice = resolveStory(s, 1);
+      const stat = benefit(s, 'recognition').endsWith('integrity') ? 'integrity' : 'recognition';
+      expect(publicChoice.stats[stat]).toBeGreaterThan(s.stats[stat]);
+      const april = quarterlyStory({...next, day: 90});
+      expect(april.outcome).toBeUndefined();
+      expect(april.actions.some(a => a.done)).toBe(false);
+    });
+  }
+});
+
+it('rotates eight stories and previews both outcomes without spending the reward', () => {
+  const s = mk();
+  const seen = new Set<string>();
+  for (let n = 0; n < 8; n++) {
+    const { story, actions, end } = quarterlyStory(s);
+    seen.add(story.title);
+    for (const { id } of actions) s.lastDone[id] = s.day;
+    story.choices.forEach(([,reward], i) => {
+      const preview = benefit(s, reward);
+      const next = resolveStory(s, i);
+      expect(next).not.toBe(s);
+      expect(parseInt(preview)).toBe(Math.round(next.stats[reward]) - Math.round(s.stats[reward]));
+      expect(s.quarterlyStory).toBeUndefined();
+    });
+    s.day = end + 1;
+  }
+  expect(seen.size).toBe(8);
+});
+
+it('gives a fully recognized player the advertised integrity boost', () => {
+  const s = mk('mayor');
+  for (const opinion of Object.values(s.opinion)) opinion.rec = 1;
+  s.stats.recognition = 100;
+  for (const { id } of quarterlyStory(s).actions) s.lastDone[id] = s.day;
+  expect(benefit(s, 'recognition')).toBe('+3 integrity');
+  expect(resolveStory(s, 1).stats.integrity).toBe(s.stats.integrity + 3);
 });
