@@ -238,3 +238,74 @@ export function Badge({ name, party, size = 40 }: { name: string; party: 'D' | '
     </svg>
   );
 }
+
+// ---------- Faces: a simple drawn portrait for every person, the same for a name every time ----------
+const SKIN = ['#f6d7c3', '#eec1a0', '#d9a07a', '#b97a55', '#8d5a3b', '#5e3b28'];
+const HAIR = ['#1d1a18', '#3b2a20', '#6b4a2e', '#a8743f', '#d9b36a', '#9a9a9a', '#e8e4dc', '#8a3324'];
+const SUIT = ['#1f2f55', '#3a3f4b', '#5b2333', '#2f4f46', '#4a4f63', '#6b5b45'];
+const partyRing = (party: string) => (party === 'D' ? '#2f5bea' : party === 'R' ? '#e0393e' : '#8a8fa0');
+
+function FaceInner({ name, party, size = 40, ring = true }: { name: string; party: string; size?: number; ring?: boolean }) {
+  const r = rand(name);
+  const skin = SKIN[Math.floor(r() * SKIN.length)]!;
+  const old = r() < 0.25;
+  const hair = old ? HAIR[5 + Math.floor(r() * 2)]! : HAIR[Math.floor(r() * 5)]!;
+  const style = Math.floor(r() * 6); // 0 short, 1 side part, 2 long, 3 bun, 4 bald, 5 curly
+  const suit = SUIT[Math.floor(r() * SUIT.length)]!;
+  const glasses = r() < 0.3;
+  const tie = r() < 0.5;
+  const smile = r() < 0.7;
+  const id = `fc-${name.replace(/[^a-z0-9]/gi, '')}-${size}`;
+  return (
+    <svg className="face" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <defs><clipPath id={id}><circle cx="32" cy="32" r={ring ? 28 : 32} /></clipPath></defs>
+      {ring && <circle cx="32" cy="32" r="32" fill={partyRing(party)} />}
+      <g clipPath={`url(#${id})`}>
+        <rect width="64" height="64" fill="#e5e9f2" />
+        {style === 2 && <path d="M14 30 Q14 10 32 10 Q50 10 50 30 V52 H14 Z" fill={hair} />}
+        <path d="M10 64 Q12 46 32 45 Q52 46 54 64 Z" fill={suit} />
+        <path d="M26 45 L32 54 L38 45 Z" fill="#fff" />
+        {tie && <path d="M31 50 L33 50 L34 60 L32 63 L30 60 Z" fill={partyRing(party)} />}
+        <rect x="28" y="38" width="8" height="8" fill={skin} />
+        <ellipse cx="32" cy="29" rx="12" ry="14" fill={skin} />
+        {style === 0 && <path d="M20 26 Q20 13 32 13 Q44 13 44 26 Q40 19 32 19 Q24 19 20 26 Z" fill={hair} />}
+        {style === 1 && <path d="M20 27 Q19 13 33 13 Q45 14 44 27 Q42 20 36 19 Q28 22 20 27 Z" fill={hair} />}
+        {style === 2 && <path d="M20 28 Q20 14 32 14 Q44 14 44 28 Q38 20 28 22 Q22 24 20 28 Z" fill={hair} />}
+        {style === 3 && <><circle cx="32" cy="12" r="6" fill={hair} /><path d="M20 26 Q20 15 32 15 Q44 15 44 26 Q38 20 32 20 Q26 20 20 26 Z" fill={hair} /></>}
+        {style === 4 && <path d="M20 28 Q19 22 22 20 Q21 26 22 30 Z M44 28 Q45 22 42 20 Q43 26 42 30 Z" fill={hair} />}
+        {style === 5 && <path d="M19 27 Q16 14 26 12 Q32 8 38 12 Q48 14 45 27 Q42 19 32 19 Q22 19 19 27 Z" fill={hair} stroke={hair} strokeWidth="3" strokeLinejoin="round" />}
+        <circle cx="27.5" cy="29" r="1.4" fill="#1d1a18" />
+        <circle cx="36.5" cy="29" r="1.4" fill="#1d1a18" />
+        {glasses && <g fill="none" stroke="#1d1a18" strokeWidth="1.1"><circle cx="27.5" cy="29" r="3.4" /><circle cx="36.5" cy="29" r="3.4" /><path d="M31 29 H33" /></g>}
+        <path d={smile ? 'M28 35 Q32 38.5 36 35' : 'M28.5 36 H35.5'} fill="none" stroke="#7a3b2e" strokeWidth="1.3" strokeLinecap="round" />
+      </g>
+    </svg>
+  );
+}
+export const Face = memo(FaceInner);
+
+// ---------- Election night: the skyline after dark, with fireworks for a win or rain for a loss ----------
+export function NightScene({ placeId, day, mood }: { placeId: string; day: number; mood: 'live' | 'won' | 'lost' }) {
+  const r = rand(`${placeId}-night`);
+  const bursts = Array.from({ length: 5 }, (_, i) => ({ x: 120 + i * 230 + r() * 80, y: 30 + r() * 40, c: ['#f2b632', '#ff6b6b', '#6be0ff', '#b892ff', '#7be0ad'][i]!, d: i * 0.45 }));
+  const drops = Array.from({ length: 70 }, () => ({ x: r() * 1200, y: r() * 160, d: r() * 1.2 }));
+  const stars = Array.from({ length: 30 }, () => ({ x: r() * 1200, y: r() * 70, s: 0.6 + r() }));
+  return (
+    <div className={`night-scene ${mood}`}>
+      <Skyline placeId={placeId} day={day} night />
+      <svg className="night-over" viewBox="0 0 1200 160" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        {mood !== 'lost' && stars.map((s, i) => <circle key={i} cx={s.x} cy={s.y} r={s.s} fill="#fff" className="ns-star" style={{ animationDelay: `${(i % 7) * 0.4}s` }} />)}
+        {mood === 'live' && <g className="ns-beams"><path d="M300 160 L250 0 L290 0 Z" /><path d="M900 160 L940 0 L980 0 Z" /></g>}
+        {mood === 'won' && bursts.map((b, i) => (
+          <g key={i} className="ns-burst" style={{ animationDelay: `${b.d}s`, transformOrigin: `${b.x}px ${b.y}px` }}>
+            {Array.from({ length: 12 }, (_, k) => {
+              const a = (k / 12) * Math.PI * 2;
+              return <line key={k} x1={b.x + Math.cos(a) * 6} y1={b.y + Math.sin(a) * 6} x2={b.x + Math.cos(a) * 26} y2={b.y + Math.sin(a) * 26} stroke={b.c} strokeWidth="2.5" strokeLinecap="round" />;
+            })}
+          </g>
+        ))}
+        {mood === 'lost' && drops.map((d, i) => <line key={i} x1={d.x} y1={d.y} x2={d.x - 4} y2={d.y + 12} className="ns-drop" style={{ animationDelay: `${d.d}s` }} />)}
+      </svg>
+    </div>
+  );
+}

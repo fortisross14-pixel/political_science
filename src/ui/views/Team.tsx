@@ -15,6 +15,7 @@ import type { Update } from '../Game';
 import { PartyTab } from './Party';
 import { Briefcase, Flag } from 'lucide-react';
 import { PageTabs, usePageTab } from '../kit';
+import { Face } from '../art';
 
 const loyaltyWord = (l: number) => (l >= 0.75 ? 'Loyal' : l >= 0.5 ? 'Steady' : 'Restless');
 
@@ -135,7 +136,7 @@ function Staff({ state, update }: { state: GameState; update: Update }) {
                       return (
                         <div key={c.id} className="applicant">
                           <div className="applicant-top">
-                            <strong>{c.name}</strong>
+                            <strong className="with-face"><Face name={c.name} party="I" size={28} ring={false} />{c.name}</strong>
                             <span className="stars small" title={`Somewhere between ${lo} and ${hi} of 5`}>
                               {'★'.repeat(lo)}<span className="stars-maybe">{'★'.repeat(hi - lo)}</span><span className="stars-empty">{'★'.repeat(5 - hi)}</span>
                             </span>
@@ -161,8 +162,8 @@ function Staff({ state, update }: { state: GameState; update: Update }) {
           })}
           {st.hired.map((s) => (
             <section key={s.id} className="panel staff-card filled">
-              <div className="eyebrow">{roleDef(s.role).name}</div>
-              <h3>{s.name}</h3>
+              <div className="staff-who"><Face name={s.name} party="I" size={48} ring={false} /><div><div className="eyebrow">{roleDef(s.role).name}</div>
+              <h3>{s.name}</h3></div></div>
               <Stars n={s.quality} />
               <div className="muted small">
                 {BANDS[s.band]!.name} · {salaryLabel(state, s)} a month · {s.until ? `contract ends ${formatDay(s.until, false)}` : `since ${formatDay(s.since ?? 0, false)}`}
@@ -288,7 +289,7 @@ function Candidate({ c, disabled, title, onHire }: { c: Appointee; disabled: boo
   const [lo, hi] = competenceRange(c);
   return (
     <div className="cand-card">
-      <strong>{c.name}</strong>
+      <strong className="with-face"><Face name={c.name} party="I" size={28} ring={false} />{c.name}</strong>
       <div className="stars small" title={lo === hi ? `About ${lo} of 5` : `Somewhere between ${lo} and ${hi} of 5`}>
         {'★'.repeat(lo)}
         <span className="stars-maybe">{'★'.repeat(hi - lo)}</span>

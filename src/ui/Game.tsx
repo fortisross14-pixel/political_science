@@ -36,7 +36,7 @@ import { YouView } from './views/You';
 import { TeamView } from './views/Team';
 
 import { Award, Banknote, BatteryMedium, Briefcase, CalendarDays, Eye, Flame, Gem, Inbox as InboxIcon, Landmark, LayoutDashboard, Megaphone, PiggyBank, ScrollText, Settings2, ShieldCheck, ThumbsUp, UserRound, Users, Vote, Wallet, type LucideIcon } from 'lucide-react';
-import { Badge, Skyline } from './art';
+import { Face, Skyline } from './art';
 import { History, Table2 } from 'lucide-react';
 import { PageTabs, usePageTab } from './kit';
 import { setMood } from './music';
@@ -160,7 +160,7 @@ export function Game({ state, update, running, onContinue, onStep, settings, set
       <header className="topbar">
         <div className="topbar-art" aria-hidden="true"><Skyline placeId={state.placeId} day={state.day} night /></div>
         <div className="brand">
-          <Badge name={state.player.name} party={state.player.party} />
+          <Face name={state.player.name} party={state.player.party} size={40} />
           <div className="brand-text">
           <div className="brand-name">{nation ? 'The United States' : st ? `State of ${place.name}` : `${place.name}, ${stateDef(place.state).id}`}</div>
           <div className="brand-role">{state.player.name} · {state.candidate ? `Candidate${state.candidate.resigned ? `, formerly ${state.candidate.resigned.toLowerCase()}` : `, ${districtName(state, state.player.districtId)}`}` : mayor ? place.title : `${memberTitle(place)}, ${districtName(state, state.player.districtId)}`}</div>

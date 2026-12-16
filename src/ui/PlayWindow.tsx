@@ -13,6 +13,9 @@ import { bookingAt, CALENDAR, slotBlock, slotsUsedOn } from '../engine/schedule'
 import { actionError, bookPlay } from '../engine/sim';
 import type { GameState } from '../engine/types';
 import type { Update } from './Game';
+import { AdPreview } from './AdPreview';
+import { placeOf } from '../engine/core';
+import { placeDef } from '../world/places';
 
 export type PlayKind = PlayDesign['kind'];
 export const PLAY_KINDS: { kind: PlayKind; name: string; line: string }[] = [
@@ -246,6 +249,15 @@ export function PlayWindow({ state, update, kind, slot: slot0, who, onClose }: {
             )}
           </div>
           <aside className="mw-verdict">
+            {d.kind === 'ad' && (
+              <AdPreview media={d.media} copy={{
+                you: state.player.name, party: state.player.party, place: (race ? placeDef(race.placeId) : placeOf(state)).name,
+                office: race?.office === 'mayor' ? (race ? placeDef(race.placeId) : placeOf(state)).title : 'council',
+                topic: d.topic,
+                issue: d.topic === 'core' ? plat?.core.map(areaName)[0]?.toLowerCase() : d.topic === 'second' ? plat?.second.map(areaName)[0]?.toLowerCase() : undefined,
+                target: d.topic === 'attack' ? (rivals.find((c) => c.id === d.target) ?? rivals[0])?.name : undefined,
+              }} />
+            )}
             <div className="eyebrow">When</div>
             <SlotPicker state={state} design={d} value={slot} onChange={setSlot} />
             <div className="eyebrow">What it takes</div>

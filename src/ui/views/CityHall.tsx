@@ -27,6 +27,7 @@ import { BookMarked, Building2, Gavel, Globe2, Handshake } from 'lucide-react';
 import { PageTabs, areaIcon } from '../kit';
 import { Bar, leanWord, money, signed, WhipBar } from '../bits';
 import type { Update } from '../Game';
+import { Face } from '../art';
 
 const PARTY: Record<string, string> = { D: 'Dem', R: 'Rep', I: 'Ind' };
 const stance = (m: Member) => `${m.econ < -0.25 ? 'spends' : m.econ > 0.25 ? 'saves' : 'moderate'} · ${m.soc < -0.25 ? 'progressive' : m.soc > 0.25 ? 'conservative' : 'centrist'}`;
@@ -294,7 +295,7 @@ function LawTab({ state, update, jump }: { state: GameState; update: Update; jum
                 const terms = live ? dealTerms(state, m, deal) : undefined;
                 return (<Fragment key={m.id}>
                 <tr>
-                  <td className="nowrap"><strong>{m.name}</strong> <span className={`pty p-${m.party}`}>{PARTY[m.party]}</span></td>
+                  <td className="nowrap"><span className="with-face"><Face name={m.name} party={m.party} size={30} /><strong>{m.name}</strong></span> <span className={`pty p-${m.party}`}>{PARTY[m.party]}</span></td>
                   <td className="muted small">{districtName(state, m.districtId)}</td>
                   {st && <td>{m.seats}</td>}
                   <td className="muted small">{stance(m)}</td>

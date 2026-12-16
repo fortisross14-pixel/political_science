@@ -13,6 +13,7 @@ import { BarChart3, Flag, Handshake, Megaphone, Rocket, type LucideIcon } from '
 import { PageTabs, usePageTab } from '../kit';
 import { BackersStats, EndorsementsTab, LobbiesTab } from './Backers';
 import { MovesPanel } from './Moves';
+import { Face } from '../art';
 
 // You write in pen blue; your main opponent is stamp red.
 export const CAND_COLORS = ['#1d3fb8', '#c2281f', '#8a5a00', '#6b3fa0'];
@@ -135,6 +136,7 @@ function RaceView({ state, race }: { state: GameState; race: Race }) {
         <div className="field">
           {race.candidates.map((c, i) => (
             <div key={c.id} className="cand" title={c.blurb}>
+              <Face name={c.player ? state.player.name : c.name} party={c.player ? state.player.party : c.party} size={36} />
               <span className="swatch" style={{ background: CAND_COLORS[i] }} />
               <strong>{c.player ? 'You' : c.name}</strong>
               <span className="cand-pct">{(now[i]! * 100).toFixed(0)}%</span>

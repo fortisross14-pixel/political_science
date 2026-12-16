@@ -4,6 +4,7 @@ import { counted, districtCalled, districtName, evOf, nightAdvance, nightMobiliz
 import { placeDef } from '../world/places';
 import type { GameState } from '../engine/types';
 import { play } from './audio';
+import { Face, NightScene } from './art';
 import type { Update } from './Game';
 import { CAND_COLORS, EvBar, postal, tilePos } from './views/Campaign';
 
@@ -51,7 +52,9 @@ export function NightModal({ state, update }: { state: GameState; update: Update
     const won = h.result === 'won';
     return (
       <div className="modal-back">
-        <div className="modal night-final pop-in" role="dialog" aria-modal="true">
+        <div className={`modal night-final pop-in ${won ? 'won' : 'lost'}`} role="dialog" aria-modal="true">
+          <NightScene placeId={race.placeId} day={final.day} mood={won ? 'won' : 'lost'} />
+          <div className="night-final-face"><Face name={final.player.name} party={final.player.party} size={84} /></div>
           <div className="eyebrow">Election night · final</div>
           <div className={`stamp big ${won ? 'passed' : 'failed'}`}>{won ? 'YOU WIN' : 'DEFEATED'}</div>
           <h2>{h.ev !== undefined ? `${h.ev} electoral votes · ` : ''}{(h.share * 100).toFixed(1)}% of the vote</h2>
@@ -65,6 +68,7 @@ export function NightModal({ state, update }: { state: GameState; update: Update
   return (
     <div className="modal-back">
       <div className="modal night pop-in" role="dialog" aria-modal="true">
+        <NightScene placeId={race.placeId} day={state.day} mood="live" />
         <div className="night-head">
           <div>
             <div className="eyebrow">Election night · {race.office === 'mayor' ? `${place.title} of ${place.name}` : 'Your seat'}</div>
@@ -78,7 +82,7 @@ export function NightModal({ state, update }: { state: GameState; update: Update
           {race.candidates.map((c, i) => (
             <div key={c.id} className="tot">
               <div className="tot-top">
-                <span><span className="swatch" style={{ background: CAND_COLORS[i] }} /> {c.player ? 'You' : c.name}</span>
+                <span className="tot-who"><Face name={c.player ? state.player.name : c.name} party={c.player ? state.player.party : c.party} size={30} /><span className="swatch" style={{ background: CAND_COLORS[i] }} /> {c.player ? 'You' : c.name}</span>
                 <b>{reported > 0 ? `${(current[i]! * 100).toFixed(1)}%` : '—'}</b>
               </div>
               <div className="meter"><i style={{ width: `${current[i]! * 100}%`, background: CAND_COLORS[i] }} /></div>
